@@ -27,6 +27,8 @@ import jakarta.inject.Inject
 import jakarta.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -81,7 +83,8 @@ class PlaybackCoordinator @Inject constructor(
 
     private var queue: List<MediaItem> = emptyList()
     private var endWatch: Job? = null
-    private var advance: Job? = null
+    // Every pending move to the next item, so a stop cancels them all.
+    private val advances = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
 
     init {
         scope.launch {
@@ -133,7 +136,7 @@ class PlaybackCoordinator @Inject constructor(
         endWatch = scope.launch {
             player.state.first { it is PlayerState.Ended }
             // Not a child of the watch: advancing stops this session, and stopping cancels the watch.
-            advance = scope.launch { mutex.withLock { if (_current.value === session) playNext() } }
+            advance { if (_current.value === session) playNext() }
         }
         return session.success()
     }
@@ -201,7 +204,11 @@ class PlaybackCoordinator @Inject constructor(
     }
 
     /** A remote client's NextTrack: what the end of playback does, whatever the autoplay setting. */
-    suspend fun next() = mutex.withLock { playNext(requested = true) }
+    fun next() = advance { playNext(requested = true) }
+
+    private fun advance(block: suspend () -> Unit) {
+        advances.launch { mutex.withLock { block() } }
+    }
 
     private suspend fun playNext(requested: Boolean = false) {
         val current = _current.value ?: return
@@ -244,7 +251,7 @@ class PlaybackCoordinator @Inject constructor(
 
     /** Doesn't wait for a next item that is starting. */
     suspend fun stop() {
-        advance?.cancel()
+        advances.coroutineContext.cancelChildren()
         mutex.withLock { close() }
     }
 

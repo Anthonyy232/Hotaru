@@ -283,7 +283,7 @@ class PlaybackTest {
         assertNull(h.stage.state.value.playing)
 
         h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
-        h.playback.next()
+        h.playback.next(); runCurrent()
         assertEquals(Fixtures.auroraDrift.id, assertNotNull(h.playback.current.value).plan.item.id, "a remote Next with nothing to follow keeps playing")
         assertFalse(h.players.last.released)
     }
