@@ -19,7 +19,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import java.util.Locale
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -285,14 +284,10 @@ class PlayerViewModelTest {
 
     @Test
     fun `the subtitle delay and screen width read with a dot whatever the device's locale`() = runTest {
-        val default = Locale.getDefault()
-        Locale.setDefault(Locale.GERMANY)
-        try {
+        inCommaLocale {
             val state = PlayerUiState(stage = ApplicationHarness(backgroundScope).stage.state.value, subtitleDelay = 250.milliseconds)
             assertEquals("+0.25 s", state.subtitleDelayText)
             assertEquals("4.0 m", state.screenWidthText)
-        } finally {
-            Locale.setDefault(default)
         }
     }
 
