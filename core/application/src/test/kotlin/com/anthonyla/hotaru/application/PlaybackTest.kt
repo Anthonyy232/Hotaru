@@ -14,6 +14,7 @@ import com.anthonyla.hotaru.domain.SubtitleChoice
 import com.anthonyla.hotaru.domain.Ticks
 import com.anthonyla.hotaru.domain.ticks
 import com.anthonyla.hotaru.testing.ApplicationHarness
+import com.anthonyla.hotaru.testing.FakeMediaPlayer
 import com.anthonyla.hotaru.testing.Fixtures
 import com.anthonyla.hotaru.testing.getOrThrow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -27,6 +28,8 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -267,6 +270,38 @@ class PlaybackTest {
         h.playback.next()
         assertEquals(Fixtures.auroraDrift.id, assertNotNull(h.playback.current.value).plan.item.id, "a remote Next with nothing to follow keeps playing")
         assertFalse(h.players.last.released)
+    }
+
+    @Test
+    fun `speed and subtitle delay last through a retry, a server stream's track change and the next episode, and a new playback starts without them`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.fake.directPlay = false
+        val (e0, e1) = Fixtures.episodes
+        h.playback.play(PlaybackRequest(e0)).getOrThrow()
+        h.playback.setSpeed(1.5f)
+        h.playback.shiftSubtitles((-250).milliseconds)
+        fun assertTuned(player: FakeMediaPlayer) {
+            assertEquals(1.5f, player.speed)
+            assertEquals((-250).milliseconds, player.subtitleDelay)
+        }
+        assertTuned(h.players.last)
+
+        h.playback.retry().getOrThrow()
+        assertTuned(h.players.last)
+        val beforeTrackChange = h.players.last
+        h.playback.selectSubtitle(3).getOrThrow()
+        assertTrue(beforeTrackChange !== h.players.last)
+        assertTuned(h.players.last)
+        h.players.last.state.value = PlayerState.Ended
+        runCurrent()
+        assertEquals(e1.id, h.players.last.plan.item.id)
+        assertTuned(h.players.last)
+
+        h.playback.stop()
+        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        assertEquals(1f, h.players.last.speed)
+        assertEquals(Duration.ZERO, h.players.last.subtitleDelay)
     }
 
     @Test

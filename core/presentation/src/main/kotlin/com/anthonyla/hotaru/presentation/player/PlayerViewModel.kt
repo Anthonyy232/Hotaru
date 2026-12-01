@@ -66,9 +66,7 @@ data class PlayerUiState(
     val restartError: String? = null,
     /** The viewer is moving or resizing the cinema screen. */
     val screenHeld: Boolean = false,
-    /** 1 is normal; it lasts through the next episode and a restart, until playback closes. */
     val speed: Float = 1f,
-    /** How much later than their own times subtitles show; it lasts as long as [speed]. */
     val subtitleDelay: Duration = Duration.ZERO,
 ) {
     val error: String? get() = restartError ?: (playerState as? PlayerState.Error)?.failure?.let(::failureMessage)
@@ -195,7 +193,6 @@ class PlayerViewModel @Inject constructor(
     private var pausedForHeadset = false
     /** Bumped by each input, which starts the auto-hide wait over. */
     private val inputs = MutableStateFlow(0)
-    private var subtitleLift = 0f
 
     init {
         launch {
@@ -205,14 +202,18 @@ class PlayerViewModel @Inject constructor(
             }
         }
         launch {
-            playback.current.collectLatest { session ->
-                when {
-                    session != null -> bind(session)
-                    playback.startingNext.value -> update { it.copy(playerState = PlayerState.Loading) }
-                    else -> update { it.copy(speed = 1f, subtitleDelay = Duration.ZERO) }
+            // Paired so a session isn't bound again when the start that made it finishes.
+            combine(playback.current, playback.startingNext) { session, starting -> session to (session == null && starting) }
+                .distinctUntilChanged()
+                .collectLatest { (session, startingNext) ->
+                    when {
+                        session != null -> bind(session)
+                        startingNext -> update { it.copy(playerState = PlayerState.Loading) }
+                        else -> update { it.copy(playerState = PlayerState.Idle) }
+                    }
                 }
-            }
         }
+        launch { playback.tuning.collect { t -> update { it.copy(speed = t.speed, subtitleDelay = t.subtitleDelay) } } }
         launch {
             combine(state.map { it.autoHides }.distinctUntilChanged(), inputs) { autoHides, _ -> autoHides }
                 .collectLatest { autoHides -> if (autoHides) { delay(5.seconds); update { it.copy(controlsVisible = false) } } }
@@ -233,9 +234,6 @@ class PlayerViewModel @Inject constructor(
         }
         restartHideWait()
         val p = session.player
-        p.setSpeed(current.speed)
-        p.setSubtitleDelay(current.subtitleDelay)
-        p.setSubtitleLift(subtitleLift)
         val snapshots = combine(p.state, p.position, p.duration, p.buffered, p.tracks, ::Snapshot)
         combine(snapshots, session.extras, session.activeSegment, ::Triple)
             .collectLatest { (snap, extras, seg) ->
@@ -270,13 +268,9 @@ class PlayerViewModel @Inject constructor(
             PlayerIntent.ToggleCinemaSettings -> { update { it.copy(showCinemaSettings = !it.showCinemaSettings, showTrackPicker = false) }; showControls() }
             is PlayerIntent.SelectAudio -> launch { playback.selectAudio(intent.serverStreamIndex).onFailure(::showRestartError) }
             is PlayerIntent.SelectSubtitle -> launch { playback.selectSubtitle(intent.serverStreamIndex).onFailure(::showRestartError) }
-            is PlayerIntent.SetSpeed -> { player?.setSpeed(intent.speed); update { it.copy(speed = intent.speed) } }
-            is PlayerIntent.ShiftSubtitles -> {
-                val delay = current.subtitleDelay + intent.by
-                player?.setSubtitleDelay(delay)
-                update { it.copy(subtitleDelay = delay) }
-            }
-            is PlayerIntent.LiftSubtitles -> { subtitleLift = intent.fraction; player?.setSubtitleLift(intent.fraction) }
+            is PlayerIntent.SetSpeed -> playback.setSpeed(intent.speed)
+            is PlayerIntent.ShiftSubtitles -> playback.shiftSubtitles(intent.by)
+            is PlayerIntent.LiftSubtitles -> playback.setSubtitleLift(intent.fraction)
             PlayerIntent.SkipSegment -> session?.skipActiveSegment()
             is PlayerIntent.ResizeScreen -> setCinema { it.copy(cinemaScreenWidthMeters = ScreenGeometry.MIN_WIDTH_METERS + intent.fraction * SCREEN_WIDTH_SPAN) }
             is PlayerIntent.ScreenHeld -> update { it.copy(screenHeld = intent.held) }
