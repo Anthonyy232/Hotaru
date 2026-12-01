@@ -15,6 +15,9 @@ data class MediaCardContent(
     val progress: Float?,
     val overlayCode: String?,
     val subtitle: String?,
+    val isFavorite: Boolean,
+    val isPlayed: Boolean,
+    val unplayedCount: String?,
 ) {
     companion object {
         fun of(item: MediaItem, landscape: Boolean = item.hasLandscapeCard): MediaCardContent {
@@ -25,6 +28,9 @@ data class MediaCardContent(
                 progress = ResumePolicy.progressFraction(item),
                 overlayCode = episode?.takeIf { landscape }?.let(DisplayTitles::episodeCode),
                 subtitle = if (episode != null) DisplayTitles.episodeContext(episode) else item.productionYear?.toString(),
+                isFavorite = item.userData?.isFavorite == true,
+                isPlayed = item.userData?.played == true,
+                unplayedCount = item.userData?.unplayedItemCount?.takeIf { it > 0 }?.toString(),
             )
         }
     }

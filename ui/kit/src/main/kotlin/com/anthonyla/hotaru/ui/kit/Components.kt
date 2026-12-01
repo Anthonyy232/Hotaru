@@ -119,21 +119,20 @@ fun MediaStill(item: MediaItem, content: MediaCardContent) {
                 content.progress?.let { ProgressBar(it) }
             }
         }
-        Badges(item, Modifier.align(Alignment.TopEnd).padding(HotaruDimens.sm))
+        Badges(content, Modifier.align(Alignment.TopEnd).padding(HotaruDimens.sm))
     }
 }
 
 private val BadgeSize = 28.dp
 
 @Composable
-private fun Badges(item: MediaItem, modifier: Modifier = Modifier) {
-    val data = item.userData ?: return
+private fun Badges(content: MediaCardContent, modifier: Modifier) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.sm)) {
-        if (data.isFavorite) Badge(SpatialIcons.Regular.HeartOn, HotaruColors.Red)
-        if (data.played) Badge(SpatialIcons.Regular.CheckAlt, HotaruColors.Glow)
-        data.unplayedItemCount?.takeIf { it > 0 }?.let { count ->
+        if (content.isFavorite) Badge(SpatialIcons.Regular.HeartOn, HotaruColors.Red)
+        if (content.isPlayed) Badge(SpatialIcons.Regular.CheckAlt, HotaruColors.Glow)
+        content.unplayedCount?.let { count ->
             Box(Modifier.height(BadgeSize).glass(HotaruShapes.pill).padding(horizontal = HotaruDimens.md), contentAlignment = Alignment.Center) {
-                Text(count.toString(), style = SpatialTheme.typography.body2Strong)
+                Text(count, style = SpatialTheme.typography.body2Strong)
             }
         }
     }
