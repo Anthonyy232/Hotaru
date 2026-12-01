@@ -1,5 +1,7 @@
 package com.anthonyla.hotaru.infra.jellyfin
 
+import com.anthonyla.hotaru.domain.AudioCodec
+import com.anthonyla.hotaru.domain.VideoCodec
 import com.anthonyla.hotaru.testing.FakeCapabilitiesProvider
 import org.jellyfin.sdk.model.api.CodecType
 import org.jellyfin.sdk.model.api.ProfileConditionValue
@@ -33,7 +35,7 @@ class DeviceProfileTest {
         assertEquals(listOf("h264", "hevc", "av1", "vp9", "mpeg2video"), profile.codecProfiles.filter { it.type == CodecType.VIDEO }.map { it.codec })
 
         val lean = JellyfinDeviceProfile.build(
-            caps.copy(videoCodecs = caps.videoCodecs.filter { it.codec != "h264" }, audioCodecs = caps.audioCodecs - "flac"),
+            caps.copy(videoCodecs = caps.videoCodecs.filter { it.codec != VideoCodec.H264 }, audioCodecs = caps.audioCodecs - AudioCodec.FLAC),
             "Hotaru",
         )
         assertEquals("hevc", lean.transcodingProfiles.single { it.container == "mp4" }.videoCodec)

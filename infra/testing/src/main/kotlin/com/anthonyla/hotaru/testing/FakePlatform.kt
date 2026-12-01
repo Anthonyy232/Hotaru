@@ -15,6 +15,7 @@ import com.anthonyla.hotaru.application.ports.Settings
 import com.anthonyla.hotaru.application.ports.SettingsStore
 import com.anthonyla.hotaru.application.ports.VideoRenderTarget
 import com.anthonyla.hotaru.domain.Account
+import com.anthonyla.hotaru.domain.AudioCodec
 import com.anthonyla.hotaru.domain.DeviceCapabilities
 import com.anthonyla.hotaru.domain.DeviceId
 import com.anthonyla.hotaru.domain.HdrFormat
@@ -23,6 +24,7 @@ import com.anthonyla.hotaru.domain.Server
 import com.anthonyla.hotaru.domain.ServerId
 import com.anthonyla.hotaru.domain.Ticks
 import com.anthonyla.hotaru.domain.UserId
+import com.anthonyla.hotaru.domain.VideoCodec
 import com.anthonyla.hotaru.domain.VideoCodecCapability
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -87,13 +89,16 @@ class FakeCapabilitiesProvider : DeviceCapabilitiesProvider {
     companion object {
         fun quest3Like() = DeviceCapabilities(
             videoCodecs = listOf(
-                VideoCodecCapability("h264", setOf("baseline", "main", "high"), 52, 4096, 2304, 8, emptySet()),
-                VideoCodecCapability("hevc", setOf("main", "main 10"), 183, 8192, 4352, 10, setOf(HdrFormat.HDR10)),
-                VideoCodecCapability("av1", setOf("main"), 15, 8192, 4352, 10, setOf(HdrFormat.HDR10)),
-                VideoCodecCapability("vp9", setOf("profile 0"), null, 4096, 2304, 8, emptySet()),
-                VideoCodecCapability("mpeg2video", emptySet(), null, 1920, 1088, 8, emptySet()),
+                VideoCodecCapability(VideoCodec.H264, setOf("baseline", "main", "high"), 52, 4096, 2304, 8, emptySet()),
+                VideoCodecCapability(VideoCodec.HEVC, setOf("main", "main 10"), 183, 8192, 4352, 10, setOf(HdrFormat.HDR10)),
+                VideoCodecCapability(VideoCodec.AV1, setOf("main"), 15, 8192, 4352, 10, setOf(HdrFormat.HDR10)),
+                VideoCodecCapability(VideoCodec.VP9, setOf("profile 0"), null, 4096, 2304, 8, emptySet()),
+                VideoCodecCapability(VideoCodec.MPEG2, emptySet(), null, 1920, 1088, 8, emptySet()),
             ),
-            audioCodecs = setOf("aac", "ac3", "eac3", "ac4", "opus", "flac", "mp3", "vorbis", "dts", "truehd", "pcm_s16le", "pcm_s24le"),
+            audioCodecs = setOf(
+                AudioCodec.AAC, AudioCodec.AC3, AudioCodec.EAC3, AudioCodec.AC4, AudioCodec.Opus, AudioCodec.FLAC,
+                AudioCodec.MP3, AudioCodec.Vorbis, AudioCodec.DTS, AudioCodec.TrueHD, AudioCodec.PcmS16LE, AudioCodec.PcmS24LE,
+            ),
             containers = setOf("mp4", "m4v", "mkv", "webm", "mov", "ts"),
             maxAudioChannels = 8,
         )
