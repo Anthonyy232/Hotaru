@@ -156,3 +156,9 @@ fun MediaItem.withUserData(data: UserData): MediaItem = when (this) {
 }
 
 fun <T : MediaItem> List<T>.itemAfter(id: ItemId): T? = zipWithNext().firstOrNull { (prev, _) -> prev.id == id }?.second
+
+/** The first unwatched episode, taking specials (season 0, which the server lists first) last; the first again once all are watched. */
+fun List<Episode>.nextUp(): Episode? {
+    val inOrder = sortedBy { it.parentIndexNumber == 0 }
+    return inOrder.firstOrNull { it.userData?.played != true } ?: inOrder.firstOrNull()
+}
