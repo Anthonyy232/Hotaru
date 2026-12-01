@@ -90,6 +90,7 @@ import org.jellyfin.sdk.model.api.PlayMethod as SdkPlayMethod
 import org.jellyfin.sdk.model.serializer.toUUID
 
 private const val IMAGE_QUALITY = 88
+private const val IMAGE_TYPE_LIMIT = 1
 
 // Home rows feed the hero, which shows the synopsis and genres.
 private val HOME_FIELDS = listOf(ItemFields.OVERVIEW, ItemFields.GENRES)
@@ -159,7 +160,7 @@ internal class JellyfinLibraryGateway(private val api: ApiClient) : LibraryGatew
         }
         val result = api.libraryApi.getItems(
             GetItemsRequest(
-                parentId = query.parentId?.uuid(),
+                parentId = query.parentId.uuid(),
                 includeItemTypes = query.kinds.map(Mappers::sdkKind).ifEmpty { null },
                 recursive = query.isRecursive,
                 isPlayed = query.isPlayed,
@@ -168,7 +169,7 @@ internal class JellyfinLibraryGateway(private val api: ApiClient) : LibraryGatew
                 sortOrder = sortOrder,
                 startIndex = query.startIndex,
                 limit = query.limit,
-                imageTypeLimit = 1,
+                imageTypeLimit = IMAGE_TYPE_LIMIT,
             ),
         ).content
         Page(result.items.map(Mappers::item), result.totalRecordCount)
@@ -177,27 +178,27 @@ internal class JellyfinLibraryGateway(private val api: ApiClient) : LibraryGatew
     override suspend fun item(id: ItemId): Outcome<MediaItem> = sdk { Mappers.item(api.libraryApi.getItem(id.uuid()).content) }
 
     override suspend fun resume(limit: Int): Outcome<List<MediaItem>> = sdk {
-        api.libraryApi.getResumeItems(GetResumeItemsRequest(limit = limit, fields = HOME_FIELDS, imageTypeLimit = 1, includeItemTypes = ItemKind.playableKinds.map(Mappers::sdkKind)))
+        api.libraryApi.getResumeItems(GetResumeItemsRequest(limit = limit, fields = HOME_FIELDS, imageTypeLimit = IMAGE_TYPE_LIMIT, includeItemTypes = ItemKind.playableKinds.map(Mappers::sdkKind)))
             .content.items.map(Mappers::item)
     }
 
     override suspend fun nextUp(limit: Int): Outcome<List<MediaItem>> = sdk {
-        api.showApi.getNextUp(GetNextUpRequest(limit = limit, fields = HOME_FIELDS, imageTypeLimit = 1, enableResumable = false))
+        api.showApi.getNextUp(GetNextUpRequest(limit = limit, fields = HOME_FIELDS, imageTypeLimit = IMAGE_TYPE_LIMIT, enableResumable = false))
             .content.items.map(Mappers::item)
     }
 
     override suspend fun latest(viewId: ItemId, limit: Int): Outcome<List<MediaItem>> = sdk {
-        api.libraryApi.getLatestMedia(GetLatestMediaRequest(parentId = viewId.uuid(), limit = limit, fields = HOME_FIELDS, imageTypeLimit = 1))
+        api.libraryApi.getLatestMedia(GetLatestMediaRequest(parentId = viewId.uuid(), limit = limit, fields = HOME_FIELDS, imageTypeLimit = IMAGE_TYPE_LIMIT))
             .content.map(Mappers::item)
     }
 
     override suspend fun seasons(seriesId: ItemId): Outcome<List<MediaItem>> = sdk {
-        api.showApi.getSeasons(GetSeasonsRequest(seriesId = seriesId.uuid(), imageTypeLimit = 1, isMissing = false))
+        api.showApi.getSeasons(GetSeasonsRequest(seriesId = seriesId.uuid(), imageTypeLimit = IMAGE_TYPE_LIMIT, isMissing = false))
             .content.items.map(Mappers::item)
     }
 
     override suspend fun episodes(seriesId: ItemId): Outcome<List<Episode>> = sdk {
-        api.showApi.getEpisodes(GetEpisodesRequest(seriesId = seriesId.uuid(), fields = listOf(ItemFields.OVERVIEW), imageTypeLimit = 1, isMissing = false))
+        api.showApi.getEpisodes(GetEpisodesRequest(seriesId = seriesId.uuid(), fields = listOf(ItemFields.OVERVIEW), imageTypeLimit = IMAGE_TYPE_LIMIT, isMissing = false))
             .content.items.map { checkNotNull(Mappers.item(it) as? Episode) { "episode list with a ${it.type}" } }
     }
 
@@ -208,7 +209,7 @@ internal class JellyfinLibraryGateway(private val api: ApiClient) : LibraryGatew
     override suspend fun search(term: String, limit: Int): Outcome<List<MediaItem>> = sdk {
         api.libraryApi.getItems(
             GetItemsRequest(
-                searchTerm = term, recursive = true, limit = limit, imageTypeLimit = 1,
+                searchTerm = term, recursive = true, limit = limit, imageTypeLimit = IMAGE_TYPE_LIMIT,
                 includeItemTypes = ItemKind.searchKinds.map(Mappers::sdkKind),
             ),
         ).content.items.map(Mappers::item)

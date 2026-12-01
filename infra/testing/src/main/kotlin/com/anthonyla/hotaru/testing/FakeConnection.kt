@@ -165,9 +165,7 @@ private class FakeServerConnection(
         override suspend fun views(): Outcome<List<LibraryView>> = authed { fake.views() }
         override suspend fun items(query: ItemQuery): Outcome<Page<MediaItem>> = authed {
             var list = fake.items.values.asSequence()
-            query.parentId?.let { pid ->
-                list = if (query.isRecursive) list.filter { ancestorOf(it, pid) } else list.filter { fake.parents[it.id] == pid }
-            }
+                .filter { if (query.isRecursive) ancestorOf(it, query.parentId) else fake.parents[it.id] == query.parentId }
             if (query.kinds.isNotEmpty()) list = list.filter { it.kind in query.kinds }
             query.isFavorite?.let { fav -> list = list.filter { it.isFavorite == fav } }
             query.isPlayed?.let { p -> list = list.filter { it.isPlayed == p } }
