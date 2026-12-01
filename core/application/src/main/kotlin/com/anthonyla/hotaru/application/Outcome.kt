@@ -9,7 +9,7 @@ sealed interface AppError {
     data object QuickConnectExpired : AppError
     data object Forbidden : AppError
     data object NotFound : AppError
-    data class ServerIncompatible(val found: ServerVersion, val minimum: ServerVersion) : AppError
+    data class ServerIncompatible(val found: ServerVersion) : AppError
     data class PlaybackUnsupported(val message: String) : AppError
     data class InvalidInput(val message: String) : AppError
 }
