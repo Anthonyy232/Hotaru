@@ -1,5 +1,7 @@
 package com.anthonyla.hotaru.presentation
 
+import com.anthonyla.hotaru.application.AppError
+import com.anthonyla.hotaru.application.failure
 import com.anthonyla.hotaru.application.ports.QuickConnectState
 import com.anthonyla.hotaru.application.success
 import com.anthonyla.hotaru.presentation.connect.SignInIntent
@@ -29,6 +31,16 @@ class SignInViewModelTest {
         h.fake.quickConnectState = QuickConnectState.Authorized.success()
         advanceTimeBy(5.seconds); runCurrent()
         assertEquals("Quest", h.sessions.active.value?.account?.name)
+    }
+
+    @Test
+    fun `a refused quick connect reads as a failed sign-in`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val vm = signInViewModel(h, h.server())
+        runCurrent()
+        h.fake.quickConnectState = AppError.Unauthorized.failure()
+        advanceTimeBy(5.seconds); runCurrent()
+        assertEquals("Sign-in failed. Check the name and password.", vm.state.value.error)
     }
 
     @Test

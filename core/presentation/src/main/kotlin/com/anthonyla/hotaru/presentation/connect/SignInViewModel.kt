@@ -1,5 +1,6 @@
 package com.anthonyla.hotaru.presentation.connect
 
+import com.anthonyla.hotaru.application.AppError
 import com.anthonyla.hotaru.application.auth.QuickConnect
 import com.anthonyla.hotaru.application.auth.RestoreSession
 import com.anthonyla.hotaru.application.auth.SignInWithPassword
@@ -107,10 +108,10 @@ class SignInViewModel(
                 is Outcome.Success -> {
                     update { it.copy(quickConnectCode = code.value, error = null) }
                     quickConnect.await(current.server, code.value).onFailure { e ->
-                        update { it.copy(quickConnectCode = null, error = e.userMessage()) }
+                        update { it.copy(quickConnectCode = null, error = signInMessage(e)) }
                     }
                 }
-                is Outcome.Failure -> update { it.copy(showPassword = true, error = code.error.userMessage()) }
+                is Outcome.Failure -> update { it.copy(showPassword = true, error = signInMessage(code.error)) }
             }
         }
     }
@@ -121,8 +122,12 @@ class SignInViewModel(
         launch {
             when (val r = signIn(current.server, current.effectiveUsername, current.password)) {
                 is Outcome.Success -> quickConnectJob?.cancel()
-                is Outcome.Failure -> update { it.copy(busy = false, error = r.error.userMessage()) }
+                is Outcome.Failure -> update { it.copy(busy = false, error = signInMessage(r.error)) }
             }
         }
     }
+
+    // A 401 here: the server refused this sign-in, no session ended.
+    private fun signInMessage(error: AppError): String =
+        if (error == AppError.Unauthorized) "Sign-in failed. Check the name and password." else error.userMessage()
 }

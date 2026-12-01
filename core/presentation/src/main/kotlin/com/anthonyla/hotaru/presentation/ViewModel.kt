@@ -33,7 +33,7 @@ abstract class ViewModel<State, Intent>(initial: State, private val scope: Corou
 
 fun AppError.userMessage(): String = when (this) {
     is AppError.Network -> "Can't reach the server" + (message?.let { ": $it" } ?: "")
-    AppError.Unauthorized -> "Sign-in failed. Check the name and password."
+    AppError.Unauthorized -> "You've been signed out. Sign in again."
     AppError.QuickConnectExpired -> "The Quick Connect code expired. Use Quick Connect again for a new code."
     AppError.Forbidden -> "You don't have access to this."
     AppError.NotFound -> "That item is no longer on the server."

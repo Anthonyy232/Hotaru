@@ -151,6 +151,17 @@ class AppShellModelTest {
     }
 
     @Test
+    fun `a play after the session ended says signed out, not wrong password`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val shell = shell(h)
+        h.signOut(forgetAccount = false)
+        shell.handle(ScreenEffect.Play(Fixtures.auroraDrift))
+        runCurrent()
+        assertEquals(ShellNotice("Can't play", "You've been signed out. Sign in again."), shell.state.value.notices.single())
+    }
+
+    @Test
     fun `a play while another starts is ignored`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
