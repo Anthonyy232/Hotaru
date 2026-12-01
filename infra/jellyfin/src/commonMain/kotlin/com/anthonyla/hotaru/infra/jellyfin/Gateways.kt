@@ -310,7 +310,7 @@ internal class JellyfinPlaybackGateway(private val api: ApiClient, private val s
         ItemTimeline(item.chapters.orEmpty().map(Mappers::chapter), trickplay?.let { trickplay(itemId, sourceId, it) })
     }
 
-    private fun trickplay(itemId: ItemId, sourceId: MediaSourceId, info: TrickplayInfoDto): Trickplay {
+    internal fun trickplay(itemId: ItemId, sourceId: MediaSourceId, info: TrickplayInfoDto): Trickplay {
         val perSheet = info.tileWidth * info.tileHeight
         return Trickplay(
             sheets = (0 until (info.thumbnailCount + perSheet - 1) / perSheet).map {
