@@ -103,7 +103,6 @@ data class Season(
     override val officialRating: String? = null,
     override val genres: List<String> = emptyList(),
     override val people: List<Person> = emptyList(),
-    val seriesId: ItemId,
 ) : MediaItem {
     override val kind: ItemKind get() = ItemKind.Season
     override val isFolder: Boolean get() = true

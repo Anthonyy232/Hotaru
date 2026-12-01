@@ -156,7 +156,7 @@ internal object Mappers {
             )
             BaseItemKind.SEASON -> Season(
                 id, name, dto.overview, images, userData, runtime, dto.productionYear,
-                dto.communityRating, dto.officialRating, genres, people, seriesId = checkNotNull(dto.seriesId) { "season without SeriesId" }.itemId(),
+                dto.communityRating, dto.officialRating, genres, people,
             )
             BaseItemKind.EPISODE -> Episode(
                 id, name, dto.overview, images, userData, runtime, dto.productionYear,

@@ -74,12 +74,13 @@ class DetailViewModelTest {
     fun `series detail lists the next-up season's episodes under season tabs`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val series = Fixtures.signalLost
-        val season2 = Season(ItemId("season-signal-2"), "Season 2", seriesId = series.id)
+        val season2 = Season(ItemId("season-signal-2"), "Season 2")
         val echo = Episode(
             ItemId("ep-signal-2-1"), "Echo", indexNumber = 1, parentIndexNumber = 2,
             seriesId = series.id, seriesName = series.name, seasonId = season2.id,
         )
         listOf(season2, echo).forEach { h.fake.items[it.id] = it }
+        h.fake.parents[season2.id] = series.id
         h.signedIn()
         val vm = DetailViewModel(backgroundScope, series.id, h.loadItemDetail, h.setFavorite, h.setPlayed, h.userDataEvents)
         runCurrent()
