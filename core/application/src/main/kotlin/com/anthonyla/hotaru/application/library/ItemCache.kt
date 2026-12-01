@@ -11,6 +11,8 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
+private val ITEM_FRESHNESS = 10.minutes
+
 /** Per user: an item carries its user's favourite, played state and resume point. */
 @Singleton
 class ItemCache @Inject constructor(private val clock: Clock) {
@@ -18,10 +20,9 @@ class ItemCache @Inject constructor(private val clock: Clock) {
     private class Entry(val item: MediaItem, val fetchedAt: Instant)
 
     private val entries = ConcurrentHashMap<Key, Entry>()
-    private val freshness = 10.minutes
 
     fun get(serverId: ServerId, userId: UserId, id: ItemId): MediaItem? =
-        entries[Key(serverId, userId, id)]?.takeIf { clock.now() - it.fetchedAt < freshness }?.item
+        entries[Key(serverId, userId, id)]?.takeIf { clock.now() - it.fetchedAt < ITEM_FRESHNESS }?.item
 
     fun put(serverId: ServerId, userId: UserId, item: MediaItem) {
         entries[Key(serverId, userId, item.id)] = Entry(item, clock.now())

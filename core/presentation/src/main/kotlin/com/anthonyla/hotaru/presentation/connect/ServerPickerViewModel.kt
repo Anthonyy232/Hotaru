@@ -31,6 +31,10 @@ data class ServerPickerState(
     val canConnect: Boolean get() = address.isNotBlank()
 
     fun lastAccountFor(server: Server): Account? = accounts.firstOrNull { it.serverId == server.id }
+
+    fun removeLabel(server: Server): String = "Remove ${server.name}"
+
+    fun removePrompt(server: Server): String = "Remove ${server.name}?"
 }
 
 sealed interface ServerPickerIntent {

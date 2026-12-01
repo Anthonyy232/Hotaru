@@ -109,7 +109,7 @@ internal fun WindowPlayer(vm: PlayerViewModel, video: @Composable (Modifier) -> 
     Box(Modifier.fillMaxSize().background(Color.Black).onSizeChanged { windowHeight = it.height }, contentAlignment = Alignment.Center) {
         video(Modifier.aspectRatio(state.stage.screen.aspectRatio).onSizeChanged { pictureHeight = it.height })
         ToggleControlsArea(vm)
-        if (state.isBuffering) Spinner(size = 56.dp)
+        if (state.isBuffering) Spinner(size = BufferingSpinnerSize)
         Column(Modifier.align(Alignment.BottomCenter).padding(barInset).widthIn(max = BarMaxWidth).keepTaps(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(HotaruDimens.md)) {
             state.skipSegmentLabel?.let { label -> SkipButton(label, vm) }
             AnimatedVisibility(
@@ -128,6 +128,8 @@ internal fun WindowPlayer(vm: PlayerViewModel, video: @Composable (Modifier) -> 
 
 /** A bar taller than this covers the subtitles rather than push them up the picture. */
 private const val MaxSubtitleLift = 0.4f
+
+private val BufferingSpinnerSize = 56.dp
 
 /** The immersive controls panel: narrower than [RoomyBarWidth], so its bar shows icons only. */
 val CinemaControlsSize = DpSize(640.dp, 680.dp)
@@ -170,7 +172,7 @@ fun CinemaStatus(vm: PlayerViewModel) {
     val state by vm.state.collectAsState()
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         ToggleControlsArea(vm)
-        if (state.isBuffering) Box(Modifier.glass(HotaruShapes.pill).padding(HotaruDimens.lg)) { Spinner(size = 56.dp) }
+        if (state.isBuffering) Box(Modifier.glass(HotaruShapes.pill).padding(HotaruDimens.lg)) { Spinner(size = BufferingSpinnerSize) }
     }
 }
 
@@ -214,6 +216,9 @@ private val RoomyBarWidth = 860.dp
 private val ScrubPreviewHeight = 64.dp
 
 private val ReadoutWidth = 64.dp
+
+/** Wider than [ReadoutWidth] for a signed delay such as "+10.25 s". */
+private val DelayReadoutWidth = 88.dp
 
 /** visionOS's player ornament: one pane of glass with the title over the scrubber and the transport under it. */
 @Composable
@@ -278,7 +283,7 @@ private fun ColumnScope.TrackPicker(state: PlayerUiState, vm: PlayerViewModel) {
             Row(Modifier.padding(horizontal = HotaruDimens.lg, vertical = HotaruDimens.sm), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap)) {
                 Text("Subtitle delay", style = SpatialTheme.typography.body1, modifier = Modifier.weight(1f))
                 SecondaryButton("Earlier", { vm.onIntent(PlayerIntent.ShiftSubtitles(-PlayerOptions.subtitleDelayStep)) })
-                Text(state.subtitleDelayText, style = SpatialTheme.typography.body1Strong, color = HotaruColors.TextSecondary, textAlign = TextAlign.Center, modifier = Modifier.width(88.dp))
+                Text(state.subtitleDelayText, style = SpatialTheme.typography.body1Strong, color = HotaruColors.TextSecondary, textAlign = TextAlign.Center, modifier = Modifier.width(DelayReadoutWidth))
                 SecondaryButton("Later", { vm.onIntent(PlayerIntent.ShiftSubtitles(PlayerOptions.subtitleDelayStep)) })
             }
         }

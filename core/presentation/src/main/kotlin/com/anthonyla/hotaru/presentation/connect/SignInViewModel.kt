@@ -79,7 +79,7 @@ class SignInViewModel(
             is SignInIntent.UsernameChanged -> update { it.copy(username = intent.value, selectedUser = null, error = null) }
             is SignInIntent.PasswordChanged -> update { it.copy(password = intent.value, error = null) }
             SignInIntent.UsePassword -> update { it.copy(showPassword = true) }
-            SignInIntent.Submit -> submit()
+            SignInIntent.Submit -> if (current.canSubmit) submit()
         }
     }
 
@@ -115,7 +115,7 @@ class SignInViewModel(
     }
 
     private fun submit() {
-        if (current.busy || !current.canSubmit) return
+        if (current.busy) return
         update { it.copy(busy = true, error = null) }
         launch {
             when (val r = signIn(current.server, current.effectiveUsername, current.password)) {

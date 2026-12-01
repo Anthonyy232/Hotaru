@@ -7,10 +7,10 @@ plugins {
 
 android {
     namespace = "com.anthonyla.hotaru.quest"
-    compileSdk = HotaruAndroid.COMPILE_SDK
+    compileSdk = HotaruBuild.COMPILE_SDK
     defaultConfig {
         applicationId = "com.anthonyla.hotaru.quest"
-        minSdk = HotaruAndroid.MIN_SDK
+        minSdk = HotaruBuild.MIN_SDK
         // The Horizon Store accepts no higher for an app with an immersive activity.
         //noinspection OldTargetApi
         targetSdk = 34
@@ -48,7 +48,7 @@ android {
 }
 
 kotlin {
-    jvmToolchain(HotaruAndroid.JVM_TOOLCHAIN)
+    jvmToolchain(HotaruBuild.JVM_TOOLCHAIN)
 }
 
 dependencies {
