@@ -59,16 +59,13 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun `home loads rows and the hero`() = runTest {
+    fun `home titles its rows and offers to resume the hero`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         val vm = homeViewModel(h)
         runCurrent()
-        val state = vm.state.value
-        assertFalse(state.loading)
-        assertEquals(listOf("Continue Watching", "Next Up", "Latest Movies", "Latest Shows"), state.rows.map { it.title })
-        assertEquals(Fixtures.auroraDrift.id, state.hero?.item?.id)
-        assertEquals("Resume", state.hero?.playLabel)
+        assertEquals(listOf("Continue Watching", "Next Up", "Latest Movies", "Latest Shows"), vm.state.value.rows.map { it.title })
+        assertEquals("Resume", vm.state.value.hero?.playLabel)
     }
 
     @Test

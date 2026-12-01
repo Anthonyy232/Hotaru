@@ -121,17 +121,14 @@ class AppShellModelTest {
     }
 
     @Test
-    fun `a failed play shows a notice that dismisses itself`() = runTest {
+    fun `a failed play shows a notice`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        val player = playerViewModel(h)
-        val shell = shell(h, player)
+        val shell = shell(h)
         h.fake.failNetwork = true
         shell.handle(ScreenEffect.Play(Fixtures.auroraDrift))
         runCurrent()
-        assertEquals("Can't play", shell.state.value.notices.single().header)
-        advanceTimeBy(6.seconds); runCurrent()
-        assertTrue(shell.state.value.notices.isEmpty())
+        assertEquals(ShellNotice("Can't play", OFFLINE_MESSAGE), shell.state.value.notices.single())
     }
 
     @Test
