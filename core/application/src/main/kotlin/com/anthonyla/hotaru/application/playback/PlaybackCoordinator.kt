@@ -66,7 +66,7 @@ class PlaybackCoordinator @Inject constructor(
     val current: StateFlow<PlaySession?> = _current.asStateFlow()
 
     private val _startingNext = MutableStateFlow(false)
-    /** True from the end of one item until the next one starts or fails; [current] is null meanwhile. */
+    /** True while the next item is looked up and prepared; [current] is null from when the item before it stops until the next one starts. */
     val startingNext: StateFlow<Boolean> = _startingNext.asStateFlow()
 
     private val _nextFailed = MutableSharedFlow<AppError>(extraBufferCapacity = 1)
