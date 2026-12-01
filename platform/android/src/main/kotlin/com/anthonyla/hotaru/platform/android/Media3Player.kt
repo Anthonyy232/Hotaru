@@ -21,6 +21,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -56,6 +57,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
@@ -75,7 +77,13 @@ internal class Media3Player(
     override val buffered = MutableStateFlow(Ticks.ZERO)
     override val tracks = MutableStateFlow(PlayerTracks())
 
-    private val dataSource = DefaultDataSource.Factory(context, OkHttpDataSource.Factory(okHttp).setDefaultRequestProperties(headers))
+    // The token goes only to the stream's origin: a subtitle can be an external URL. Parsed by OkHttp, which sends the
+    // request, so no lookalike host passes; OkHttp also drops the token on a redirect elsewhere.
+    private val streamUrl = plan.streamUrl.value.toHttpUrlOrNull()
+    private val dataSource = ResolvingDataSource.Factory(DefaultDataSource.Factory(context, OkHttpDataSource.Factory(okHttp))) { spec ->
+        val url = spec.uri.toString().toHttpUrlOrNull()
+        if (url != null && streamUrl != null && url.scheme == streamUrl.scheme && url.host == streamUrl.host && url.port == streamUrl.port) spec.withAdditionalHeaders(headers) else spec
+    }
     // In this mode the library only loads a styled track and its fonts into libass, for the overlay to draw from; its cue
     // mode draws each line once, so nothing animates.
     private val ass = AssHandler(AssRenderType.OVERLAY_CANVAS)
