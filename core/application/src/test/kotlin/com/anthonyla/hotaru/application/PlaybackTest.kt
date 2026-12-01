@@ -18,12 +18,14 @@ import com.anthonyla.hotaru.testing.FakeMediaPlayer
 import com.anthonyla.hotaru.testing.Fixtures
 import com.anthonyla.hotaru.testing.getOrThrow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
@@ -131,6 +133,38 @@ class PlaybackTest {
         assertTrue(replacement.released)
         assertNull(h.playback.current.value)
         assertEquals(StageMode.Browse, h.stage.state.value.mode)
+    }
+
+    @Test
+    fun `a sign out while another item prepares starts no player for it`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        val first = h.players.last
+        h.fake.playbackInfoDelay = 1.seconds
+        var outcome: Outcome<*>? = null
+        launch { outcome = h.playback.play(PlaybackRequest(Fixtures.neonTide)) }
+        runCurrent()
+
+        SignOut(h.sessions)(forgetAccount = false)
+        advanceTimeBy(1.seconds); runCurrent()
+
+        assertEquals(AppError.Unauthorized, assertIs<Outcome.Failure>(outcome).error)
+        assertSame(first, h.players.last)
+        assertNull(h.playback.current.value)
+        assertEquals(StageMode.Browse, h.stage.state.value.mode)
+    }
+
+    @Test
+    fun `a playback stopped while still loading sends no stopped report`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        h.players.last.state.value = PlayerState.Loading
+        runCurrent()
+        h.playback.stop()
+        runCurrent()
+        assertTrue(h.fake.reports.isEmpty())
     }
 
     @Test
