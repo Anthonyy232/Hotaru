@@ -5,6 +5,7 @@ import com.anthonyla.hotaru.application.ports.Logger
 import com.anthonyla.hotaru.application.ports.MediaPlayer
 import com.anthonyla.hotaru.application.ports.PlaybackReport
 import com.anthonyla.hotaru.application.ports.PlayerState
+import com.anthonyla.hotaru.application.ports.PlayerTrack
 import com.anthonyla.hotaru.application.ports.SegmentAction
 import com.anthonyla.hotaru.application.ports.SettingsStore
 import com.anthonyla.hotaru.application.session.ActiveSession
@@ -28,6 +29,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+
+/** Server stream indexes; a null subtitle is off. */
+data class TrackSelection(val audio: Int?, val subtitle: Int?)
+
+internal val PlaybackPlan.selection get() = TrackSelection(audioStreamIndex, subtitleStreamIndex)
 
 data class PlaybackExtras(
     val chapters: List<Chapter> = emptyList(),
@@ -57,28 +63,41 @@ class PlaySession(
     private val _activeSegment = MutableStateFlow<MediaSegment?>(null)
     val activeSegment: StateFlow<MediaSegment?> = _activeSegment.asStateFlow()
 
-    /** Server stream indexes currently selected, starting from the plan's. */
-    var selectedAudio: Int? = plan.audioStreamIndex
-        private set
-    var selectedSubtitle: Int? = plan.subtitleStreamIndex
-        private set
+    // A server stream plays its plan's, even subtitles the server put in the picture, where the player has no track for them.
+    private val _selection = MutableStateFlow(plan.selection.takeIf { plan.isServerStream })
+    /** What plays; for direct play, null until the player lists its tracks. */
+    val selection: StateFlow<TrackSelection?> = _selection.asStateFlow()
 
     private val skippedSegments = mutableSetOf<MediaSegment>()
     private var started = false
     private val job = scope.launch {
         launch { reportingLoop() }
         launch { loadExtras() }
-        launch { player.tracks.first { it.audio.isNotEmpty() || it.subtitles.isNotEmpty() }; selectTracks(selectedAudio, selectedSubtitle) }
+        launch { selectPlanTracks() }
         segmentLoop()
     }
 
-    /** Selects server streams among the player's tracks; a null subtitle turns subtitles off. */
-    fun selectTracks(audio: Int?, subtitle: Int?) {
-        selectedAudio = audio
-        selectedSubtitle = subtitle
+    /** The plan's audio, else the first the player lists, and its subtitles if the player has them. */
+    private suspend fun selectPlanTracks() {
+        val tracks = player.tracks.first { it.audio.isNotEmpty() || it.subtitles.isNotEmpty() }
+        val audio = tracks.audio.firstOrNull { it.serverStreamIndex == plan.audioStreamIndex } ?: tracks.audio.firstOrNull()
+        val subtitle = tracks.subtitles.firstOrNull { it.serverStreamIndex == plan.subtitleStreamIndex }
+        show(audio, subtitle)
+        if (!plan.isServerStream) _selection.value = TrackSelection(audio?.serverStreamIndex, subtitle?.serverStreamIndex)
+    }
+
+    /** Direct play switches among the player's tracks; a stream it doesn't list changes nothing. */
+    internal fun select(selection: TrackSelection) {
         val tracks = player.tracks.value
-        audio?.let { a -> tracks.audio.firstOrNull { it.serverStreamIndex == a } }?.let { player.selectAudio(it.id) }
-        player.selectSubtitle(subtitle?.let { s -> tracks.subtitles.firstOrNull { it.serverStreamIndex == s } }?.id)
+        val audio = selection.audio?.let { a -> tracks.audio.firstOrNull { it.serverStreamIndex == a } ?: return }
+        val subtitle = selection.subtitle?.let { s -> tracks.subtitles.firstOrNull { it.serverStreamIndex == s } ?: return }
+        show(audio, subtitle)
+        _selection.value = selection
+    }
+
+    private fun show(audio: PlayerTrack?, subtitle: PlayerTrack?) {
+        audio?.let { player.selectAudio(it.id) }
+        player.selectSubtitle(subtitle?.id)
     }
 
     fun skipActiveSegment() {
@@ -162,8 +181,8 @@ class PlaySession(
         isPaused = paused,
         isMuted = tuning.value.volume <= 0f,
         volume = (tuning.value.volume * 100).toInt(),
-        audioStreamIndex = selectedAudio,
-        subtitleStreamIndex = selectedSubtitle,
+        audioStreamIndex = _selection.value?.audio,
+        subtitleStreamIndex = _selection.value?.subtitle,
         method = plan.method,
     )
 

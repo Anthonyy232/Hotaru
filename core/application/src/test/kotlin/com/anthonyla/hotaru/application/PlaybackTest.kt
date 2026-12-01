@@ -2,6 +2,7 @@ package com.anthonyla.hotaru.application
 
 import com.anthonyla.hotaru.application.auth.SignOut
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
+import com.anthonyla.hotaru.application.playback.TrackSelection
 import com.anthonyla.hotaru.application.ports.AudioMode
 import com.anthonyla.hotaru.application.ports.PlaybackFailure
 import com.anthonyla.hotaru.application.ports.PlayerState
@@ -326,9 +327,17 @@ class PlaybackTest {
         h.playback.play(PlaybackRequest(Fixtures.auroraDrift, subtitles = SubtitleChoice.Stream(3))).getOrThrow()
         runCurrent()
         assertNull(h.players.last.selectedAudio)
+        val start = h.fake.reports.single { it.first == "start" }.second
+        assertNull(start.audioStreamIndex)
+        assertNull(start.subtitleStreamIndex)
+
         h.players.last.listTracks(); runCurrent()
         assertEquals("a1", h.players.last.selectedAudio)
         assertEquals("s3", h.players.last.selectedSubtitle)
+        advanceTimeBy(3.seconds); runCurrent()
+        val progress = h.fake.reports.last().second
+        assertEquals(1, progress.audioStreamIndex)
+        assertEquals(3, progress.subtitleStreamIndex)
     }
 
     @Test
@@ -343,8 +352,7 @@ class PlaybackTest {
         assertSame(player, h.players.last)
         assertEquals("a2", player.selectedAudio)
         assertEquals("s3", player.selectedSubtitle)
-        assertEquals(2, session.selectedAudio)
-        assertEquals(3, session.selectedSubtitle)
+        assertEquals(TrackSelection(2, 3), session.selection.value)
         h.playback.selectSubtitle(null).getOrThrow()
         assertNull(player.selectedSubtitle)
     }

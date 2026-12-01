@@ -19,6 +19,7 @@ import com.anthonyla.hotaru.application.success
 import com.anthonyla.hotaru.domain.Episode
 import com.anthonyla.hotaru.domain.itemAfter
 import com.anthonyla.hotaru.domain.MediaItem
+import com.anthonyla.hotaru.domain.MediaSource
 import com.anthonyla.hotaru.domain.PlaybackPlan
 import com.anthonyla.hotaru.domain.SubtitleChoice
 import com.anthonyla.hotaru.domain.Ticks
@@ -163,38 +164,44 @@ class PlaybackCoordinator @Inject constructor(
     }
 
     suspend fun selectAudio(serverStreamIndex: Int): Outcome<Unit> =
-        changeTracks { serverStreamIndex to it.selectedSubtitle }
+        changeTracks { it.copy(audio = serverStreamIndex) }
 
     /** A null index turns subtitles off. */
     suspend fun selectSubtitle(serverStreamIndex: Int?): Outcome<Unit> =
-        changeTracks { it.selectedAudio to serverStreamIndex }
+        changeTracks { it.copy(subtitle = serverStreamIndex) }
 
-    /** [tracks] reads the other selection under the lock, so a change waiting on it keeps the one before it. */
-    private suspend fun changeTracks(tracks: (PlaySession) -> Pair<Int?, Int?>): Outcome<Unit> = mutex.withLock {
+    /** [change] reads the other selection under the lock, so a change waiting on it keeps the one before it. */
+    private suspend fun changeTracks(change: (TrackSelection) -> TrackSelection): Outcome<Unit> = mutex.withLock {
         val session = _current.value ?: return@withLock Unit.success()
-        val (audioStreamIndex, subtitleStreamIndex) = tracks(session)
-        if (audioStreamIndex == session.selectedAudio && subtitleStreamIndex == session.selectedSubtitle) return@withLock Unit.success()
-        if (!session.plan.isServerStream) {
-            session.selectTracks(audioStreamIndex, subtitleStreamIndex)
-            return@withLock Unit.success()
+        val selection = session.selection.value ?: return@withLock Unit.success()
+        val wanted = change(selection)
+        when {
+            wanted == selection -> Unit.success()
+            !session.plan.isServerStream -> { session.select(wanted); Unit.success() }
+            // A server stream restarts to switch, so it can play any of its source's streams, and only those.
+            session.plan.source.has(wanted) -> restart(session, wanted)
+            else -> Unit.success()
         }
-        restart(session, audioStreamIndex, subtitleStreamIndex)
     }
+
+    private fun MediaSource.has(selection: TrackSelection) =
+        (selection.audio == null || audioStreams.any { it.index == selection.audio }) &&
+            (selection.subtitle == null || subtitleStreams.any { it.index == selection.subtitle })
 
     /** Starts the current item over where it stopped with the same tracks, on a fresh plan: a dead transcode needs a new one. */
     suspend fun retry(): Outcome<Unit> = mutex.withLock {
         val session = _current.value ?: return@withLock Unit.success()
-        restart(session, session.selectedAudio, session.selectedSubtitle)
+        restart(session, session.selection.value ?: session.plan.selection)
     }
 
     /** Prepares the current item again at its position with these tracks; a paused video stays paused. */
-    private suspend fun restart(session: PlaySession, audioStreamIndex: Int?, subtitleStreamIndex: Int?): Outcome<Unit> {
+    private suspend fun restart(session: PlaySession, selection: TrackSelection): Outcome<Unit> {
         val plan = session.plan
         val request = PlaybackRequest(
             item = plan.item,
             startAt = session.player.position.value,
-            audioStreamIndex = audioStreamIndex,
-            subtitles = subtitleStreamIndex?.let(SubtitleChoice::Stream) ?: SubtitleChoice.Off,
+            audioStreamIndex = selection.audio,
+            subtitles = selection.subtitle?.let(SubtitleChoice::Stream) ?: SubtitleChoice.Off,
         )
         return prepare(session.owner, request).flatMap { startPlan(it, session.owner, play = session.player.state.value !is PlayerState.Paused) }.map { }
     }
