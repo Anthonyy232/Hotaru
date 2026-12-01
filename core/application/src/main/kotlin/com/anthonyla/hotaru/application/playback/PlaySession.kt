@@ -189,9 +189,7 @@ class PlaySession(
         method = plan.method,
     )
 
-    companion object {
-        private const val TAG = "PlaySession"
-    }
+    companion object { private const val TAG = "PlaySession" }
 }
 
 fun MediaPlayer.togglePlayPause() = if (state.value is PlayerState.Paused) play() else pause()

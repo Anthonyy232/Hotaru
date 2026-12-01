@@ -3,7 +3,6 @@ package com.anthonyla.hotaru.testing
 import com.anthonyla.hotaru.application.auth.QuickConnect
 import com.anthonyla.hotaru.application.auth.RestoreSession
 import com.anthonyla.hotaru.application.auth.SignInWithPassword
-import com.anthonyla.hotaru.application.auth.SignOut
 import com.anthonyla.hotaru.application.library.GetItem
 import com.anthonyla.hotaru.application.library.ItemCache
 import com.anthonyla.hotaru.application.library.LoadHome
@@ -42,7 +41,6 @@ class ApplicationHarness(scope: CoroutineScope) {
     val signIn = SignInWithPassword(sessions, connections)
     val quickConnect = QuickConnect(sessions, connections)
     val restoreSession = RestoreSession(sessions, servers, accounts, clock)
-    val signOut = SignOut(sessions)
     val loadHome = LoadHome(sessions)
     val loadViews = LoadViews(sessions)
     val getItem = GetItem(sessions, cache)
@@ -56,6 +54,8 @@ class ApplicationHarness(scope: CoroutineScope) {
     val active: ActiveSession get() = checkNotNull(sessions.active.value)
 
     suspend fun server(): Server = addServer("http://fake").getOrThrow()
+
+    suspend fun signOut(forgetAccount: Boolean) = sessions.signOut(active, forgetAccount)
 
     suspend fun signedIn(): Server = server().also { signIn(it, "Quest", "quest").getOrThrow() }
 }

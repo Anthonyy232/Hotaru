@@ -15,7 +15,7 @@ import kotlin.test.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModelTest {
     private fun TestScope.settingsViewModel(h: ApplicationHarness) =
-        SettingsViewModel(backgroundScope, h.settings, h.sessions, h.signOut, ClientInfo("Hotaru", "1.0"))
+        SettingsViewModel(backgroundScope, h.settings, h.sessions, ClientInfo("Hotaru", "1.0"))
 
     @Test
     fun `a change is saved and shown`() = runTest {
@@ -36,5 +36,13 @@ class SettingsViewModelTest {
         vm.onIntent(SettingsIntent.SignOut(forget = true))
         runCurrent()
         assertNull(h.sessions.active.value)
+    }
+
+    @Test
+    fun `sign out with no session left does nothing`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val vm = settingsViewModel(h)
+        vm.onIntent(SettingsIntent.SignOut(forget = false))
+        runCurrent()
     }
 }

@@ -22,5 +22,5 @@ class DevSignIn @Inject constructor(
         }
     }
 
-    private companion object { const val TAG = "Dev" }
+    companion object { private const val TAG = "Dev" }
 }

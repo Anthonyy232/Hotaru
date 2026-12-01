@@ -22,6 +22,11 @@ import io.github.peerless2012.ass.media.AssHandler
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
 
+private const val MAX_WIDTH = 1920f
+private const val CUE_DEGREES_ACROSS = 90f
+private const val CUE_DEGREES_UP = 30f
+private const val CUE_DEGREES_DOWN = 25f
+
 /**
  * It is a [TextOverlay] because Media3 composites those as SDR content, over HDR video too, where it takes any other bitmap
  * overlay for an Ultra HDR image; it draws its own bitmap, so [getText] is never asked for. A styled (ASS) track is drawn
@@ -152,12 +157,5 @@ internal class SubtitleOverlay(
             val perDegree = eye.height() / 180f
             Rect(eye.centerX() - halfWidth, (eye.centerY() - CUE_DEGREES_UP * perDegree).roundToInt(), eye.centerX() + halfWidth, (eye.centerY() + CUE_DEGREES_DOWN * perDegree).roundToInt())
         }
-    }
-
-    private companion object {
-        const val MAX_WIDTH = 1920f
-        const val CUE_DEGREES_ACROSS = 90f
-        const val CUE_DEGREES_UP = 30f
-        const val CUE_DEGREES_DOWN = 25f
     }
 }

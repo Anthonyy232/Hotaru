@@ -15,6 +15,7 @@ import com.anthonyla.hotaru.domain.UserData
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
 import com.anthonyla.hotaru.testing.getOrThrow
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
@@ -85,6 +86,27 @@ class RealtimeTest {
         runCurrent()
 
         assertEquals(listOf(RealtimeNotice.Message("Admin", "Restarting soon"), RealtimeNotice.ServerRestarting, RealtimeNotice.Connected), notices)
+    }
+
+    @Test
+    fun `a stuck notice collector neither holds up server events nor misses the newest`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.signedIn()
+        runCurrent()
+        h.getItem(Fixtures.season1.id).getOrThrow()
+        val gate = CompletableDeferred<Unit>()
+        val notices = mutableListOf<RealtimeNotice>()
+        backgroundScope.launch { h.realtime.notices.collect { gate.await(); notices += it } }
+        runCurrent()
+
+        repeat(20) { h.fake.events.emit(ServerEvent.DisplayMessage(null, "Message $it")) }
+        h.fake.events.emit(ServerEvent.LibraryChanged(setOf(Fixtures.season1.id)))
+        runCurrent()
+        assertNull(h.cache.get(server.id, h.active.account.userId, Fixtures.season1.id))
+
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(RealtimeNotice.LibraryChanged, notices.last())
     }
 
     @Test

@@ -40,6 +40,10 @@ class AndroidDeviceIdentity(context: Context) : DeviceIdentity {
     override val deviceName: String = "${Build.MANUFACTURER} ${Build.MODEL}"
 }
 
+private const val ALIAS = "hotaru-tokens"
+private const val TRANSFORMATION = "AES/GCM/NoPadding"
+private const val IV_SIZE = 12      // Keystore's GCM IV length
+
 /** AES-GCM under an Android Keystore key; ciphertext (IV first) in SharedPreferences. Tokens never sit in plain text. */
 @Singleton
 @ContributesBinding(AppScope::class)
@@ -71,10 +75,4 @@ class KeystoreSecureStore(context: Context) : SecureStore {
     }
 
     override suspend fun delete(key: String) = withContext(Dispatchers.IO) { prefs.edit().remove(key).apply() }
-
-    companion object {
-        private const val ALIAS = "hotaru-tokens"
-        private const val TRANSFORMATION = "AES/GCM/NoPadding"
-        private const val IV_SIZE = 12      // Keystore's GCM IV length
-    }
 }

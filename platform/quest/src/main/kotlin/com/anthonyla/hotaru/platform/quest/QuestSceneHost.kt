@@ -70,6 +70,33 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+private const val EYE_HEIGHT = 1.45f             // until the first tracked frame
+private const val UNTRACKED_TOLERANCE = 1e-4f    // a viewer pose this close to identity is not tracked yet
+private const val SCREEN_LIFT = 0.05f            // of the screen's height, its centre above eye level
+private const val UI_DISTANCE_M = 1.1f           // the distance the panels' sizes are meant for
+private const val DP_PER_METER = 833f            // 48 dp spans 3° at 1.1 m
+private const val CONTROLS_GAP_M = 0.04f         // 2° between the screen's bottom edge and the controls
+private const val STATUS_LIFT_M = 0.05f          // in front of the screen, clear of its surface
+// 180/360 video has no screen to attach to: the panels sit as on one 2 m ahead whose bottom is 10° down.
+private const val VIRTUAL_SCREEN_DISTANCE_M = 2f
+private const val VIRTUAL_SCREEN_HALF_HEIGHT_M = 0.35f
+private const val EQUIRECT_180_RADIUS_M = 50f
+private const val EQUIRECT_360_RADIUS_M = 300f
+// The video surface when the stream gives no size, and its bounds.
+private const val DEFAULT_VIDEO_WIDTH_PX = 1920
+private const val DEFAULT_VIDEO_HEIGHT_PX = 1080
+private const val MIN_VIDEO_WIDTH_PX = 640
+private const val MIN_VIDEO_HEIGHT_PX = 360
+private const val MAX_VIDEO_SIDE_PX = 4096
+private const val HANDLE_RESCALE_STEP = 0.1f     // the handles resize once the screen's distance strays this fraction from theirs
+// How far a panel may stray from its target before it is moved or rescaled.
+private const val PANEL_MOVE_TOLERANCE_M = 0.002f
+private const val PANEL_TURN_TOLERANCE = 0.2f
+private const val PANEL_SCALE_TOLERANCE = 0.01f
+private const val AMBIENT_LIGHT = 0.22f
+private const val DIMMED_LEVEL = 0.3f
+private const val FADE_MS = 250L
+
 abstract class QuestSceneHost : AppSystemActivity() {
 
     protected abstract val stage: Stage
@@ -423,33 +450,6 @@ abstract class QuestSceneHost : AppSystemActivity() {
 
     override fun onSpatialShutdown() { scope.cancel(); super.onSpatialShutdown() }
 
-    private companion object {
-        const val TAG = "Hotaru/QuestScene"        // same prefix as AndroidLogger, so one logcat filter covers the app
-        const val EYE_HEIGHT = 1.45f             // until the first tracked frame
-        const val UNTRACKED_TOLERANCE = 1e-4f    // a viewer pose this close to identity is not tracked yet
-        const val SCREEN_LIFT = 0.05f            // of the screen's height, its centre above eye level
-        const val UI_DISTANCE_M = 1.1f           // the distance the panels' sizes are meant for
-        const val DP_PER_METER = 833f            // 48 dp spans 3° at 1.1 m
-        const val CONTROLS_GAP_M = 0.04f         // 2° between the screen's bottom edge and the controls
-        const val STATUS_LIFT_M = 0.05f          // in front of the screen, clear of its surface
-        // 180/360 video has no screen to attach to: the panels sit as on one 2 m ahead whose bottom is 10° down.
-        const val VIRTUAL_SCREEN_DISTANCE_M = 2f
-        const val VIRTUAL_SCREEN_HALF_HEIGHT_M = 0.35f
-        const val EQUIRECT_180_RADIUS_M = 50f
-        const val EQUIRECT_360_RADIUS_M = 300f
-        // The video surface when the stream gives no size, and its bounds.
-        const val DEFAULT_VIDEO_WIDTH_PX = 1920
-        const val DEFAULT_VIDEO_HEIGHT_PX = 1080
-        const val MIN_VIDEO_WIDTH_PX = 640
-        const val MIN_VIDEO_HEIGHT_PX = 360
-        const val MAX_VIDEO_SIDE_PX = 4096
-        const val HANDLE_RESCALE_STEP = 0.1f     // the handles resize once the screen's distance strays this fraction from theirs
-        // How far a panel may stray from its target before it is moved or rescaled.
-        const val PANEL_MOVE_TOLERANCE_M = 0.002f
-        const val PANEL_TURN_TOLERANCE = 0.2f
-        const val PANEL_SCALE_TOLERANCE = 0.01f
-        const val AMBIENT_LIGHT = 0.22f
-        const val DIMMED_LEVEL = 0.3f
-        const val FADE_MS = 250L
-    }
+    // same prefix as AndroidLogger, so one logcat filter covers the app
+    companion object { private const val TAG = "Hotaru/QuestScene" }
 }

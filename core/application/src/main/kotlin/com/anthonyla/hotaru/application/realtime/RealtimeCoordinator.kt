@@ -18,6 +18,7 @@ import com.anthonyla.hotaru.domain.Ticks
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -44,7 +45,8 @@ class RealtimeCoordinator @Inject constructor(
     scope: CoroutineScope,
     private val logger: Logger,
 ) {
-    private val _notices = MutableSharedFlow<RealtimeNotice>(extraBufferCapacity = 16)
+    // A slow screen must not hold up the server's commands; a backlog keeps the newest.
+    private val _notices = MutableSharedFlow<RealtimeNotice>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val notices: SharedFlow<RealtimeNotice> = _notices.asSharedFlow()
 
     init {
@@ -64,17 +66,17 @@ class RealtimeCoordinator @Inject constructor(
                 is ServerEvent.UserDataChanged -> userDataEvents.publish(active.server.id, event.changes)
                 is ServerEvent.LibraryChanged -> {
                     cache.invalidate(active.server.id, event.ids)
-                    _notices.tryEmit(RealtimeNotice.LibraryChanged)
+                    _notices.emit(RealtimeNotice.LibraryChanged)
                 }
                 is ServerEvent.Play -> handlePlay(event)
                 is ServerEvent.Playstate -> handlePlaystate(event)
-                is ServerEvent.DisplayMessage -> _notices.tryEmit(RealtimeNotice.Message(event.header, event.text))
+                is ServerEvent.DisplayMessage -> _notices.emit(RealtimeNotice.Message(event.header, event.text))
                 is ServerEvent.SelectAudio -> playback.selectAudio(event.index).logFailure(logger, TAG, "remote track change")
                 is ServerEvent.SelectSubtitle -> playback.selectSubtitle(event.index).logFailure(logger, TAG, "remote track change")
                 is ServerEvent.SetVolume -> playback.setVolume(event.percent / 100f)
                 is ServerEvent.Volume -> playback.setVolume(volumeAfter(event.command, playback.tuning.value.volume))
-                ServerEvent.ServerStopping -> _notices.tryEmit(RealtimeNotice.ServerRestarting)
-                is ServerEvent.Connection -> if (event.connected) _notices.tryEmit(RealtimeNotice.Connected)
+                ServerEvent.ServerStopping -> _notices.emit(RealtimeNotice.ServerRestarting)
+                is ServerEvent.Connection -> if (event.connected) _notices.emit(RealtimeNotice.Connected)
             }
         }
     }

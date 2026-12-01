@@ -3,7 +3,6 @@ plugins {
 }
 
 dependencies {
-    api(projects.core.application)
     api(projects.core.presentation)
     implementation(libs.spatial.sdk)
     implementation(libs.spatial.sdk.vr)

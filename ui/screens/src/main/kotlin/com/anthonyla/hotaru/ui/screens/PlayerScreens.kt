@@ -103,7 +103,7 @@ internal fun WindowPlayer(vm: PlayerViewModel, video: @Composable (Modifier) -> 
     val barInset = HotaruDimens.xl
     val barInsetPx = with(LocalDensity.current) { barInset.roundToPx() }
     val covered = if (state.controlsVisible && pictureHeight > 0) (barHeight + barInsetPx - (windowHeight - pictureHeight) / 2f) / pictureHeight else 0f
-    val lift = covered.coerceIn(0f, MaxSubtitleLift)
+    val lift = covered.coerceIn(0f, MAX_SUBTITLE_LIFT)
     LaunchedEffect(lift) { vm.onIntent(PlayerIntent.LiftSubtitles(lift)) }
     DisposableEffect(Unit) { onDispose { vm.onIntent(PlayerIntent.LiftSubtitles(0f)) } }
     Box(Modifier.fillMaxSize().background(Color.Black).onSizeChanged { windowHeight = it.height }, contentAlignment = Alignment.Center) {
@@ -127,7 +127,7 @@ internal fun WindowPlayer(vm: PlayerViewModel, video: @Composable (Modifier) -> 
 }
 
 /** A bar taller than this covers the subtitles rather than push them up the picture. */
-private const val MaxSubtitleLift = 0.4f
+private const val MAX_SUBTITLE_LIFT = 0.4f
 
 private val BufferingSpinnerSize = 56.dp
 

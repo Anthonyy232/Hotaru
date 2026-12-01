@@ -68,7 +68,7 @@ class RestoreSession @Inject constructor(
 
     private suspend fun restore(stored: Account?): Outcome<ActiveSession> {
         stored ?: return AppError.Unauthorized.failure()
-        val server = checkNotNull(servers.get(stored.serverId))
+        val server = servers.get(stored.serverId) ?: return AppError.Unauthorized.failure()
         return sessions.restore(server, stored).flatMap { active ->
             // Activating replaces the screen that asked, which cancels its scope; the check must still finish.
             withContext(NonCancellable) {
@@ -78,11 +78,5 @@ class RestoreSession @Inject constructor(
                 if (me is Outcome.Failure && me.error is AppError.Unauthorized) me.error.failure() else active.success()
             }
         }
-    }
-}
-
-class SignOut @Inject constructor(private val sessions: SessionManager) {
-    suspend operator fun invoke(forgetAccount: Boolean) {
-        sessions.signOut(checkNotNull(sessions.active.value), forgetAccount)
     }
 }

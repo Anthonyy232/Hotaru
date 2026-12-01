@@ -17,6 +17,28 @@ import kotlinx.coroutines.withContext
 import java.util.TreeMap
 
 /**
+ * MediaCodec level flags to the integers Jellyfin compares `VideoLevel` against: AVC uses
+ * level x10 (5.1 = 51), HEVC uses level x30 (5.1 = 153), AV1 uses seq_level_idx (5.1 = 13).
+ */
+private val JELLYFIN_LEVELS = mapOf(
+    MediaFormat.MIMETYPE_VIDEO_AVC to TreeMap(mapOf(
+        CodecProfileLevel.AVCLevel3 to 30, CodecProfileLevel.AVCLevel31 to 31, CodecProfileLevel.AVCLevel32 to 32,
+        CodecProfileLevel.AVCLevel4 to 40, CodecProfileLevel.AVCLevel41 to 41, CodecProfileLevel.AVCLevel42 to 42,
+        CodecProfileLevel.AVCLevel5 to 50, CodecProfileLevel.AVCLevel51 to 51, CodecProfileLevel.AVCLevel52 to 52,
+        CodecProfileLevel.AVCLevel6 to 60, CodecProfileLevel.AVCLevel61 to 61, CodecProfileLevel.AVCLevel62 to 62,
+    )),
+    MediaFormat.MIMETYPE_VIDEO_HEVC to TreeMap(mapOf(
+        CodecProfileLevel.HEVCMainTierLevel4 to 120, CodecProfileLevel.HEVCMainTierLevel41 to 123,
+        CodecProfileLevel.HEVCMainTierLevel5 to 150, CodecProfileLevel.HEVCMainTierLevel51 to 153, CodecProfileLevel.HEVCMainTierLevel52 to 156,
+        CodecProfileLevel.HEVCMainTierLevel6 to 180, CodecProfileLevel.HEVCMainTierLevel61 to 183, CodecProfileLevel.HEVCMainTierLevel62 to 186,
+    )),
+    MediaFormat.MIMETYPE_VIDEO_AV1 to TreeMap(mapOf(
+        CodecProfileLevel.AV1Level4 to 8, CodecProfileLevel.AV1Level41 to 9, CodecProfileLevel.AV1Level5 to 12, CodecProfileLevel.AV1Level51 to 13,
+        CodecProfileLevel.AV1Level52 to 14, CodecProfileLevel.AV1Level6 to 16, CodecProfileLevel.AV1Level61 to 17, CodecProfileLevel.AV1Level62 to 18,
+    )),
+)
+
+/**
  * Software video decoders are ignored so the server never direct-plays something the XR2 cannot decode in hardware.
  */
 @Singleton
@@ -97,34 +119,10 @@ class AndroidCapabilitiesProvider(private val logger: Logger) : DeviceCapabiliti
         }
         // Dolby Vision is advertised via its own MIME; only claim it when a hardware decoder exists.
         if (mime == MediaFormat.MIMETYPE_VIDEO_HEVC && list.any { it.isHardwareAccelerated && it.supports(MediaFormat.MIMETYPE_VIDEO_DOLBY_VISION) }) hdr += HdrFormat.DolbyVision
-        return VideoCodecCapability(codec, profiles, jellyfinLevels[mime]?.floorEntry(maxLevel)?.value, maxW, maxH, bitDepth, hdr)
+        return VideoCodecCapability(codec, profiles, JELLYFIN_LEVELS[mime]?.floorEntry(maxLevel)?.value, maxW, maxH, bitDepth, hdr)
     }
 
     private fun MediaCodecInfo.supports(mime: String) = supportedTypes.any { it.equals(mime, ignoreCase = true) }
 
-    /**
-     * MediaCodec level flags to the integers Jellyfin compares `VideoLevel` against: AVC uses
-     * level x10 (5.1 = 51), HEVC uses level x30 (5.1 = 153), AV1 uses seq_level_idx (5.1 = 13).
-     */
-    private val jellyfinLevels = mapOf(
-        MediaFormat.MIMETYPE_VIDEO_AVC to TreeMap(mapOf(
-            CodecProfileLevel.AVCLevel3 to 30, CodecProfileLevel.AVCLevel31 to 31, CodecProfileLevel.AVCLevel32 to 32,
-            CodecProfileLevel.AVCLevel4 to 40, CodecProfileLevel.AVCLevel41 to 41, CodecProfileLevel.AVCLevel42 to 42,
-            CodecProfileLevel.AVCLevel5 to 50, CodecProfileLevel.AVCLevel51 to 51, CodecProfileLevel.AVCLevel52 to 52,
-            CodecProfileLevel.AVCLevel6 to 60, CodecProfileLevel.AVCLevel61 to 61, CodecProfileLevel.AVCLevel62 to 62,
-        )),
-        MediaFormat.MIMETYPE_VIDEO_HEVC to TreeMap(mapOf(
-            CodecProfileLevel.HEVCMainTierLevel4 to 120, CodecProfileLevel.HEVCMainTierLevel41 to 123,
-            CodecProfileLevel.HEVCMainTierLevel5 to 150, CodecProfileLevel.HEVCMainTierLevel51 to 153, CodecProfileLevel.HEVCMainTierLevel52 to 156,
-            CodecProfileLevel.HEVCMainTierLevel6 to 180, CodecProfileLevel.HEVCMainTierLevel61 to 183, CodecProfileLevel.HEVCMainTierLevel62 to 186,
-        )),
-        MediaFormat.MIMETYPE_VIDEO_AV1 to TreeMap(mapOf(
-            CodecProfileLevel.AV1Level4 to 8, CodecProfileLevel.AV1Level41 to 9, CodecProfileLevel.AV1Level5 to 12, CodecProfileLevel.AV1Level51 to 13,
-            CodecProfileLevel.AV1Level52 to 14, CodecProfileLevel.AV1Level6 to 16, CodecProfileLevel.AV1Level61 to 17, CodecProfileLevel.AV1Level62 to 18,
-        )),
-    )
-
-    companion object {
-        private const val TAG = "Capabilities"
-    }
+    companion object { private const val TAG = "Capabilities" }
 }
