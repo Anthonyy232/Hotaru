@@ -36,7 +36,7 @@ fun AppError.userMessage(): String = when (this) {
     AppError.QuickConnectExpired -> "The Quick Connect code expired. Use Quick Connect again for a new code."
     AppError.Forbidden -> "You don't have access to this."
     AppError.NotFound -> "That item is no longer on the server."
-    is AppError.ServerIncompatible -> "This server is too old. Hotaru needs Jellyfin ${ServerVersion.MINIMUM_SUPPORTED} or newer (found $found)."
+    is AppError.ServerIncompatible -> "This server is too old: Jellyfin ${ServerVersion.MINIMUM_SUPPORTED} or newer is needed (found $found)."
     is AppError.PlaybackUnsupported -> message
     is AppError.InvalidInput -> message
 }
