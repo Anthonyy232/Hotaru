@@ -94,7 +94,7 @@ internal fun ServerPickerScreen(vm: ServerPickerViewModel) {
                 keyboardType = KeyboardType.Uri,
             )
             if (state.busy) Spinner()
-            else PrimaryTarget { PrimaryButton("Connect", { vm.onIntent(ServerPickerIntent.Connect) }, isEnabled = state.address.isNotBlank()) }
+            else PrimaryTarget { PrimaryButton("Connect", { vm.onIntent(ServerPickerIntent.Connect) }, isEnabled = state.canConnect) }
         }
         state.error?.let { ErrorLine(it) }
     }

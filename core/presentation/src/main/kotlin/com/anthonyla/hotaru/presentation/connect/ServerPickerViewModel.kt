@@ -30,6 +30,7 @@ data class ServerPickerState(
     val error: String? = null,
 ) {
     val busy: Boolean get() = connecting || restoring
+    val canConnect: Boolean get() = address.isNotBlank()
 
     fun lastAccountFor(server: Server): Account? = accounts.firstOrNull { it.serverId == server.id }
 }
@@ -71,7 +72,7 @@ class ServerPickerViewModel(
     override fun onIntent(intent: ServerPickerIntent) {
         when (intent) {
             is ServerPickerIntent.AddressChanged -> update { it.copy(address = intent.value, error = null) }
-            ServerPickerIntent.Connect -> connect(current.address)
+            ServerPickerIntent.Connect -> if (current.canConnect) connect(current.address)
             is ServerPickerIntent.ConnectDiscovered -> connect(intent.server.address)
             is ServerPickerIntent.Pick -> {
                 val last = current.lastAccountFor(intent.server)

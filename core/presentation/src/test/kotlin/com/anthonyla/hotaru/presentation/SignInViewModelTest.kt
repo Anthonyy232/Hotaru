@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.Test
@@ -92,5 +93,17 @@ class SignInViewModelTest {
         vm.onIntent(SignInIntent.Submit)
         runCurrent()
         assertEquals("Quest", h.sessions.active.value?.account?.name)
+    }
+
+    @Test
+    fun `done with no username does nothing`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val vm = SignInViewModel(backgroundScope, h.server(), h.connections, h.quickConnect, h.signIn, h.restoreSession)
+        runCurrent()
+        vm.onIntent(SignInIntent.UsernameChanged(" "))
+        vm.onIntent(SignInIntent.Submit)
+        runCurrent()
+        assertFalse(vm.state.value.busy)
+        assertNull(vm.state.value.error)
     }
 }
