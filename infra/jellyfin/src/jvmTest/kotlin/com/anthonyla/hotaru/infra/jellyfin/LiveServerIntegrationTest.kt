@@ -7,6 +7,7 @@ import com.anthonyla.hotaru.application.ports.PlaybackInfoResult
 import com.anthonyla.hotaru.application.ports.ServerEvent
 import com.anthonyla.hotaru.application.ports.Settings
 import com.anthonyla.hotaru.domain.ItemKind
+import com.anthonyla.hotaru.domain.ServerVersion
 import com.anthonyla.hotaru.domain.SubtitleChoice
 import com.anthonyla.hotaru.domain.Ticks
 import com.anthonyla.hotaru.testing.FakeCapabilitiesProvider
@@ -28,7 +29,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Contract test against any live Jellyfin 12+ server; skipped unless HOTARU_DEV_SERVER, HOTARU_USER and
+ * Contract test against any supported live Jellyfin server; skipped unless HOTARU_DEV_SERVER, HOTARU_USER and
  * HOTARU_PASSWORD are set. Read-only: asserts nothing about library contents and never writes user data.
  */
 class LiveServerIntegrationTest {
@@ -43,7 +44,7 @@ class LiveServerIntegrationTest {
         val publicServer = factory.publicServer(baseUrl!!)
 
         val info = publicServer.info().getOrThrow()
-        assertTrue(info.version.major >= 12, "server ${info.version}")
+        assertTrue(info.version >= ServerVersion.MINIMUM_SUPPORTED, "server ${info.version}")
 
         val session = publicServer.authenticateByName(user!!, password!!).getOrThrow()
         val conn = factory.connect(baseUrl, session)
