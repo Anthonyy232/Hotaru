@@ -177,8 +177,8 @@ class FakeServerConnection(
         }
         override suspend fun latest(viewId: ItemId, limit: Int): Outcome<List<MediaItem>> = authed { fake.items.values.filter { fake.parents[it.id] == viewId }.take(limit) }
         override suspend fun seasons(seriesId: ItemId): Outcome<List<MediaItem>> = authed { fake.items.values.filterIsInstance<Season>().filter { it.seriesId == seriesId } }
-        override suspend fun episodes(seriesId: ItemId, seasonId: ItemId?): Outcome<List<Episode>> = authed {
-            fake.items.values.filterIsInstance<Episode>().filter { it.seriesId == seriesId && (seasonId == null || it.seasonId == seasonId) }
+        override suspend fun episodes(seriesId: ItemId): Outcome<List<Episode>> = authed {
+            fake.items.values.filterIsInstance<Episode>().filter { it.seriesId == seriesId }
                 .sortedWith(compareBy({ it.parentIndexNumber }, { it.indexNumber }))
         }
         override suspend fun similar(itemId: ItemId, limit: Int): Outcome<List<MediaItem>> = authed { fake.items.values.filter { it.id != itemId && it.kind == ItemKind.Movie }.take(limit) }

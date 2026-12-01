@@ -235,7 +235,7 @@ class PlaybackCoordinator @Inject constructor(
     private suspend fun itemAfter(owner: ActiveSession, item: MediaItem): Outcome<MediaItem?> {
         queue.itemAfter(item.id)?.let { return it.success() }
         val seriesId = (item as? Episode)?.seriesId ?: return null.success()
-        return owner.connection.library.episodes(seriesId, null).map { it.itemAfter(item.id) }
+        return owner.connection.library.episodes(seriesId).map { it.itemAfter(item.id) }
     }
 
     /** Same player either way, so playback continues; content that needs immersive can't play in the window, so leaving immersive stops it. */

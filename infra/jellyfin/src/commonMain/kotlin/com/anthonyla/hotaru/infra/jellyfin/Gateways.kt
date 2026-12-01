@@ -196,8 +196,8 @@ internal class JellyfinLibraryGateway(private val api: ApiClient) : LibraryGatew
             .content.items.map(Mappers::item)
     }
 
-    override suspend fun episodes(seriesId: ItemId, seasonId: ItemId?): Outcome<List<Episode>> = sdk {
-        api.showApi.getEpisodes(GetEpisodesRequest(seriesId = seriesId.uuid(), seasonId = seasonId?.uuid(), fields = listOf(ItemFields.OVERVIEW), imageTypeLimit = 1, isMissing = false))
+    override suspend fun episodes(seriesId: ItemId): Outcome<List<Episode>> = sdk {
+        api.showApi.getEpisodes(GetEpisodesRequest(seriesId = seriesId.uuid(), fields = listOf(ItemFields.OVERVIEW), imageTypeLimit = 1, isMissing = false))
             .content.items.map { checkNotNull(Mappers.item(it) as? Episode) { "episode list with a ${it.type}" } }
     }
 
