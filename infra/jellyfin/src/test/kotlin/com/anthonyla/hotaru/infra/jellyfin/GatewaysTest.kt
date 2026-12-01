@@ -28,6 +28,8 @@ import org.jellyfin.sdk.model.api.UserDto
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 private const val BASE_URL = "https://jellyfin.test"
 
@@ -46,6 +48,10 @@ private fun api(status: Int = 200): ApiClient {
 private val session = Session(Account(ServerId("server"), UserId("user"), "User", DeviceId("device")), "token")
 
 class GatewaysTest {
+    private val playback = JellyfinPlaybackGateway(api(), session)
+    private val item = ItemId("01234567-89ab-cdef-0123-456789abcdef")
+    private val source = MediaSourceId("0123456789abcdef0123456789abcdef")
+
     @Test
     fun `a server without an id or a name is not Jellyfin`() {
         val notJellyfin = Outcome.Failure(AppError.NotJellyfin)
@@ -68,7 +74,6 @@ class GatewaysTest {
 
     @Test
     fun `absolute urls pass through and server paths keep their query`() {
-        val playback = JellyfinPlaybackGateway(api(), session)
         val external = OpaqueUrl("https://subs.example/track.vtt")
         assertEquals(external, playback.resolveServerUrl(external))
         assertEquals(
@@ -79,11 +84,16 @@ class GatewaysTest {
 
     @Test
     fun `trickplay sheets cover every thumbnail without an empty one`() {
-        val playback = JellyfinPlaybackGateway(api(), session)
-        val item = ItemId("01234567-89ab-cdef-0123-456789abcdef")
-        val source = MediaSourceId("0123456789abcdef0123456789abcdef")
-        fun sheets(count: Int) = playback.trickplay(item, source, TrickplayInfoDto(320, 180, 10, 10, count, 10_000, 0)).sheets.size
+        fun sheets(count: Int) = playback.trickplay(item, source, TrickplayInfoDto(320, 180, 10, 10, count, 10_000, 0))?.sheets?.size
         assertEquals(2, sheets(200))
         assertEquals(3, sheets(201))
+    }
+
+    @Test
+    fun `trickplay with no interval, tiles or thumbnails is dropped`() {
+        val valid = TrickplayInfoDto(320, 180, 10, 10, 200, 10_000, 0)
+        assertNotNull(playback.trickplay(item, source, valid))
+        listOf(valid.copy(interval = 0), valid.copy(tileWidth = 0), valid.copy(tileHeight = -1), valid.copy(thumbnailCount = 0))
+            .forEach { assertNull(playback.trickplay(item, source, it), "$it") }
     }
 }
