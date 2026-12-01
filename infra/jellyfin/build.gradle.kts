@@ -3,8 +3,6 @@ plugins {
     id("hotaru.metro")
 }
 
-description = "Jellyfin server adapter: implements the application gateways on top of the official Kotlin SDK. SDK types never leave this module."
-
 kotlin {
     sourceSets {
         commonMain.dependencies {

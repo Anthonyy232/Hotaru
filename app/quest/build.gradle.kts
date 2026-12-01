@@ -5,8 +5,6 @@ plugins {
     id("hotaru.metro")
 }
 
-description = "Meta Quest hybrid app: a panel window for browsing and in-window playback, and an immersive Spatial SDK cinema, around the shared screens and the Media3 engine."
-
 android {
     namespace = "com.anthonyla.hotaru.quest"
     compileSdk = HotaruAndroid.COMPILE_SDK

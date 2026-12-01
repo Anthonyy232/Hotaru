@@ -5,8 +5,6 @@ plugins {
     alias(libs.plugins.room)
 }
 
-description = "Room 3 (KMP) stores for servers, accounts and settings (JSON blob in a preference table)."
-
 kotlin {
     sourceSets {
         commonMain.dependencies {

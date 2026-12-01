@@ -2,8 +2,6 @@ plugins {
     id("hotaru.android.compose")
 }
 
-description = "Quest immersive cinema: Meta Spatial SDK scene with Compose controls that follow a direct-to-surface cinema screen (flat, curved, 180, 360, stereo; grabbable and resizable by hand), passthrough, dimming and fades; plus the debug bridge."
-
 dependencies {
     api(projects.core.application)
     implementation(libs.spatial.sdk)
