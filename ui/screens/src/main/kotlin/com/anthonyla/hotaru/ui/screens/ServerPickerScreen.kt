@@ -30,6 +30,8 @@ import androidx.compose.ui.unit.dp
 import com.anthonyla.hotaru.domain.ServerId
 import com.anthonyla.hotaru.presentation.connect.ServerPickerIntent
 import com.anthonyla.hotaru.presentation.connect.ServerPickerViewModel
+import com.anthonyla.hotaru.presentation.connect.removeLabel
+import com.anthonyla.hotaru.presentation.connect.removePrompt
 import com.anthonyla.hotaru.ui.kit.ErrorLine
 import com.anthonyla.hotaru.ui.kit.HotaruColors
 import com.anthonyla.hotaru.ui.kit.HotaruDimens
@@ -63,11 +65,11 @@ internal fun ServerPickerScreen(vm: ServerPickerViewModel) {
                 LazyColumn(Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(HotaruDimens.sm)) {
                     items(state.servers, key = { it.id.value }) { server ->
                         if (removing == server.id) {
-                            ConfirmRemoveTile(state.removePrompt(server), onRemove = { vm.onIntent(ServerPickerIntent.Remove(server)) }, onCancel = { removing = null })
+                            ConfirmRemoveTile(server.removePrompt(), onRemove = { vm.onIntent(ServerPickerIntent.Remove(server)) }, onCancel = { removing = null })
                         } else {
                             ListTile(SpatialIcons.Regular.Computer, server.name, server.baseUrl, onClick = { vm.onIntent(ServerPickerIntent.Pick(server)) }) {
                                 state.lastAccountFor(server)?.let { Text(it.name, style = SpatialTheme.typography.body2, color = HotaruColors.TextSecondary) }
-                                IconAction(SpatialIcons.Regular.Trash, state.removeLabel(server)) { removing = server.id }
+                                IconAction(SpatialIcons.Regular.Trash, server.removeLabel()) { removing = server.id }
                             }
                         }
                     }
