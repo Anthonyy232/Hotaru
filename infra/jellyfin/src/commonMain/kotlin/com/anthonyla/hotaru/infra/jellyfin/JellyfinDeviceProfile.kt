@@ -14,8 +14,8 @@ import org.jellyfin.sdk.model.deviceprofile.buildDeviceProfile
 
 internal object JellyfinDeviceProfile {
 
-    fun build(caps: DeviceCapabilities): DeviceProfile = buildDeviceProfile {
-        name = "Hotaru"
+    fun build(caps: DeviceCapabilities, clientName: String): DeviceProfile = buildDeviceProfile {
+        name = clientName
 
         // Quest 3/3S always probe hardware h264 + hevc and AAC, so these lists are never empty.
         val videoCodecs = caps.videoCodecs.map { it.codec }

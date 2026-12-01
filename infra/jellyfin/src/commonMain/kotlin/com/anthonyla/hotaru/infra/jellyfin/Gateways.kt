@@ -236,7 +236,7 @@ internal class JellyfinPlaybackGateway(private val api: ApiClient, private val s
                 audioStreamIndex = request.audioStreamIndex,
                 subtitleStreamIndex = Mappers.subtitleIndex(request.subtitles),
                 maxAudioChannels = request.capabilities.maxAudioChannels,
-                deviceProfile = JellyfinDeviceProfile.build(request.capabilities),
+                deviceProfile = JellyfinDeviceProfile.build(request.capabilities, api.clientInfo.name),
             ),
         ).content
         // The server opens a play session whenever it answers without an ErrorCode.

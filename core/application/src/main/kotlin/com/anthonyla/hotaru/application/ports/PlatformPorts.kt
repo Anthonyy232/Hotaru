@@ -67,7 +67,6 @@ data class ClientInfo(val name: String, val version: String)
 interface DeviceIdentity {
     val baseDeviceId: DeviceId
     val deviceName: String
-    val client: ClientInfo
 }
 
 fun interface DeviceCapabilitiesProvider {

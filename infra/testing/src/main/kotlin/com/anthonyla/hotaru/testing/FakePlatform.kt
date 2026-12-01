@@ -1,7 +1,6 @@
 package com.anthonyla.hotaru.testing
 
 import com.anthonyla.hotaru.application.ports.AccountStore
-import com.anthonyla.hotaru.application.ports.ClientInfo
 import com.anthonyla.hotaru.application.ports.DeviceCapabilitiesProvider
 import com.anthonyla.hotaru.application.ports.DeviceIdentity
 import com.anthonyla.hotaru.application.ports.Logger
@@ -80,7 +79,6 @@ class InMemorySecureStore : SecureStore {
 class FakeDeviceIdentity : DeviceIdentity {
     override val baseDeviceId: DeviceId = DeviceId("fake-device")
     override val deviceName: String = "Fake Quest 3"
-    override val client: ClientInfo = ClientInfo("Hotaru", "0.1-fake")
 }
 
 class FakeCapabilitiesProvider : DeviceCapabilitiesProvider {

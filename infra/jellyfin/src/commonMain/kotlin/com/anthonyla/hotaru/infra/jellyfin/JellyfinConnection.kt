@@ -3,6 +3,7 @@ package com.anthonyla.hotaru.infra.jellyfin
 import com.anthonyla.hotaru.application.AppError
 import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.ports.AccountGateway
+import com.anthonyla.hotaru.application.ports.ClientInfo
 import com.anthonyla.hotaru.application.ports.DeviceIdentity
 import com.anthonyla.hotaru.application.ports.DiscoveredServer
 import com.anthonyla.hotaru.application.ports.ImageUrlResolver
@@ -33,9 +34,9 @@ import org.jellyfin.sdk.api.client.exception.ApiClientException
 import org.jellyfin.sdk.api.client.exception.InvalidStatusException
 import org.jellyfin.sdk.api.okhttp.OkHttpFactory
 import org.jellyfin.sdk.createJellyfin
-import org.jellyfin.sdk.model.ClientInfo
 import org.jellyfin.sdk.model.DeviceInfo
 import java.util.Locale
+import org.jellyfin.sdk.model.ClientInfo as SdkClientInfo
 
 /**
  * Sign-in runs on the anonymous client (base DeviceId); authenticated clients announce the per-user
@@ -46,6 +47,7 @@ import java.util.Locale
 @ContributesBinding(AppScope::class, binding = binding<NetworkDiscovery>())
 class JellyfinConnectionFactory(
     identity: DeviceIdentity,
+    client: ClientInfo,
     private val logger: Logger,
     platformContext: PlatformContext,
     okHttp: OkHttpClient,
@@ -54,7 +56,7 @@ class JellyfinConnectionFactory(
     private val baseDevice = DeviceInfo(identity.baseDeviceId.value, identity.deviceName, listOf(Locale.getDefault().toLanguageTag()))
 
     private val jellyfin: Jellyfin = createJellyfin {
-        clientInfo = ClientInfo(identity.client.name, identity.client.version)
+        clientInfo = SdkClientInfo(client.name, client.version)
         deviceInfo = baseDevice
         val factory = OkHttpFactory(okHttp)
         apiClientFactory = factory

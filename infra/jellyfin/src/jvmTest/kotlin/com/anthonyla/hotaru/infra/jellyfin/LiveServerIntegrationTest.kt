@@ -1,5 +1,6 @@
 package com.anthonyla.hotaru.infra.jellyfin
 
+import com.anthonyla.hotaru.application.ports.ClientInfo
 import com.anthonyla.hotaru.application.ports.ItemQuery
 import com.anthonyla.hotaru.application.ports.PlaybackInfoRequest
 import com.anthonyla.hotaru.application.ports.PlaybackInfoResult
@@ -38,7 +39,7 @@ class LiveServerIntegrationTest {
     @Test
     fun `sign in, browse and resolve playback against a live server`() = runTest(timeout = 2.minutes) {
         assumeTrue(baseUrl != null && user != null && password != null, "HOTARU_DEV_SERVER / HOTARU_USER / HOTARU_PASSWORD not set")
-        val factory = JellyfinConnectionFactory(FakeDeviceIdentity(), NoopLogger, object : PlatformContext() {}, OkHttpClient())
+        val factory = JellyfinConnectionFactory(FakeDeviceIdentity(), ClientInfo("Hotaru", "test"), NoopLogger, object : PlatformContext() {}, OkHttpClient())
         val publicServer = factory.publicServer(baseUrl!!)
 
         val info = publicServer.info().getOrThrow()
