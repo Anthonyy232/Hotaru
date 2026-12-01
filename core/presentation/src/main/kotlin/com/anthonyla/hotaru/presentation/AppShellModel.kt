@@ -1,7 +1,6 @@
 package com.anthonyla.hotaru.presentation
 
 import com.anthonyla.hotaru.application.auth.RestoreSession
-import com.anthonyla.hotaru.application.library.LoadViews
 import com.anthonyla.hotaru.application.onFailure
 import com.anthonyla.hotaru.application.onSuccess
 import com.anthonyla.hotaru.application.playback.PlaybackCoordinator
@@ -40,7 +39,6 @@ class AppShellModel @Inject constructor(
     private val scope: CoroutineScope,
     private val sessions: SessionManager,
     private val restore: RestoreSession,
-    private val loadViews: LoadViews,
     private val playback: PlaybackCoordinator,
     private val realtime: RealtimeCoordinator,
     private val stage: Stage,
@@ -123,7 +121,7 @@ class AppShellModel @Inject constructor(
 
     private fun refreshViews() {
         viewsJob?.cancel()
-        viewsJob = scope.launch { loadViews().onSuccess { views -> _state.update { it.copy(views = views) } } }
+        viewsJob = scope.launch { sessions.withSession { it.connection.library.views() }.onSuccess { views -> _state.update { it.copy(views = views) } } }
     }
 
     private fun notice(header: String?, text: String) {

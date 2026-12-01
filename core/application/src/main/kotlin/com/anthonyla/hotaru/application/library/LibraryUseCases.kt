@@ -59,10 +59,6 @@ class LoadHome @Inject constructor(private val sessions: SessionManager) {
     }
 }
 
-class LoadViews @Inject constructor(private val sessions: SessionManager) {
-    suspend operator fun invoke(): Outcome<List<LibraryView>> = sessions.withSession { it.connection.library.views() }
-}
-
 class BrowseView @Inject constructor(private val sessions: SessionManager) {
     suspend operator fun invoke(view: LibraryView, sort: LibrarySort, unplayedOnly: Boolean, favoritesOnly: Boolean, startIndex: Int): Outcome<Page<MediaItem>> {
         val kinds = view.collectionType.browseKinds
