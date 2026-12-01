@@ -52,13 +52,15 @@ class LiveServerIntegrationTest {
             assertEquals(session.account.userId, conn.account.currentUser().getOrThrow().userId)
 
             val views = conn.library.views().getOrThrow()
-            views.forEach { conn.library.items(ItemQuery(parentId = it.id, limit = 20)).getOrThrow() }
+            views.forEach { conn.library.items(ItemQuery(parentId = it.id, isRecursive = true, limit = 20)).getOrThrow() }
             // User-scoped endpoints without a userId: the server resolves the user from the token.
             conn.library.resume(limit = 20).getOrThrow()
             conn.library.nextUp(limit = 20).getOrThrow()
 
-            val videos = conn.library.items(ItemQuery(kinds = setOf(ItemKind.Movie, ItemKind.Episode), limit = 20)).getOrThrow()
-            videos.items.firstOrNull()?.let { video ->
+            val video = views.firstNotNullOfOrNull {
+                conn.library.items(ItemQuery(parentId = it.id, kinds = setOf(ItemKind.Movie, ItemKind.Episode), isRecursive = true, limit = 1)).getOrThrow().items.firstOrNull()
+            }
+            if (video != null) {
                 assertEquals(video.id, conn.library.item(video.id).getOrThrow().id)
                 val caps = FakeCapabilitiesProvider.quest3Like()
                 val pbi = conn.playback.playbackInfo(PlaybackInfoRequest(video.id, Ticks.ZERO, null, SubtitleChoice.Default, Settings().maxStreamingBitrate, caps)).getOrThrow()

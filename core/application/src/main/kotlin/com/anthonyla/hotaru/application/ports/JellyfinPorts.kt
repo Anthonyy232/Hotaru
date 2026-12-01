@@ -54,9 +54,9 @@ interface AccountGateway {
 enum class LibrarySort { Name, DateAdded, ReleaseDate }
 
 data class ItemQuery(
-    val parentId: ItemId? = null,
+    val parentId: ItemId,
     val kinds: Set<ItemKind> = emptySet(),
-    val isRecursive: Boolean = true,
+    val isRecursive: Boolean,
     val isPlayed: Boolean? = null,
     val isFavorite: Boolean? = null,
     val sort: LibrarySort = LibrarySort.Name,
