@@ -1,7 +1,5 @@
 package com.anthonyla.hotaru.domain
 
-import kotlinx.serialization.Serializable
-
 enum class ItemKind {
     Movie, Series, Season, Episode, Video, BoxSet, Playlist, Folder, CollectionFolder, Unknown,
 }
@@ -25,10 +23,8 @@ data class LibraryView(
     val collectionType: CollectionType,
 )
 
-@Serializable
 data class Person(val name: String, val role: String?)
 
-@Serializable
 data class UserData(
     val played: Boolean = false,
     val isFavorite: Boolean = false,
@@ -36,7 +32,6 @@ data class UserData(
     val unplayedItemCount: Int? = null,
 )
 
-@Serializable
 sealed interface MediaItem {
     val id: ItemId
     val kind: ItemKind
@@ -55,7 +50,6 @@ sealed interface MediaItem {
     val isPlayable: Boolean get() = !isFolder && (kind == ItemKind.Movie || kind == ItemKind.Episode || kind == ItemKind.Video)
 }
 
-@Serializable
 data class Movie(
     override val id: ItemId,
     override val name: String,
@@ -75,7 +69,6 @@ data class Movie(
     override val isFolder: Boolean get() = false
 }
 
-@Serializable
 data class Series(
     override val id: ItemId,
     override val name: String,
@@ -93,7 +86,6 @@ data class Series(
     override val isFolder: Boolean get() = true
 }
 
-@Serializable
 data class Season(
     override val id: ItemId,
     override val name: String,
@@ -112,7 +104,6 @@ data class Season(
     override val isFolder: Boolean get() = true
 }
 
-@Serializable
 data class Episode(
     override val id: ItemId,
     override val name: String,
@@ -136,7 +127,6 @@ data class Episode(
     override val isFolder: Boolean get() = false
 }
 
-@Serializable
 data class GenericItem(
     override val id: ItemId,
     override val kind: ItemKind,
