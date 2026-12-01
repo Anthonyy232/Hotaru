@@ -14,7 +14,7 @@ body:
     attributes:
       label: Hotaru version
       description: The version you installed, or the commit if you built it yourself.
-      placeholder: 0.1.2
+      placeholder: 1.2.3
     validations:
       required: true
   - type: input

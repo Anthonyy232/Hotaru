@@ -67,7 +67,7 @@ internal fun ServerPickerScreen(vm: ServerPickerViewModel) {
                         if (removing == server.id) {
                             ConfirmRemoveTile(server.removePrompt(), onRemove = { vm.onIntent(ServerPickerIntent.Remove(server)) }, onCancel = { removing = null })
                         } else {
-                            ListTile(SpatialIcons.Regular.Computer, server.name, server.baseUrl, onClick = { vm.onIntent(ServerPickerIntent.Pick(server)) }) {
+                            ListTile(SpatialIcons.Regular.Computer, server.name, server.baseUrl, enabled = !state.busy, onClick = { vm.onIntent(ServerPickerIntent.Pick(server)) }) {
                                 state.lastAccountFor(server)?.let { Text(it.name, style = SpatialTheme.typography.body2, color = HotaruColors.TextSecondary) }
                                 IconAction(SpatialIcons.Regular.Trash, server.removeLabel()) { removing = server.id }
                             }
@@ -80,7 +80,7 @@ internal fun ServerPickerScreen(vm: ServerPickerViewModel) {
         if (state.discovered.isNotEmpty()) {
             Section("Found on your network") {
                 Column(verticalArrangement = Arrangement.spacedBy(HotaruDimens.sm)) {
-                    state.discovered.forEach { d -> ListTile(icon = SpatialIcons.Regular.WifiOn, title = d.name, subtitle = d.address, onClick = { vm.onIntent(ServerPickerIntent.ConnectDiscovered(d)) }) }
+                    state.discovered.forEach { d -> ListTile(icon = SpatialIcons.Regular.WifiOn, title = d.name, subtitle = d.address, enabled = !state.busy, onClick = { vm.onIntent(ServerPickerIntent.ConnectDiscovered(d)) }) }
                 }
             }
         }
@@ -103,8 +103,8 @@ internal fun ServerPickerScreen(vm: ServerPickerViewModel) {
 }
 
 @Composable
-private fun ListTile(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit, trailing: @Composable RowScope.() -> Unit = {}) {
-    Tile(Modifier.clickable(onClick = onClick)) {
+private fun ListTile(icon: ImageVector, title: String, subtitle: String, enabled: Boolean, onClick: () -> Unit, trailing: @Composable RowScope.() -> Unit = {}) {
+    Tile(Modifier.clickable(enabled = enabled, onClick = onClick)) {
         Icon(icon, null, modifier = Modifier.size(HotaruDimens.icon))
         TileText(title, subtitle)
         trailing()

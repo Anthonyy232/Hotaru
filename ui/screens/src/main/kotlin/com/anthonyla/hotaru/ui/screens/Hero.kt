@@ -54,7 +54,7 @@ private fun HeroBackdrop(item: MediaItem, modifier: Modifier) {
     ) {
         ServerImage(item.images.backdrop, Modifier.fillMaxSize(), placeholderTint = Color.Transparent)
         // Text sits at the bottom left, so the picture is darkest there.
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.3f), HotaruColors.Scrim))))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(HotaruColors.ScrimLight, HotaruColors.Scrim))))
         Box(Modifier.fillMaxHeight().fillMaxWidth(0.7f).background(Brush.horizontalGradient(listOf(HotaruColors.Scrim, Color.Transparent))))
     }
 }

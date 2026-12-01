@@ -36,7 +36,9 @@ object HotaruColors {
     val Recess = Color.Black.copy(alpha = 0.25f)
     val Separator = Color.White.copy(alpha = 0.12f)
     val Scrim = Color.Black.copy(alpha = 0.6f)
+    val ScrimLight = Color.Black.copy(alpha = 0.3f)
     val Glow = Color(0xFFFFBE7A)
+    val OnGlow = Color.Black
     val Red = Color(0xFFFF453A)
 }
 
