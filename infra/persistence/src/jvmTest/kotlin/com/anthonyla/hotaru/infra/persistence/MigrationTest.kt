@@ -20,7 +20,7 @@ import kotlin.time.Instant
 
 class MigrationTest {
     @Test
-    fun `servers, sign-ins and settings survive the upgrade from 14`() = runTest {
+    fun `servers, sign-ins and unrenamed settings survive the upgrade from 14, and renamed ones reset`() = runTest {
         val dir = createTempDirectory("hotaru-migration").toFile()
         try {
             val path = dir.resolve("hotaru.db").path
