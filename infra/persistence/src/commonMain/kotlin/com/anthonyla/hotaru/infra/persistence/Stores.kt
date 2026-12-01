@@ -71,13 +71,11 @@ class RoomItemCache(private val dao: ItemCacheDao) : ItemCache {
     override suspend fun forget(serverId: ServerId, userId: UserId) = dao.deleteUser(serverId.value, userId.value)
 }
 
-/**
- * Decoding is strict: only this store writes the row, so removing or renaming a [Settings] field means bumping the database version.
- */
 @Singleton
 @ContributesBinding(AppScope::class)
 class RoomSettingsStore(private val dao: PreferenceDao) : SettingsStore {
-    private val json = Json { encodeDefaults = true }
+    // Another build's row: unknown keys ignored; missing fields and unknown enum values take defaults.
+    private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true; coerceInputValues = true }
     private val mutex = Mutex()
     private val state = MutableStateFlow(runBlocking { load() })
     override val settings: StateFlow<Settings> = state.asStateFlow()

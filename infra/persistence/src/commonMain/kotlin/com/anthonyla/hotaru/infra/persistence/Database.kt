@@ -90,5 +90,4 @@ expect object HotaruDatabaseConstructor : RoomDatabaseConstructor<HotaruDatabase
 fun openDatabase(builder: RoomDatabase.Builder<HotaruDatabase>): HotaruDatabase =
     builder
         .setDriver(BundledSQLiteDriver())
-        .fallbackToDestructiveMigration(dropAllTables = true)   // pre-1.0: no migrations yet
         .build()

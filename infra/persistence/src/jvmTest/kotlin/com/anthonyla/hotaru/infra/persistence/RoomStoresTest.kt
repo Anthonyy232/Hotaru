@@ -2,6 +2,7 @@ package com.anthonyla.hotaru.infra.persistence
 
 import androidx.room3.Room
 import com.anthonyla.hotaru.application.ports.AudioMode
+import com.anthonyla.hotaru.application.ports.Settings
 import com.anthonyla.hotaru.domain.Account
 import com.anthonyla.hotaru.domain.DeviceId
 import com.anthonyla.hotaru.domain.GenericItem
@@ -124,5 +125,16 @@ class RoomStoresTest {
         assertEquals(6.5f, store2.settings.value.cinemaScreenWidthMeters)
         db2.close()
         file.delete()
+    }
+
+    @Test
+    fun `settings from another build keep what still fits and default the rest`() = runTest {
+        val db = inMemory()
+        db.preferences().put(PreferenceEntity("settings", """{"audioMode":"Removed","autoplayNext":false,"cinemaScreenWidthMeters":6.5,"removedField":1}"""))
+
+        val settings = RoomSettingsStore(db.preferences()).settings.value
+
+        assertEquals(Settings(autoplayNext = false, cinemaScreenWidthMeters = 6.5f), settings)
+        db.close()
     }
 }
