@@ -1,7 +1,12 @@
 package com.anthonyla.hotaru.domain
 
 enum class ItemKind {
-    Movie, Series, Season, Episode, Video, BoxSet, Playlist, Folder, CollectionFolder, Unknown,
+    Movie, Series, Season, Episode, Video, BoxSet, Playlist, Folder, CollectionFolder, Unknown;
+
+    companion object {
+        val playableKinds: Set<ItemKind> = setOf(Movie, Episode, Video)
+        val searchKinds: Set<ItemKind> = playableKinds + setOf(Series, BoxSet)
+    }
 }
 
 enum class CollectionType {
@@ -47,7 +52,7 @@ sealed interface MediaItem {
     val people: List<Person>
     val isFolder: Boolean
 
-    val isPlayable: Boolean get() = !isFolder && (kind == ItemKind.Movie || kind == ItemKind.Episode || kind == ItemKind.Video)
+    val isPlayable: Boolean get() = !isFolder && kind in ItemKind.playableKinds
 }
 
 data class Movie(
@@ -98,7 +103,6 @@ data class Season(
     override val officialRating: String? = null,
     override val genres: List<String> = emptyList(),
     override val people: List<Person> = emptyList(),
-    val seriesId: ItemId,
 ) : MediaItem {
     override val kind: ItemKind get() = ItemKind.Season
     override val isFolder: Boolean get() = true

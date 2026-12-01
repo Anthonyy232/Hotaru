@@ -5,7 +5,6 @@ import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Log
-import com.anthonyla.hotaru.application.ports.ClientInfo
 import com.anthonyla.hotaru.application.ports.DeviceIdentity
 import com.anthonyla.hotaru.application.ports.Logger
 import com.anthonyla.hotaru.application.ports.SecureStore
@@ -33,7 +32,7 @@ class AndroidLogger : Logger {
 
 @Singleton
 @ContributesBinding(AppScope::class)
-class AndroidDeviceIdentity(context: Context, override val client: ClientInfo) : DeviceIdentity {
+class AndroidDeviceIdentity(context: Context) : DeviceIdentity {
     private val prefs = context.getSharedPreferences("hotaru-device", Context.MODE_PRIVATE)
     override val baseDeviceId: DeviceId = DeviceId(
         prefs.getString("id", null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("id", it).apply() },

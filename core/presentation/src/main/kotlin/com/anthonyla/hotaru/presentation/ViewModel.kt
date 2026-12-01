@@ -1,6 +1,7 @@
 package com.anthonyla.hotaru.presentation
 
 import com.anthonyla.hotaru.application.AppError
+import com.anthonyla.hotaru.domain.ServerVersion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,7 +36,7 @@ fun AppError.userMessage(): String = when (this) {
     AppError.QuickConnectExpired -> "The Quick Connect code expired. Use Quick Connect again for a new code."
     AppError.Forbidden -> "You don't have access to this."
     AppError.NotFound -> "That item is no longer on the server."
-    is AppError.ServerIncompatible -> "This server is too old. Hotaru needs Jellyfin $minimum or newer (found $found)."
+    is AppError.ServerIncompatible -> "This server is too old. Hotaru needs Jellyfin ${ServerVersion.MINIMUM_SUPPORTED} or newer (found $found)."
     is AppError.PlaybackUnsupported -> message
     is AppError.InvalidInput -> message
 }

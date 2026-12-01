@@ -14,9 +14,8 @@ import org.jellyfin.sdk.model.deviceprofile.buildDeviceProfile
 
 internal object JellyfinDeviceProfile {
 
-    fun build(caps: DeviceCapabilities): DeviceProfile = buildDeviceProfile {
-        name = "Hotaru"
-        musicStreamingTranscodingBitrate = 1_280_000
+    fun build(caps: DeviceCapabilities, clientName: String): DeviceProfile = buildDeviceProfile {
+        name = clientName
 
         // Quest 3/3S always probe hardware h264 + hevc and AAC, so these lists are never empty.
         val videoCodecs = caps.videoCodecs.map { it.codec }
@@ -27,11 +26,6 @@ internal object JellyfinDeviceProfile {
             type = DlnaProfileType.VIDEO
             container(*caps.containers.toTypedArray())
             videoCodec(*videoCodecs.toTypedArray())
-            audioCodec(*caps.audioCodecs.toTypedArray())
-        }
-        directPlayProfile {
-            type = DlnaProfileType.AUDIO
-            container("mp3", "flac", "ogg", "oga", "m4a", "m4b", "aac", "wav", "opus", "webm")
             audioCodec(*caps.audioCodecs.toTypedArray())
         }
 
@@ -46,13 +40,6 @@ internal object JellyfinDeviceProfile {
             maxAudioChannels = caps.maxAudioChannels.toString()
             minSegments = 2
             segmentLength = 6
-        }
-        transcodingProfile {
-            type = DlnaProfileType.AUDIO
-            protocol = MediaStreamProtocol.HTTP
-            container = "mp3"
-            audioCodec("mp3")
-            maxAudioChannels = "2"
         }
 
         for (codec in caps.videoCodecs) {

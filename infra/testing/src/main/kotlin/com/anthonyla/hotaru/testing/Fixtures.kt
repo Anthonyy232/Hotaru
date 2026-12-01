@@ -32,7 +32,7 @@ object Fixtures {
 
     private fun images(id: String) = ImageSet(
         primary = ImageRef(ItemId(id), ImageType.Primary, "p-$id"),
-        backdrops = listOf(ImageRef(ItemId(id), ImageType.Backdrop, "b-$id")),
+        backdrop = ImageRef(ItemId(id), ImageType.Backdrop, "b-$id"),
     )
 
     val auroraDrift = Movie(
@@ -58,7 +58,7 @@ object Fixtures {
         userData = UserData(unplayedItemCount = 2),
     )
     val season1 = Season(
-        id = ItemId("season-signal-1"), name = "Season 1", seriesId = signalLost.id, images = images("season-signal-1"),
+        id = ItemId("season-signal-1"), name = "Season 1", images = images("season-signal-1"),
     )
     val episodes: List<Episode> = (1..3).map { n ->
         Episode(

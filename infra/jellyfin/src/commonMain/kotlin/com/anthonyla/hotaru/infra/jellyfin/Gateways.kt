@@ -29,6 +29,7 @@ import com.anthonyla.hotaru.domain.ImageRef
 import com.anthonyla.hotaru.domain.ImageSpec
 import com.anthonyla.hotaru.domain.ImageType
 import com.anthonyla.hotaru.domain.ItemId
+import com.anthonyla.hotaru.domain.ItemKind
 import com.anthonyla.hotaru.domain.LibraryView
 import com.anthonyla.hotaru.domain.MediaItem
 import com.anthonyla.hotaru.domain.MediaSegment
@@ -64,7 +65,6 @@ import org.jellyfin.sdk.api.client.extensions.videoApi
 import org.jellyfin.sdk.api.client.util.AuthorizationHeaderBuilder
 import org.jellyfin.sdk.model.api.AuthenticateUserByName
 import org.jellyfin.sdk.model.api.AuthenticationResult
-import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ItemFields
 import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.PlaybackErrorCode
@@ -177,7 +177,7 @@ internal class JellyfinLibraryGateway(private val api: ApiClient) : LibraryGatew
     override suspend fun item(id: ItemId): Outcome<MediaItem> = sdk { Mappers.item(api.libraryApi.getItem(id.uuid()).content) }
 
     override suspend fun resume(limit: Int): Outcome<List<MediaItem>> = sdk {
-        api.libraryApi.getResumeItems(GetResumeItemsRequest(limit = limit, fields = HOME_FIELDS, imageTypeLimit = 1, includeItemTypes = listOf(BaseItemKind.MOVIE, BaseItemKind.EPISODE, BaseItemKind.VIDEO)))
+        api.libraryApi.getResumeItems(GetResumeItemsRequest(limit = limit, fields = HOME_FIELDS, imageTypeLimit = 1, includeItemTypes = ItemKind.playableKinds.map(Mappers::sdkKind)))
             .content.items.map(Mappers::item)
     }
 
@@ -196,8 +196,8 @@ internal class JellyfinLibraryGateway(private val api: ApiClient) : LibraryGatew
             .content.items.map(Mappers::item)
     }
 
-    override suspend fun episodes(seriesId: ItemId, seasonId: ItemId?): Outcome<List<Episode>> = sdk {
-        api.showApi.getEpisodes(GetEpisodesRequest(seriesId = seriesId.uuid(), seasonId = seasonId?.uuid(), fields = listOf(ItemFields.OVERVIEW), imageTypeLimit = 1, isMissing = false))
+    override suspend fun episodes(seriesId: ItemId): Outcome<List<Episode>> = sdk {
+        api.showApi.getEpisodes(GetEpisodesRequest(seriesId = seriesId.uuid(), fields = listOf(ItemFields.OVERVIEW), imageTypeLimit = 1, isMissing = false))
             .content.items.map { checkNotNull(Mappers.item(it) as? Episode) { "episode list with a ${it.type}" } }
     }
 
@@ -209,7 +209,7 @@ internal class JellyfinLibraryGateway(private val api: ApiClient) : LibraryGatew
         api.libraryApi.getItems(
             GetItemsRequest(
                 searchTerm = term, recursive = true, limit = limit, imageTypeLimit = 1,
-                includeItemTypes = listOf(BaseItemKind.MOVIE, BaseItemKind.SERIES, BaseItemKind.EPISODE, BaseItemKind.BOX_SET, BaseItemKind.VIDEO),
+                includeItemTypes = ItemKind.searchKinds.map(Mappers::sdkKind),
             ),
         ).content.items.map(Mappers::item)
     }
@@ -236,10 +236,9 @@ internal class JellyfinPlaybackGateway(private val api: ApiClient, private val s
                 audioStreamIndex = request.audioStreamIndex,
                 subtitleStreamIndex = Mappers.subtitleIndex(request.subtitles),
                 maxAudioChannels = request.capabilities.maxAudioChannels,
-                deviceProfile = JellyfinDeviceProfile.build(request.capabilities),
+                deviceProfile = JellyfinDeviceProfile.build(request.capabilities, api.clientInfo.name),
             ),
         ).content
-        // The server opens a play session whenever it answers without an ErrorCode.
         response.errorCode?.let {
             PlaybackInfoResult.Refused(
                 when (it) {
@@ -252,8 +251,7 @@ internal class JellyfinPlaybackGateway(private val api: ApiClient, private val s
             ?: PlaybackInfoResult.Playable(response.mediaSources.map(Mappers::source), PlaySessionId(checkNotNull(response.playSessionId) { "playback info without PlaySessionId" }))
     }
 
-    // Media URLs carry no credentials: the player sends mediaRequestHeaders() on every request
-    // (manifest, segments, side-loaded subtitles) through its shared OkHttp data source.
+    // The player sends mediaRequestHeaders() to the stream's origin through its shared OkHttp data source.
     override fun directPlayUrl(itemId: ItemId, source: MediaSource): OpaqueUrl = OpaqueUrl(
         api.videoApi.getVideoStreamUrl(itemId = itemId.uuid(), static = true, mediaSourceId = source.id.value, tag = source.eTag),
     )
@@ -348,7 +346,7 @@ internal class JellyfinImageUrlResolver(private val api: ApiClient) : ImageUrlRe
             itemId = ref.itemId.uuid(),
             imageType = type,
             fillWidth = spec.fillWidth, fillHeight = spec.fillHeight,
-            quality = IMAGE_QUALITY, tag = ref.tag, imageIndex = ref.index.takeIf { it > 0 },
+            quality = IMAGE_QUALITY, tag = ref.tag,
         )
     }
 }

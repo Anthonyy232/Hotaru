@@ -108,7 +108,7 @@ class LoadItemDetail @Inject constructor(private val sessions: SessionManager, p
                         else -> library.items(ItemQuery(parentId = item.id, recursive = false, limit = FOLDER_CHILDREN_LIMIT)).getOrNull()?.items.orEmpty()
                     }
                 }
-                val episodes = async { if (item is Series) library.episodes(item.id, null).getOrNull().orEmpty() else emptyList() }
+                val episodes = async { if (item is Series) library.episodes(item.id).getOrNull().orEmpty() else emptyList() }
                 val similar = async {
                     if (item.kind == ItemKind.Movie || item.kind == ItemKind.Series) library.similar(item.id, SIMILAR_LIMIT).getOrNull().orEmpty() else emptyList()
                 }

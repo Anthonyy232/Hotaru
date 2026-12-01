@@ -79,21 +79,18 @@ internal object Mappers {
 
     fun images(dto: BaseItemDto): ImageSet {
         val id = dto.id.itemId()
-        fun ref(type: ImageType, tag: String?, itemId: ItemId = id, index: Int = 0): ImageRef? =
-            tag?.let { ImageRef(itemId, type, it, index) }
+        fun ref(type: ImageType, tag: String?, itemId: ItemId = id): ImageRef? = tag?.let { ImageRef(itemId, type, it) }
         val tags = dto.imageTags.orEmpty()
-        val backdrops = dto.backdropImageTags.orEmpty().mapIndexedNotNull { i, tag -> ref(ImageType.Backdrop, tag, id, i) }
-        val parentBackdrops = dto.parentBackdropItemId?.let { pid -> dto.parentBackdropImageTags.orEmpty().mapIndexedNotNull { i, tag -> ref(ImageType.Backdrop, tag, pid.itemId(), i) } }.orEmpty()
         val primary = ref(ImageType.Primary, tags[SdkImageType.PRIMARY])
             ?: dto.seriesPrimaryImageTag?.let { t -> dto.seriesId?.let { sid -> ref(ImageType.Primary, t, sid.itemId()) } }
             ?: dto.albumPrimaryImageTag?.let { t -> dto.albumId?.let { aid -> ref(ImageType.Primary, t, aid.itemId()) } }
             ?: dto.parentPrimaryImageItemId?.let { pid -> ref(ImageType.Primary, dto.parentPrimaryImageTag, pid.itemId()) }
         return ImageSet(
             primary = primary,
-            backdrops = backdrops,
-            thumb = ref(ImageType.Thumb, tags[SdkImageType.THUMB]),
-            parentBackdrops = parentBackdrops,
-            parentThumb = dto.parentThumbItemId?.let { pid -> ref(ImageType.Thumb, dto.parentThumbImageTag, pid.itemId()) }
+            backdrop = ref(ImageType.Backdrop, dto.backdropImageTags?.firstOrNull())
+                ?: dto.parentBackdropItemId?.let { pid -> ref(ImageType.Backdrop, dto.parentBackdropImageTags?.firstOrNull(), pid.itemId()) },
+            thumb = ref(ImageType.Thumb, tags[SdkImageType.THUMB])
+                ?: dto.parentThumbItemId?.let { pid -> ref(ImageType.Thumb, dto.parentThumbImageTag, pid.itemId()) }
                 ?: dto.seriesThumbImageTag?.let { t -> dto.seriesId?.let { sid -> ref(ImageType.Thumb, t, sid.itemId()) } },
         )
     }
@@ -156,7 +153,7 @@ internal object Mappers {
             )
             BaseItemKind.SEASON -> Season(
                 id, name, dto.overview, images, userData, runtime, dto.productionYear,
-                dto.communityRating, dto.officialRating, genres, people, seriesId = checkNotNull(dto.seriesId) { "season without SeriesId" }.itemId(),
+                dto.communityRating, dto.officialRating, genres, people,
             )
             BaseItemKind.EPISODE -> Episode(
                 id, name, dto.overview, images, userData, runtime, dto.productionYear,

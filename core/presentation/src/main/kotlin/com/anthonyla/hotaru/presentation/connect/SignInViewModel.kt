@@ -61,12 +61,13 @@ class SignInViewModel(
         fun create(scope: CoroutineScope, server: Server): SignInViewModel
     }
 
+    private val publicServer = connections.publicServer(server.baseUrl)
     private var quickConnectJob: Job? = null
 
     init {
-        launch { connections.publicServer(server.baseUrl).users().onSuccess { users -> update { it.copy(users = users) } } }
+        launch { publicServer.users().onSuccess { users -> update { it.copy(users = users) } } }
         launch {
-            val enabled = quickConnect.enabled(server).getOrNull() == true
+            val enabled = publicServer.quickConnectEnabled().getOrNull() == true
             update { it.copy(canUseQuickConnect = enabled) }
             if (enabled) beginQuickConnect() else update { it.copy(showPassword = true) }
         }
@@ -102,7 +103,7 @@ class SignInViewModel(
     private fun beginQuickConnect() {
         quickConnectJob?.cancel()
         quickConnectJob = launch {
-            when (val code = quickConnect.start(current.server)) {
+            when (val code = publicServer.quickConnectInitiate()) {
                 is Outcome.Success -> {
                     update { it.copy(quickConnectCode = code.value, error = null) }
                     quickConnect.await(current.server, code.value).onFailure { e ->

@@ -61,6 +61,24 @@ class MappersTest {
     }
 
     @Test
+    fun `backdrop is the item's own first, else its parent's`() {
+        val parent = UUID.randomUUID()
+        val episode = dto(BaseItemKind.EPISODE).copy(parentBackdropItemId = parent, parentBackdropImageTags = listOf("parent", "parent-2"))
+        assertEquals(ImageRef(parent.itemId(), ImageType.Backdrop, "parent"), Mappers.images(episode).backdrop)
+        val own = episode.copy(backdropImageTags = listOf("own", "own-2"))
+        assertEquals(ImageRef(own.id.itemId(), ImageType.Backdrop, "own"), Mappers.images(own).backdrop)
+    }
+
+    @Test
+    fun `thumb is the item's own first, else its parent's`() {
+        val parent = UUID.randomUUID()
+        val episode = dto(BaseItemKind.EPISODE).copy(parentThumbItemId = parent, parentThumbImageTag = "parent")
+        assertEquals(ImageRef(parent.itemId(), ImageType.Thumb, "parent"), Mappers.images(episode).thumb)
+        val own = episode.copy(imageTags = mapOf(SdkImageType.THUMB to "own"))
+        assertEquals(ImageRef(own.id.itemId(), ImageType.Thumb, "own"), Mappers.images(own).thumb)
+    }
+
+    @Test
     fun `libraries with nothing to watch are left out`() {
         listOf(SdkCollectionType.MUSIC, SdkCollectionType.BOOKS, SdkCollectionType.PHOTOS, SdkCollectionType.LIVETV).forEach {
             assertNull(Mappers.view(dto(BaseItemKind.COLLECTION_FOLDER).copy(collectionType = it)), "$it")

@@ -39,10 +39,6 @@ class SignInWithPassword @Inject constructor(private val sessions: SessionManage
  * ([AppError.QuickConnectExpired]), treating network failures as still pending; cancel the coroutine running [await] to abort.
  */
 class QuickConnect @Inject constructor(private val sessions: SessionManager, private val connections: ServerConnectionFactory) {
-    suspend fun enabled(server: Server): Outcome<Boolean> = connections.publicServer(server.baseUrl).quickConnectEnabled()
-
-    suspend fun start(server: Server): Outcome<QuickConnectCode> = connections.publicServer(server.baseUrl).quickConnectInitiate()
-
     suspend fun await(server: Server, code: QuickConnectCode): Outcome<ActiveSession> {
         val publicServer = connections.publicServer(server.baseUrl)
         while (true) {

@@ -74,7 +74,7 @@ interface LibraryGateway {
     suspend fun nextUp(limit: Int): Outcome<List<MediaItem>>
     suspend fun latest(viewId: ItemId, limit: Int): Outcome<List<MediaItem>>
     suspend fun seasons(seriesId: ItemId): Outcome<List<MediaItem>>
-    suspend fun episodes(seriesId: ItemId, seasonId: ItemId?): Outcome<List<Episode>>
+    suspend fun episodes(seriesId: ItemId): Outcome<List<Episode>>
     suspend fun similar(itemId: ItemId, limit: Int): Outcome<List<MediaItem>>
     suspend fun search(term: String, limit: Int): Outcome<List<MediaItem>>
 }
@@ -181,4 +181,10 @@ interface ServerConnectionFactory {
     fun addressCandidates(input: String): List<String>
     fun publicServer(baseUrl: String): PublicServer
     fun connect(baseUrl: String, session: Session): ServerConnection
+}
+
+data class DiscoveredServer(val id: String, val name: String, val address: String)
+
+fun interface NetworkDiscovery {
+    fun discover(): Flow<DiscoveredServer>
 }

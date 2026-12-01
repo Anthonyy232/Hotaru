@@ -71,8 +71,7 @@ class AuthAndServersTest {
     fun `quick connect polls through network failures until approved`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val server = h.server()
-        val code = h.quickConnect.start(server).getOrThrow()
-        assertEquals("123456", code.code)
+        val code = h.connections.publicServer(server.baseUrl).quickConnectInitiate().getOrThrow()
         var outcome: Outcome<*>? = null
         val job = launch { outcome = h.quickConnect.await(server, code) }
         advanceTimeBy(12.seconds)
