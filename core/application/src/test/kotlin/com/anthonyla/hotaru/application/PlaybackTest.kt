@@ -8,7 +8,9 @@ import com.anthonyla.hotaru.application.ports.PlaybackFailure
 import com.anthonyla.hotaru.application.ports.PlayerState
 import com.anthonyla.hotaru.application.ports.SegmentAction
 import com.anthonyla.hotaru.application.ports.VideoRenderTarget
+import com.anthonyla.hotaru.domain.MediaSourceId
 import com.anthonyla.hotaru.domain.PlayMethod
+import com.anthonyla.hotaru.domain.PlaySessionId
 import com.anthonyla.hotaru.domain.StageMode
 import com.anthonyla.hotaru.domain.StereoLayout
 import com.anthonyla.hotaru.domain.SubtitleChoice
@@ -109,6 +111,28 @@ class PlaybackTest {
         assertEquals("progress", h.fake.reports.last().first, "closing doesn't wait for the server")
         runCurrent()
         assertEquals("stopped", h.fake.reports.last().first)
+    }
+
+    @Test
+    fun `reports carry the player's position and playback's ids, and the stopped one where it stopped`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        val player = h.players.last
+        runCurrent()
+
+        player.advance(3.seconds)
+        advanceTimeBy(3.seconds); runCurrent()
+        assertEquals((40.minutes + 3.seconds).ticks, h.fake.reports.last { it.first == "progress" }.second.position)
+
+        player.seekTo(52.minutes.ticks)
+        h.playback.stop()
+        runCurrent()
+        val stopped = h.fake.reports.single { it.first == "stopped" }.second
+        assertEquals(Fixtures.auroraDrift.id, stopped.itemId)
+        assertEquals(MediaSourceId("src-movie-aurora"), stopped.mediaSourceId)
+        assertEquals(PlaySessionId("ps-movie-aurora"), stopped.playSessionId)
+        assertEquals(52.minutes.ticks, stopped.position)
     }
 
     @Test
