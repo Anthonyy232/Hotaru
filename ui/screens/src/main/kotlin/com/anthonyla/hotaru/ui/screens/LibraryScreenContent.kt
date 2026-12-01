@@ -17,8 +17,10 @@ import com.meta.spatial.uiset.theme.SpatialTheme
 
 @Composable
 internal fun Loading() {
-    Box(Modifier.fillMaxWidth().padding(HotaruDimens.section), contentAlignment = Alignment.Center) { Spinner(size = 40.dp) }
+    Box(Modifier.fillMaxWidth().padding(HotaruDimens.section), contentAlignment = Alignment.Center) { Spinner(size = LoadingSpinnerSize) }
 }
+
+private val LoadingSpinnerSize = 40.dp
 
 @Composable
 internal fun EmptyState(title: String, detail: String) {

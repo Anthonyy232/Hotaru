@@ -27,6 +27,7 @@ import kotlin.time.Duration.Companion.seconds
 
 private val REWIND_STEP = 10.seconds
 private val FAST_FORWARD_STEP = 30.seconds
+private const val VOLUME_STEP = 0.1f
 
 sealed interface RealtimeNotice {
     data class Message(val header: String?, val text: String) : RealtimeNotice
@@ -99,8 +100,8 @@ class RealtimeCoordinator @Inject constructor(
         VolumeCommand.Mute -> 0f
         VolumeCommand.Unmute -> 1f
         VolumeCommand.ToggleMute -> if (volume > 0f) 0f else 1f
-        VolumeCommand.Up -> (volume + 0.1f).coerceAtMost(1f)
-        VolumeCommand.Down -> (volume - 0.1f).coerceAtLeast(0f)
+        VolumeCommand.Up -> (volume + VOLUME_STEP).coerceAtMost(1f)
+        VolumeCommand.Down -> (volume - VOLUME_STEP).coerceAtLeast(0f)
     }
 
     private suspend fun handlePlaystate(event: ServerEvent.Playstate) {
