@@ -21,6 +21,11 @@ kotlin {
     }
 }
 
+lint {
+    // jvm lint doesn't see Room's KSP output as generated; the android target still checks common code
+    disable += "RestrictedApi"
+}
+
 room3 {
     schemaDirectory("$projectDir/schemas")
 }

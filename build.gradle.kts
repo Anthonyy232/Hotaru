@@ -14,13 +14,23 @@ subprojects {
     tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask<*>>().configureEach {
         compilerOptions.allWarningsAsErrors.set(true)
     }
+    fun com.android.build.api.dsl.Lint.strict() {
+        warningsAsErrors = true
+        // a dependency's bundled checks not loading is for that library to fix
+        informational += "ObsoleteLintCustomCheck"
+    }
     listOf("com.android.application", "com.android.library").forEach { id ->
         pluginManager.withPlugin(id) {
-            extensions.configure<com.android.build.api.dsl.CommonExtension> {
-                lint.warningsAsErrors = true
-                // a dependency's bundled checks not loading is for that library to fix
-                lint.informational += "ObsoleteLintCustomCheck"
-            }
+            extensions.configure<com.android.build.api.dsl.CommonExtension> { lint.strict() }
+        }
+    }
+    // KMP modules: the standalone lint plugin lints the jvm target, the android target reads its own block.
+    pluginManager.withPlugin("com.android.lint") {
+        extensions.configure<com.android.build.api.dsl.Lint> { strict() }
+    }
+    pluginManager.withPlugin("com.android.kotlin.multiplatform.library") {
+        extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension> {
+            targets.withType<com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryTarget>().configureEach { lint.strict() }
         }
     }
 }
