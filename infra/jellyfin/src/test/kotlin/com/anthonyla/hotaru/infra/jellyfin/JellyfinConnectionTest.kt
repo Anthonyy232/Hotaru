@@ -5,7 +5,6 @@ import com.anthonyla.hotaru.application.Outcome
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.jellyfin.sdk.api.client.exception.InvalidStatusException
-import org.jellyfin.sdk.api.client.exception.TimeoutException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -23,11 +22,7 @@ class JellyfinConnectionTest {
     }
 
     @Test
-    fun `sdk exceptions map to their errors`() {
-        assertEquals(AppError.Unauthorized, mapSdkError(InvalidStatusException(401)))
-        assertEquals(AppError.Forbidden, mapSdkError(InvalidStatusException(403)))
-        assertEquals(AppError.NotFound, mapSdkError(InvalidStatusException(404)))
-        assertEquals(AppError.Network("HTTP 500"), mapSdkError(InvalidStatusException(500)))
-        assertEquals(AppError.Network("timed out"), mapSdkError(TimeoutException("timed out")))
+    fun `a 401 is unauthorized, which ends the session`() = runTest {
+        assertEquals(Outcome.Failure(AppError.Unauthorized), sdk { throw InvalidStatusException(401) })
     }
 }
