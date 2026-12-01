@@ -254,6 +254,8 @@ abstract class QuestSceneHost : AppSystemActivity() {
         screen = Cinema(plan, geometry, Entity.create(Panel(id), Transform(pose), Scale(Vector3(1f)), Visible(true)))
         if (plan.isFlat) {
             val controlsVisible = player.state.value.controlsVisible
+            val min = geometry.copy(widthMeters = ScreenGeometry.MIN_WIDTH_METERS)
+            val max = geometry.copy(widthMeters = ScreenGeometry.MAX_WIDTH_METERS)
             screen.handleScale = pose.t.distanceTo(scene.getViewerPose().t)
             screen.entity.setComponents(
                 listOf(
@@ -261,8 +263,8 @@ abstract class QuestSceneHost : AppSystemActivity() {
                     IsdkPanelResize(
                         enabled = controlsVisible,
                         resizeMode = ResizeMode.Simple,
-                        minDimensions = Vector2(ScreenGeometry.MIN_WIDTH_METERS, ScreenGeometry.MIN_WIDTH_METERS / geometry.aspectRatio),
-                        maxDimensions = Vector2(ScreenGeometry.MAX_WIDTH_METERS, ScreenGeometry.MAX_WIDTH_METERS / geometry.aspectRatio),
+                        minDimensions = Vector2(min.widthMeters, min.heightMeters),
+                        maxDimensions = Vector2(max.widthMeters, max.heightMeters),
                     ),
                     grabHandles(screen.handleScale),
                 ),
@@ -311,9 +313,9 @@ abstract class QuestSceneHost : AppSystemActivity() {
             val ui = player.state.value
             val geometry = screen.geometry
             val pose = screen.entity.getComponent<Transform>().transform
-            val scale = screen.entity.getComponent<Scale>().scale.x
+            val width = screen.baseWidth * screen.entity.getComponent<Scale>().scale.x
             val (face, halfHeight) =
-                if (screen.plan.isFlat) pose to screen.baseWidth * scale / geometry.aspectRatio / 2
+                if (screen.plan.isFlat) pose to geometry.copy(widthMeters = width).heightMeters / 2
                 else ahead(VIRTUAL_SCREEN_DISTANCE_M, 0f) to VIRTUAL_SCREEN_HALF_HEIGHT_M
             val distance = face.t.distanceTo(scene.getViewerPose().t)
             // While cinema settings are open the panels hold still, so the size slider stays under the hand as the screen grows.
@@ -338,7 +340,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
                 resize.enabled = unlocked
                 screen.entity.setComponents(listOf(grab, resize))
             }
-            if (screen.resizing && !resizing) player.onIntent(PlayerIntent.ScreenResized(screen.baseWidth * scale))
+            if (screen.resizing && !resizing) player.onIntent(PlayerIntent.ScreenResized(width))
             screen.resizing = resizing
             val held = grabbed || resizing
             if (screen.held != held) {
