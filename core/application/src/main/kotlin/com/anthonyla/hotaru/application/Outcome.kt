@@ -1,6 +1,7 @@
 package com.anthonyla.hotaru.application
 
 import com.anthonyla.hotaru.application.ports.Logger
+import com.anthonyla.hotaru.application.ports.PlaybackRefusal
 import com.anthonyla.hotaru.domain.ServerVersion
 
 sealed interface AppError {
@@ -9,9 +10,16 @@ sealed interface AppError {
     data object QuickConnectExpired : AppError
     data object Forbidden : AppError
     data object NotFound : AppError
+    data object NotJellyfin : AppError
     data class ServerIncompatible(val found: ServerVersion) : AppError
-    data class PlaybackUnsupported(val message: String) : AppError
-    data class InvalidInput(val message: String) : AppError
+    data object BadAddress : AppError
+
+    sealed interface PlaybackUnsupported : AppError {
+        data class NotPlayable(val itemName: String) : PlaybackUnsupported
+        data class Refused(val reason: PlaybackRefusal) : PlaybackUnsupported
+        data object NoSource : PlaybackUnsupported
+        data object NoWayToPlay : PlaybackUnsupported
+    }
 }
 
 sealed interface Outcome<out T> {

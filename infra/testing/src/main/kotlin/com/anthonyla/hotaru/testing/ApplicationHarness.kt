@@ -7,7 +7,6 @@ import com.anthonyla.hotaru.application.library.GetItem
 import com.anthonyla.hotaru.application.library.ItemCache
 import com.anthonyla.hotaru.application.library.LoadHome
 import com.anthonyla.hotaru.application.library.LoadItemDetail
-import com.anthonyla.hotaru.application.library.LoadViews
 import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.playback.PlaybackCoordinator
 import com.anthonyla.hotaru.application.playback.PreparePlayback
@@ -42,7 +41,6 @@ class ApplicationHarness(scope: CoroutineScope) {
     val quickConnect = QuickConnect(sessions, connections)
     val restoreSession = RestoreSession(sessions, servers, accounts, clock)
     val loadHome = LoadHome(sessions)
-    val loadViews = LoadViews(sessions)
     val getItem = GetItem(sessions, cache)
     val loadItemDetail = LoadItemDetail(sessions, getItem)
     val setFavorite = SetFavorite(sessions, userDataEvents)

@@ -37,6 +37,8 @@ data class Hero(val item: MediaItem) {
     val playLabel: String? get() = item.takeIf { it.isPlayable }?.let { if (ResumePolicy.resumePoint(it) != null) "Resume" else "Play" }
 }
 
+private fun List<HomeRow>.hero(): Hero? = asSequence().flatMap { it.items.asSequence() }.firstOrNull { it.images.backdrop != null }?.let(::Hero)
+
 data class HomeState(
     val loading: Boolean = true,
     val rows: List<HomeRowState> = emptyList(),
@@ -99,10 +101,7 @@ class HomeViewModel(
         refreshJob?.cancel()
         refreshJob = launch {
             when (val r = loadHome()) {
-                is Outcome.Success -> {
-                    val home = r.value
-                    update { it.copy(loading = false, rows = home.rows.map { row -> row.toState() }, hero = home.hero?.let(::Hero), error = null) }
-                }
+                is Outcome.Success -> update { it.copy(loading = false, rows = r.value.map { row -> row.toState() }, hero = r.value.hero(), error = null) }
                 is Outcome.Failure -> update { it.copy(loading = false, error = r.error.userMessage()) }
             }
         }
