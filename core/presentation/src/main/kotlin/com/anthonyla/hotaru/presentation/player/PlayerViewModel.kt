@@ -109,7 +109,7 @@ data class PlayerUiState(
             trackOptions(pickable.subtitles.map { it.index to it.displayTitle }, "Subtitle", selected.subtitle, PlayerIntent::SelectSubtitle)
     }
 
-    val canWatchInImmersive: Boolean get() = stage.playing?.isImmersive == false
+    val canWatchInImmersive: Boolean get() = stage.isInWindow
     val canWatchInWindow: Boolean get() = stage.isImmersive && plan?.needsImmersive == false
 
     val canAdjustCinema: Boolean get() = stage.isImmersive

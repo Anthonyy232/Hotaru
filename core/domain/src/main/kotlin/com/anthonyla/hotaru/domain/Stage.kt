@@ -30,4 +30,5 @@ data class StageState(
     val environment: Environment,
 ) {
     val isImmersive: Boolean get() = playing?.isImmersive == true
+    val isInWindow: Boolean get() = playing?.isImmersive == false
 }
