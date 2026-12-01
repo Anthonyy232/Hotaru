@@ -25,11 +25,9 @@ data class ServerPickerState(
     val accounts: List<Account> = emptyList(),
     val discovered: List<DiscoveredServer> = emptyList(),
     val address: String = "",
-    val connecting: Boolean = false,
-    val restoring: Boolean = false,
+    val busy: Boolean = false,
     val error: String? = null,
 ) {
-    val busy: Boolean get() = connecting || restoring
     val canConnect: Boolean get() = address.isNotBlank()
 
     fun lastAccountFor(server: Server): Account? = accounts.firstOrNull { it.serverId == server.id }
@@ -84,24 +82,24 @@ class ServerPickerViewModel(
 
     private fun connect(address: String) {
         if (current.busy) return
-        update { it.copy(connecting = true, error = null) }
+        update { it.copy(busy = true, error = null) }
         launch {
             when (val result = add(address)) {
                 is Outcome.Success -> {
-                    update { it.copy(connecting = false) }
+                    update { it.copy(busy = false) }
                     emit(ScreenEffect.SignIn(result.value))
                 }
-                is Outcome.Failure -> update { it.copy(connecting = false, error = result.error.userMessage()) }
+                is Outcome.Failure -> update { it.copy(busy = false, error = result.error.userMessage()) }
             }
         }
     }
 
     private fun resume(server: Server, userId: UserId) {
         if (current.busy) return
-        update { it.copy(restoring = true, error = null) }
+        update { it.copy(busy = true, error = null) }
         launch {
             restore(server.id, userId).onFailure { emit(ScreenEffect.SignIn(server)) }
-            update { it.copy(restoring = false) }
+            update { it.copy(busy = false) }
         }
     }
 }
