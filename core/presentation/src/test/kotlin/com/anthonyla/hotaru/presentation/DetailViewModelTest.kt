@@ -1,15 +1,17 @@
 package com.anthonyla.hotaru.presentation
 
 import com.anthonyla.hotaru.domain.Episode
+import com.anthonyla.hotaru.domain.GenericItem
 import com.anthonyla.hotaru.domain.ItemId
+import com.anthonyla.hotaru.domain.ItemKind
+import com.anthonyla.hotaru.domain.Movie
 import com.anthonyla.hotaru.domain.Season
+import com.anthonyla.hotaru.domain.Ticks
 import com.anthonyla.hotaru.presentation.library.DetailIntent
 import com.anthonyla.hotaru.presentation.library.EpisodeRowContent
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.assertEquals
@@ -33,14 +35,76 @@ class DetailViewModelTest {
         assertEquals(Fixtures.episodes[1].id, state.nextUp?.id)
         assertTrue(state.canPlay)
         assertEquals("Play S01E02", state.playLabel)
-        var effect: ScreenEffect? = null
-        launch { effect = vm.effects.first() }
-        runCurrent()
+        val effects = effectsOf(vm)
         vm.onIntent(DetailIntent.Play)
-        runCurrent()
-        val play = assertIs<ScreenEffect.Play>(effect)
+        val play = assertIs<ScreenEffect.Play>(effects.single())
         assertEquals(Fixtures.episodes[1].id, play.item.id)
         assertEquals(Fixtures.episodes.map { it.id }, play.queue.map { it.id })
+    }
+
+    @Test
+    fun `next up takes specials last and starts over once everything is watched`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val series = Fixtures.signalLost
+        val special = Episode(
+            ItemId("ep-signal-0-1"), "Making Of", indexNumber = 1, parentIndexNumber = 0,
+            seriesId = series.id, seriesName = series.name, seasonId = ItemId("season-signal-0"),
+        )
+        h.fake.items[special.id] = special
+        h.signedIn()
+        val vm = detailViewModel(h, series.id)
+        runCurrent()
+        assertEquals(Fixtures.episodes[1].id, vm.state.value.nextUp?.id)
+
+        Fixtures.episodes.drop(1).forEach { h.setPlayed(it.id, true) }
+        runCurrent()
+        assertEquals(special.id, vm.state.value.nextUp?.id)
+        h.setPlayed(special.id, true)
+        runCurrent()
+        assertEquals(Fixtures.episodes[0].id, vm.state.value.nextUp?.id)
+    }
+
+    @Test
+    fun `play from start ignores the resume point`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val shell = shell(h)
+        val vm = detailViewModel(h, Fixtures.auroraDrift.id)
+        val effects = effectsOf(vm)
+        runCurrent()
+        vm.onIntent(DetailIntent.Play)
+        shell.handle(effects.last())
+        runCurrent()
+        assertEquals(Fixtures.auroraDrift.userData?.resumePosition, h.playback.current.value?.plan?.startAt)
+
+        vm.onIntent(DetailIntent.PlayFromStart)
+        shell.handle(effects.last())
+        runCurrent()
+        assertEquals(Ticks.ZERO, h.playback.current.value?.plan?.startAt)
+    }
+
+    @Test
+    fun `a collection plays and queues its videos, skipping folders, and opens a folder`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val box = GenericItem(ItemId("box"), ItemKind.BoxSet, "Box", isFolder = true)
+        val extras = GenericItem(ItemId("box-extras"), ItemKind.Folder, "Extras", isFolder = true)
+        val first = Movie(ItemId("box-first"), "First")
+        val second = Movie(ItemId("box-second"), "Second")
+        h.fake.items += listOf(box, extras, first, second).associateBy { it.id }
+        h.fake.parents += listOf(extras, first, second).associate { it.id to box.id }
+        h.signedIn()
+        val vm = detailViewModel(h, box.id)
+        val effects = effectsOf(vm)
+        runCurrent()
+
+        vm.onIntent(DetailIntent.Play)
+        vm.onIntent(DetailIntent.OpenChild(second))
+        vm.onIntent(DetailIntent.OpenChild(extras))
+        val queue = listOf(first, second)
+        assertEquals(
+            listOf(ScreenEffect.Play(first, queue = queue), ScreenEffect.Play(second, queue = queue), ScreenEffect.OpenItem(extras.id)),
+            effects,
+        )
     }
 
     @Test
