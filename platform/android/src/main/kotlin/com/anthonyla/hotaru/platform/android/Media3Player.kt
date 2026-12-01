@@ -61,6 +61,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(UnstableApi::class)
 internal class Media3Player(
@@ -127,7 +128,7 @@ internal class Media3Player(
             while (true) {
                 position.value = Ticks.ofMillis(player.currentPosition.coerceAtLeast(0))
                 buffered.value = Ticks.ofMillis(player.bufferedPosition.coerceAtLeast(0))
-                delay(250)
+                delay(POSITION_POLL_INTERVAL)
             }
         }
         logger.info(TAG) { "load ${plan.method} hls=${plan.isHls} start=${plan.startAt.milliseconds}ms audio=${plan.audioStreamIndex} subtitle=${plan.subtitleStreamIndex}" }
@@ -219,7 +220,10 @@ internal class Media3Player(
         state.value = PlayerState.Idle
     }
 
-    companion object { private const val TAG = "Media3Player" }
+    companion object {
+        private const val TAG = "Media3Player"
+        private val POSITION_POLL_INTERVAL = 250.milliseconds
+    }
 }
 
 @ContributesBinding(AppScope::class)
