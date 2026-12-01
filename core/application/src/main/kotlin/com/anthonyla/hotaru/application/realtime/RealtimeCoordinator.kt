@@ -8,7 +8,6 @@ import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.playback.seekBy
 import com.anthonyla.hotaru.application.playback.togglePlayPause
 import com.anthonyla.hotaru.application.ports.Logger
-import com.anthonyla.hotaru.application.ports.MediaPlayer
 import com.anthonyla.hotaru.application.ports.PlaystateCommand
 import com.anthonyla.hotaru.application.ports.ServerEvent
 import com.anthonyla.hotaru.application.ports.VolumeCommand
@@ -72,8 +71,8 @@ class RealtimeCoordinator @Inject constructor(
                 is ServerEvent.DisplayMessage -> _notices.tryEmit(RealtimeNotice.Message(event.header, event.text))
                 is ServerEvent.SelectAudio -> playback.selectAudio(event.index).logFailure(logger, TAG, "remote track change")
                 is ServerEvent.SelectSubtitle -> playback.selectSubtitle(event.index).logFailure(logger, TAG, "remote track change")
-                is ServerEvent.SetVolume -> playback.current.value?.player?.setVolume(event.percent / 100f)
-                is ServerEvent.Volume -> playback.current.value?.player?.applyVolume(event.command)
+                is ServerEvent.SetVolume -> playback.setVolume(event.percent / 100f)
+                is ServerEvent.Volume -> playback.setVolume(volumeAfter(event.command, playback.tuning.value.volume))
                 ServerEvent.ServerStopping -> _notices.tryEmit(RealtimeNotice.ServerRestarting)
                 is ServerEvent.Connection -> if (event.connected) _notices.tryEmit(RealtimeNotice.Connected)
             }
@@ -92,15 +91,13 @@ class RealtimeCoordinator @Inject constructor(
         ).logFailure(logger, TAG, "remote play")
     }
 
-    private fun MediaPlayer.applyVolume(command: VolumeCommand) = setVolume(
-        when (command) {
-            VolumeCommand.Mute -> 0f
-            VolumeCommand.Unmute -> 1f
-            VolumeCommand.ToggleMute -> if (volume.value > 0f) 0f else 1f
-            VolumeCommand.Up -> (volume.value + 0.1f).coerceAtMost(1f)
-            VolumeCommand.Down -> (volume.value - 0.1f).coerceAtLeast(0f)
-        },
-    )
+    private fun volumeAfter(command: VolumeCommand, volume: Float) = when (command) {
+        VolumeCommand.Mute -> 0f
+        VolumeCommand.Unmute -> 1f
+        VolumeCommand.ToggleMute -> if (volume > 0f) 0f else 1f
+        VolumeCommand.Up -> (volume + 0.1f).coerceAtMost(1f)
+        VolumeCommand.Down -> (volume - 0.1f).coerceAtLeast(0f)
+    }
 
     private suspend fun handlePlaystate(event: ServerEvent.Playstate) {
         val player = playback.current.value?.player ?: return

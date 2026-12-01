@@ -112,7 +112,6 @@ interface MediaPlayer {
     val duration: StateFlow<Ticks?>
     val buffered: StateFlow<Ticks>
     val tracks: StateFlow<PlayerTracks>
-    val volume: StateFlow<Float>
 
     /** null while no surface exists: playback (and audio) continues without a picture. */
     fun renderTo(target: VideoRenderTarget?)

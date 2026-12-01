@@ -273,7 +273,7 @@ class PlaybackTest {
     }
 
     @Test
-    fun `speed and subtitle delay last through a retry, a server stream's track change and the next episode, and a new playback starts without them`() = runTest {
+    fun `speed, subtitle delay and volume last through a retry, a server stream's track change and the next episode, and a new playback starts without them`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         h.fake.directPlay = false
@@ -281,9 +281,11 @@ class PlaybackTest {
         h.playback.play(PlaybackRequest(e0)).getOrThrow()
         h.playback.setSpeed(1.5f)
         h.playback.shiftSubtitles((-250).milliseconds)
+        h.playback.setVolume(0f)
         fun assertTuned(player: FakeMediaPlayer) {
             assertEquals(1.5f, player.speed)
             assertEquals((-250).milliseconds, player.subtitleDelay)
+            assertEquals(0f, player.volume)
         }
         assertTuned(h.players.last)
 
@@ -302,6 +304,7 @@ class PlaybackTest {
         h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
         assertEquals(1f, h.players.last.speed)
         assertEquals(Duration.ZERO, h.players.last.subtitleDelay)
+        assertEquals(1f, h.players.last.volume)
     }
 
     @Test

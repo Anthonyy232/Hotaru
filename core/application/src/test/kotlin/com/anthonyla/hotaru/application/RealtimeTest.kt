@@ -1,9 +1,11 @@
 package com.anthonyla.hotaru.application
 
 import com.anthonyla.hotaru.application.auth.SignOut
+import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.ports.PlayerState
 import com.anthonyla.hotaru.application.ports.PlaystateCommand
 import com.anthonyla.hotaru.application.ports.ServerEvent
+import com.anthonyla.hotaru.application.ports.VolumeCommand
 import com.anthonyla.hotaru.application.realtime.RealtimeNotice
 import com.anthonyla.hotaru.domain.ItemId
 import com.anthonyla.hotaru.domain.SubtitleChoice
@@ -65,12 +67,55 @@ class RealtimeTest {
         assertEquals(3, session.selectedSubtitle)
         h.fake.events.emit(ServerEvent.SetVolume(40))
         runCurrent()
-        assertEquals(0.4f, h.players.last.volume.value)
+        assertEquals(0.4f, h.players.last.volume)
 
         h.settings.update { it.copy(autoplayNext = false) }
         h.fake.events.emit(ServerEvent.Playstate(PlaystateCommand.NextTrack, null))
         runCurrent()
         assertEquals(Fixtures.episodes[2].id, assertNotNull(h.playback.current.value).plan.item.id)
+    }
+
+    @Test
+    fun `a remote volume or mute lasts through the next episode and a retry, and the reports carry it`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        runCurrent()
+        val (e0, e1) = Fixtures.episodes
+        h.playback.play(PlaybackRequest(e0)).getOrThrow()
+        h.fake.events.emit(ServerEvent.SetVolume(40))
+        runCurrent()
+
+        h.players.last.state.value = PlayerState.Ended
+        runCurrent()
+        assertEquals(e1.id, h.players.last.plan.item.id)
+        assertEquals(0.4f, h.players.last.volume)
+        val start = h.fake.reports.last { it.first == "start" }.second
+        assertEquals(e1.id, start.itemId)
+        assertEquals(40, start.volume)
+
+        h.fake.events.emit(ServerEvent.Volume(VolumeCommand.Mute))
+        runCurrent()
+        h.playback.retry().getOrThrow()
+        runCurrent()
+        assertEquals(0f, h.players.last.volume)
+        assertTrue(h.fake.reports.last().second.isMuted)
+    }
+
+    @Test
+    fun `an item that another replaces reports its own volume as it stops`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        runCurrent()
+        val first = Fixtures.episodes[0]
+        h.playback.play(PlaybackRequest(first)).getOrThrow()
+        h.fake.events.emit(ServerEvent.SetVolume(40))
+        runCurrent()
+
+        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        runCurrent()
+        val stopped = h.fake.reports.single { it.first == "stopped" }.second
+        assertEquals(first.id, stopped.itemId)
+        assertEquals(40, stopped.volume)
     }
 
     @Test

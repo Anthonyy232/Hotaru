@@ -76,7 +76,6 @@ internal class Media3Player(
     override val duration = MutableStateFlow(plan.runtime)
     override val buffered = MutableStateFlow(Ticks.ZERO)
     override val tracks = MutableStateFlow(PlayerTracks())
-    override val volume = MutableStateFlow(1f)
 
     private val dataSource = DefaultDataSource.Factory(context, OkHttpDataSource.Factory(okHttp).setDefaultRequestProperties(headers))
     private val subtitleStreams = plan.streamSubtitles + plan.externalSubtitles.map { it.stream }
@@ -206,7 +205,7 @@ internal class Media3Player(
 
     override fun setSpeed(speed: Float) = player.setPlaybackSpeed(speed)
 
-    override fun setVolume(volume: Float) { this.volume.value = volume; player.volume = this.volume.value }
+    override fun setVolume(volume: Float) { player.volume = volume }
 
     override fun release() {
         scope.cancel()

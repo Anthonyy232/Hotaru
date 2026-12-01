@@ -45,6 +45,8 @@ data class PlaybackTuning(
     val speed: Float = 1f,
     /** How much later than their own times subtitles show. */
     val subtitleDelay: Duration = Duration.ZERO,
+    /** App-level 0..1; 0 is muted. */
+    val volume: Float = 1f,
 )
 
 /** A playback's requests go through the session that owns it, never whichever is active, so an account switch can't redirect them. */
@@ -119,6 +121,7 @@ class PlaybackCoordinator @Inject constructor(
             plan = plan,
             player = player,
             owner = active,
+            tuning = tuning,
             settings = settings,
             scope = scope,
             logger = logger,
@@ -139,6 +142,8 @@ class PlaybackCoordinator @Inject constructor(
     /** Later by this much, or earlier when negative. */
     fun shiftSubtitles(by: Duration) = tune { it.copy(subtitleDelay = it.subtitleDelay + by) }
 
+    fun setVolume(volume: Float) = tune { it.copy(volume = volume) }
+
     /** Raises subtitles by this fraction of the picture's height. */
     fun setSubtitleLift(fraction: Float) {
         subtitleLift = fraction
@@ -154,6 +159,7 @@ class PlaybackCoordinator @Inject constructor(
     private fun MediaPlayer.tuneTo(tuning: PlaybackTuning) {
         setSpeed(tuning.speed)
         setSubtitleDelay(tuning.subtitleDelay)
+        setVolume(tuning.volume)
     }
 
     suspend fun selectAudio(serverStreamIndex: Int): Outcome<Unit> =

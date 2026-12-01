@@ -113,7 +113,6 @@ class FakeMediaPlayer(val plan: PlaybackPlan, val headers: Map<String, String>) 
             subtitles = (plan.streamSubtitles + plan.externalSubtitles.map { it.stream }).map { PlayerTrack("s${it.index}", it.displayTitle ?: "Sub ${it.index}", false, it.index) },
         ),
     )
-    override val volume = MutableStateFlow(1f)
 
     var target: VideoRenderTarget? = null
     var released = false
@@ -125,6 +124,8 @@ class FakeMediaPlayer(val plan: PlaybackPlan, val headers: Map<String, String>) 
         private set
     var speed = 1f
         private set
+    var volume = 1f
+        private set
 
     override fun renderTo(target: VideoRenderTarget?) { this.target = target }
     override fun play() { if (!released) state.value = PlayerState.Playing }
@@ -135,7 +136,7 @@ class FakeMediaPlayer(val plan: PlaybackPlan, val headers: Map<String, String>) 
     override fun setSubtitleDelay(delay: Duration) { subtitleDelay = delay }
     override fun setSubtitleLift(fraction: Float) { subtitleLift = fraction }
     override fun setSpeed(speed: Float) { this.speed = speed }
-    override fun setVolume(volume: Float) { this.volume.value = volume }
+    override fun setVolume(volume: Float) { this.volume = volume }
     override fun release() { released = true; state.value = PlayerState.Idle }
 
     fun advance(by: Duration) { position.value = position.value + by }
