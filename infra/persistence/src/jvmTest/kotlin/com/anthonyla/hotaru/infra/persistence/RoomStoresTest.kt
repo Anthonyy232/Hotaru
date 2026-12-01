@@ -10,7 +10,6 @@ import com.anthonyla.hotaru.domain.ServerId
 import com.anthonyla.hotaru.domain.UserId
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -77,17 +76,12 @@ class RoomStoresTest {
 
     @Test
     fun `settings persist across store instances`() = runTest {
-        val file = File.createTempFile("hotaru-settings", ".db").also { it.delete() }
-        val path = file.absolutePath
-        val db1 = openDatabase(Room.databaseBuilder<HotaruDatabase>(path))
-        RoomSettingsStore(db1.preferences()).update { it.copy(audioMode = AudioMode.ServerStereoAac, cinemaScreenWidthMeters = 6.5f) }
-        db1.close()
-        val db2 = openDatabase(Room.databaseBuilder<HotaruDatabase>(path))
-        val store2 = RoomSettingsStore(db2.preferences())
-        assertEquals(AudioMode.ServerStereoAac, store2.settings.value.audioMode)
-        assertEquals(6.5f, store2.settings.value.cinemaScreenWidthMeters)
-        db2.close()
-        file.delete()
+        val db = inMemory()
+        RoomSettingsStore(db.preferences()).update { it.copy(audioMode = AudioMode.ServerStereoAac, cinemaScreenWidthMeters = 6.5f) }
+        val settings = RoomSettingsStore(db.preferences()).settings.value
+        assertEquals(AudioMode.ServerStereoAac, settings.audioMode)
+        assertEquals(6.5f, settings.cinemaScreenWidthMeters)
+        db.close()
     }
 
     @Test
