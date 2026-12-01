@@ -44,7 +44,7 @@ object Fixtures {
     val neonTide = Movie(
         id = ItemId("movie-neon"), name = "Neon Tide", productionYear = 2023, runtime = 98.minutes.ticks,
         overview = "A heist in a flooded city.", images = images("movie-neon"), communityRating = 6.9f,
-        genres = listOf("Thriller"), userData = UserData(played = true),
+        genres = listOf("Thriller"), userData = UserData(isPlayed = true),
     )
     val glassOrbit3D = Movie(
         id = ItemId("movie-glass"), name = "Glass Orbit", productionYear = 2025, runtime = 105.minutes.ticks,
@@ -65,7 +65,7 @@ object Fixtures {
             id = ItemId("ep-signal-1-$n"), name = listOf("Static", "Carrier", "Silence")[n - 1], indexNumber = n, parentIndexNumber = 1,
             seriesId = signalLost.id, seriesName = signalLost.name, seasonId = season1.id,
             runtime = 42.minutes.ticks, images = images("ep-signal-1-$n"),
-            userData = if (n == 1) UserData(played = true) else UserData(),
+            userData = if (n == 1) UserData(isPlayed = true) else UserData(),
         )
     }
 

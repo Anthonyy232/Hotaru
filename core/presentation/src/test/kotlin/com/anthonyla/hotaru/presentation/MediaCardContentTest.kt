@@ -25,12 +25,12 @@ class MediaCardContentTest {
 
     @Test
     fun `nothing left to watch shows no count`() {
-        assertEquals(Triple(false, true, null), badges(UserData(played = true, unplayedItemCount = 0)))
+        assertEquals(Triple(false, true, null), badges(UserData(isPlayed = true, unplayedItemCount = 0)))
     }
 
     @Test
     fun `a played series still counts its new episodes`() {
-        assertEquals(Triple(false, true, "3"), badges(UserData(played = true, unplayedItemCount = 3)))
+        assertEquals(Triple(false, true, "3"), badges(UserData(isPlayed = true, unplayedItemCount = 3)))
     }
 
     @Test

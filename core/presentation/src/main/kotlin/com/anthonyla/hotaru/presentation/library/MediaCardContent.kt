@@ -29,7 +29,7 @@ data class MediaCardContent(
                 overlayCode = episode?.takeIf { landscape }?.let(DisplayTitles::episodeCode),
                 subtitle = if (episode != null) DisplayTitles.episodeContext(episode) else item.productionYear?.toString(),
                 isFavorite = item.userData?.isFavorite == true,
-                isPlayed = item.userData?.played == true,
+                isPlayed = item.userData?.isPlayed == true,
                 unplayedCount = item.userData?.unplayedItemCount?.takeIf { it > 0 }?.toString(),
             )
         }

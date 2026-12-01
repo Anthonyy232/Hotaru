@@ -56,7 +56,7 @@ class AppShellModelTest {
         assertEquals(listOf<Route>(Route.Home), shell.backStack.stack.value.map { it.route })
         assertEquals(emptyList(), shell.state.value.views)
         h.fake.failNetwork = false
-        h.fake.events.emit(ServerEvent.Connection(connected = true))
+        h.fake.events.emit(ServerEvent.Connection(isConnected = true))
         runCurrent()
         assertEquals(Fixtures.views, shell.state.value.views)
     }
@@ -216,7 +216,7 @@ class AppShellModelTest {
         h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
         player.onIntent(PlayerIntent.WatchInImmersive)
         runCurrent()
-        assertEquals(true, h.stage.state.value.playing?.immersive)
+        assertEquals(true, h.stage.state.value.playing?.isImmersive)
         assertFalse(player.state.value.canWatchInImmersive)
         assertTrue(player.state.value.canWatchInWindow)
         shell.back()
@@ -236,10 +236,10 @@ class AppShellModelTest {
 
         shell.windowClosed()
         runCurrent()
-        assertEquals(true, h.stage.state.value.playing?.immersive)
+        assertEquals(true, h.stage.state.value.playing?.isImmersive)
         shell.windowOpened()
         runCurrent()
-        assertEquals(false, h.stage.state.value.playing?.immersive)
+        assertEquals(false, h.stage.state.value.playing?.isImmersive)
         shell.immersiveClosed()
         runCurrent()
         assertFalse(h.players.last.released)

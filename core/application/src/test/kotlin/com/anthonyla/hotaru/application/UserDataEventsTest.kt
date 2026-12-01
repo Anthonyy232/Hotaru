@@ -19,7 +19,7 @@ class UserDataEventsTest {
         val received = mutableListOf<ItemId>()
         backgroundScope.launch { h.userDataEvents.changes.collect { (id, _) -> received += id } }
         runCurrent()
-        val changes = (1..200).associate { ItemId("episode-$it") to UserData(played = true) }
+        val changes = (1..200).associate { ItemId("episode-$it") to UserData(isPlayed = true) }
 
         h.userDataEvents.publish(h.fake.id, changes)
         runCurrent()

@@ -166,7 +166,7 @@ private class FakeServerConnection(
             }
             if (query.kinds.isNotEmpty()) list = list.filter { it.kind in query.kinds }
             query.isFavorite?.let { fav -> list = list.filter { (it.userData?.isFavorite ?: false) == fav } }
-            query.isPlayed?.let { p -> list = list.filter { (it.userData?.played ?: false) == p } }
+            query.isPlayed?.let { p -> list = list.filter { (it.userData?.isPlayed ?: false) == p } }
             val sorted = when (query.sort) {
                 LibrarySort.Name -> list.sortedBy { it.name }.toList()
                 // The fake holds its items oldest first.
@@ -178,7 +178,7 @@ private class FakeServerConnection(
         override suspend fun item(id: ItemId): Outcome<MediaItem> = authed { fake.items[id] ?: fail(AppError.NotFound) }
         override suspend fun resume(limit: Int): Outcome<List<MediaItem>> = authed { fake.items.values.filter { it.userData?.resumePosition != null }.take(limit) }
         override suspend fun nextUp(limit: Int): Outcome<List<MediaItem>> = authed {
-            fake.items.values.filterIsInstance<Episode>().filter { it.userData?.played != true }.sortedBy { it.indexNumber }.take(1)
+            fake.items.values.filterIsInstance<Episode>().filter { it.userData?.isPlayed != true }.sortedBy { it.indexNumber }.take(1)
         }
         override suspend fun latest(viewId: ItemId, limit: Int): Outcome<List<MediaItem>> = authed { fake.items.values.filter { fake.parents[it.id] == viewId }.take(limit) }
         override suspend fun seasons(seriesId: ItemId): Outcome<List<MediaItem>> = authed { fake.items.values.filterIsInstance<Season>().filter { fake.parents[it.id] == seriesId } }
@@ -197,7 +197,7 @@ private class FakeServerConnection(
     override val userData: UserDataGateway = object : UserDataGateway {
         override suspend fun setFavorite(id: ItemId, favorite: Boolean): Outcome<UserData> = authed { fake.updateUserData(id) { it.copy(isFavorite = favorite) } }
         override suspend fun setPlayed(id: ItemId, played: Boolean): Outcome<UserData> = authed {
-            fake.updateUserData(id) { it.copy(played = played, resumePosition = null) }
+            fake.updateUserData(id) { it.copy(isPlayed = played, resumePosition = null) }
         }
     }
 

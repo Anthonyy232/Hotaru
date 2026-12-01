@@ -101,7 +101,7 @@ fun WindowContent(shell: AppShellModel, viewModels: ScreenViewModels, player: Pl
     val shellState by shell.state.collectAsState()
     ProvideWindowLayout {
         BrowseContent(shell, shellState.views, viewModels)
-        if (state.stage.playing?.immersive == false) WindowPlayer(player, video)
+        if (state.stage.playing?.isImmersive == false) WindowPlayer(player, video)
         NoticeStack(shellState.notices)
     }
 }

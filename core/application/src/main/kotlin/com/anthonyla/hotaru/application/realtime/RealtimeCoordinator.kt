@@ -78,7 +78,7 @@ class RealtimeCoordinator @Inject constructor(
                 is ServerEvent.SetVolume -> playback.setVolume(event.percent / 100f)
                 is ServerEvent.Volume -> playback.setVolume(volumeAfter(event.command, playback.tuning.value.volume))
                 ServerEvent.ServerStopping -> _notices.emit(RealtimeNotice.ServerRestarting)
-                is ServerEvent.Connection -> if (event.connected) _notices.emit(RealtimeNotice.Connected)
+                is ServerEvent.Connection -> if (event.isConnected) _notices.emit(RealtimeNotice.Connected)
             }
         }
     }

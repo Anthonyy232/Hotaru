@@ -157,7 +157,7 @@ sealed interface ServerEvent {
     data class Volume(val command: VolumeCommand) : ServerEvent
     /** Restarting or shutting down. */
     data object ServerStopping : ServerEvent
-    data class Connection(val connected: Boolean) : ServerEvent
+    data class Connection(val isConnected: Boolean) : ServerEvent
 }
 
 interface RealtimeGateway {

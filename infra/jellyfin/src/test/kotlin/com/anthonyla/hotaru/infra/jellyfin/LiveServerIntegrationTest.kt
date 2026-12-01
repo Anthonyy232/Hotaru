@@ -68,7 +68,7 @@ class LiveServerIntegrationTest {
             conn.realtime.postCapabilities().getOrThrow()
             // The socket runs on real time, so step out of the virtual clock.
             withContext(Dispatchers.Default) {
-                withTimeout(15.seconds) { conn.realtime.events.first { it is ServerEvent.Connection && it.connected } }
+                withTimeout(15.seconds) { conn.realtime.events.first { it is ServerEvent.Connection && it.isConnected } }
             }
         } finally {
             conn.account.logout()

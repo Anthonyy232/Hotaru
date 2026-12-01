@@ -180,12 +180,12 @@ class PlaybackTest {
 
         h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
         val player = h.players.last
-        assertEquals(false, h.stage.state.value.playing?.immersive)
+        assertEquals(false, h.stage.state.value.playing?.isImmersive)
         h.stage.surfaceChanged(window)
         assertEquals(window, player.target)
 
         h.playback.setImmersive(true)
-        assertEquals(true, h.stage.state.value.playing?.immersive)
+        assertEquals(true, h.stage.state.value.playing?.isImmersive)
         h.stage.surfaceChanged(cinema)
         h.stage.surfaceDestroyed(window)
         assertEquals(cinema, player.target)
@@ -195,12 +195,12 @@ class PlaybackTest {
         h.stage.surfaceDestroyed(cinema)
         h.playback.setImmersive(false)
         h.stage.surfaceChanged(window)
-        assertEquals(false, h.stage.state.value.playing?.immersive)
+        assertEquals(false, h.stage.state.value.playing?.isImmersive)
         assertEquals(window, player.target)
         assertSame(player, h.players.last)
 
         h.playback.play(PlaybackRequest(Fixtures.glassOrbit3D)).getOrThrow()
-        assertEquals(true, h.stage.state.value.playing?.immersive)
+        assertEquals(true, h.stage.state.value.playing?.isImmersive)
         h.stage.surfaceDestroyed(window)
         h.stage.surfaceChanged(cinema)
         assertEquals(cinema, h.players.last.target)
@@ -265,7 +265,7 @@ class PlaybackTest {
         endPlayback()
         assertEquals(e2.id, assertNotNull(h.playback.current.value).plan.item.id)
         assertTrue(first.released)
-        assertEquals(false, h.stage.state.value.playing?.immersive)
+        assertEquals(false, h.stage.state.value.playing?.isImmersive)
 
         first.state.value = PlayerState.Paused; runCurrent()
         first.state.value = PlayerState.Ended; runCurrent()
@@ -379,7 +379,7 @@ class PlaybackTest {
         h.signedIn()
         val session = h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
         val player = h.players.last
-        player.listTracks(audio = listOf(PlayerTrack("a0", supported = false), PlayerTrack("a1", supported = true))); runCurrent()
+        player.listTracks(audio = listOf(PlayerTrack("a0", isSupported = false), PlayerTrack("a1", isSupported = true))); runCurrent()
         assertEquals("a1", player.selectedAudio, "the plan's stream 1 can't play, so the first that can")
         assertEquals(TrackSelection(2, null), session.selection.value)
 
@@ -396,8 +396,8 @@ class PlaybackTest {
         val session = h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
         val player = h.players.last
         // Captions inside the video are a text track the server doesn't list.
-        val captions = PlayerTrack("cc", supported = true)
-        player.listTracks(audio = listOf(PlayerTrack("a0", supported = true)), subtitles = listOf(PlayerTrack("s0", supported = true), PlayerTrack("s1", supported = true), captions))
+        val captions = PlayerTrack("cc", isSupported = true)
+        player.listTracks(audio = listOf(PlayerTrack("a0", isSupported = true)), subtitles = listOf(PlayerTrack("s0", isSupported = true), PlayerTrack("s1", isSupported = true), captions))
         runCurrent()
         val tracks = session.tracks.first()
         assertEquals(listOf("a0" to 1), tracks.audio.map { it.id to it.stream.index })
