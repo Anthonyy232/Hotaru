@@ -2,6 +2,7 @@ package com.anthonyla.hotaru.testing
 
 import com.anthonyla.hotaru.application.AppError
 import com.anthonyla.hotaru.application.failure
+import com.anthonyla.hotaru.application.flatMap
 import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.ports.AccountGateway
 import com.anthonyla.hotaru.application.ports.ImageUrlResolver
@@ -64,7 +65,7 @@ class FakeServer {
     val parents: MutableMap<ItemId, ItemId> = Fixtures.parents.toMutableMap()
     val users = listOf(PublicUser(UserId("user-quest"), "Quest", avatarUrl = null), PublicUser(UserId("user-guest"), "Guest", avatarUrl = null))
     val passwords = mapOf("Quest" to "quest", "Guest" to "guest")
-    var quickConnectApproved = false
+    var quickConnectState: Outcome<QuickConnectState> = QuickConnectState.Pending.success()
     val validTokens = mutableSetOf<String>()
     val reports = mutableListOf<Pair<String, PlaybackReport>>()
     val pings = mutableListOf<PlaySessionId>()
@@ -130,9 +131,7 @@ class FakePublicServer(private val fake: FakeServer, private val baseUrl: String
     }
     override suspend fun quickConnectEnabled(): Outcome<Boolean> = fake.call { true }
     override suspend fun quickConnectInitiate(): Outcome<QuickConnectCode> = fake.call { QuickConnectCode("secret-1", "123456") }
-    override suspend fun quickConnectState(secret: String): Outcome<QuickConnectState> = fake.call {
-        if (fake.quickConnectApproved) QuickConnectState.Authorized else QuickConnectState.Pending
-    }
+    override suspend fun quickConnectState(secret: String): Outcome<QuickConnectState> = fake.call { fake.quickConnectState }.flatMap { it }
     override suspend fun authenticateWithQuickConnect(secret: String): Outcome<Session> = fake.call { session(fake.users.first()) }
 }
 

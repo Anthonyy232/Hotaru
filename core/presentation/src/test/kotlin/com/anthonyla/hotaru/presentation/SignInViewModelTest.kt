@@ -1,6 +1,8 @@
 package com.anthonyla.hotaru.presentation
 
 import com.anthonyla.hotaru.application.auth.SignOut
+import com.anthonyla.hotaru.application.ports.QuickConnectState
+import com.anthonyla.hotaru.application.success
 import com.anthonyla.hotaru.presentation.connect.SignInIntent
 import com.anthonyla.hotaru.presentation.connect.SignInViewModel
 import com.anthonyla.hotaru.testing.ApplicationHarness
@@ -26,7 +28,7 @@ class SignInViewModelTest {
         val s = vm.state.value
         assertEquals("123456", s.quickConnectCode?.code)
         assertEquals(2, s.users.size)
-        h.fake.quickConnectApproved = true
+        h.fake.quickConnectState = QuickConnectState.Authorized.success()
         advanceTimeBy(5.seconds); runCurrent()
         assertEquals("Quest", h.sessions.active.value?.account?.name)
     }

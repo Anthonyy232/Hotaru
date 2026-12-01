@@ -1,6 +1,7 @@
 package com.anthonyla.hotaru.application
 
 import com.anthonyla.hotaru.application.auth.SignOut
+import com.anthonyla.hotaru.application.ports.QuickConnectState
 import com.anthonyla.hotaru.application.session.SessionEvent
 import com.anthonyla.hotaru.domain.Account
 import com.anthonyla.hotaru.domain.DeviceId
@@ -14,6 +15,7 @@ import com.anthonyla.hotaru.testing.getOrThrow
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -112,11 +114,25 @@ class AuthAndServersTest {
         advanceTimeBy(12.seconds)
         assertNull(outcome)
         h.fake.failNetwork = false
-        h.fake.quickConnectApproved = true
+        h.fake.quickConnectState = QuickConnectState.Authorized.success()
         advanceTimeBy(5.seconds)
         job.join()
         assertIs<Outcome.Success<*>>(outcome)
         assertNotNull(h.sessions.active.value)
+    }
+
+    @Test
+    fun `quick connect ends when the server expires the code or fails it for another reason`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.server()
+        val code = h.connections.publicServer(server.baseUrl).quickConnectInitiate().getOrThrow()
+
+        h.fake.quickConnectState = QuickConnectState.Expired.success()
+        assertEquals(AppError.QuickConnectExpired, assertIs<Outcome.Failure>(withTimeout(1.minutes) { h.quickConnect.await(server, code) }).error)
+
+        h.fake.quickConnectState = AppError.Forbidden.failure()
+        assertEquals(AppError.Forbidden, assertIs<Outcome.Failure>(withTimeout(1.minutes) { h.quickConnect.await(server, code) }).error)
+        assertNull(h.sessions.active.value)
     }
 
     @Test
