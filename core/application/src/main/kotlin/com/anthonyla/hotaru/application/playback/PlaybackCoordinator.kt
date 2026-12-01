@@ -269,7 +269,7 @@ class PlaybackCoordinator @Inject constructor(
     private suspend fun playNext(requested: Boolean = false) {
         val current = _current.value ?: return
         val owner = current.owner
-        if (!requested && !settings.settings.value.autoplayNext) {
+        if (!requested && !settings.settings.value.isAutoplayEnabled) {
             close()
             return
         }

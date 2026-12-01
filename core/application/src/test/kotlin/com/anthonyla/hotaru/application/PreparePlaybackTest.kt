@@ -59,7 +59,7 @@ class PreparePlaybackTest {
         var seen = assertNotNull(h.fake.lastPlaybackInfo)
         assertEquals(8, seen.capabilities.maxAudioChannels)
 
-        h.settings.update { it.copy(audioMode = AudioMode.ServerStereoAac, forceSdr = true) }
+        h.settings.update { it.copy(audioMode = AudioMode.ServerStereoAac, isSdrForced = true) }
         h.prepare(h.active, PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
         seen = assertNotNull(h.fake.lastPlaybackInfo)
         assertEquals(2, seen.capabilities.maxAudioChannels)

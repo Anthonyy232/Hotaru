@@ -291,7 +291,7 @@ class PlaybackTest {
         h.playback.play(PlaybackRequest(e0)).getOrThrow()
         endPlayback()
         assertEquals(e1.id, assertNotNull(h.playback.current.value).plan.item.id)
-        h.settings.update { it.copy(autoplayNext = false) }
+        h.settings.update { it.copy(isAutoplayEnabled = false) }
         endPlayback()
         assertNull(h.playback.current.value)
         assertNull(h.stage.state.value.playing)

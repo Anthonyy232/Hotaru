@@ -61,9 +61,9 @@ internal fun SettingsScreen(vm: SettingsViewModel) {
                     Separator()
                     ChoiceRow("Subtitle size", SettingsOptions.subtitleSize, s.subtitleSize) { v -> set { it.copy(subtitleSize = v) } }
                     Separator()
-                    SettingRow("Force SDR output", s.forceSdr) { v -> set { it.copy(forceSdr = v) } }
+                    SettingRow("Force SDR output", s.isSdrForced) { v -> set { it.copy(isSdrForced = v) } }
                     Separator()
-                    SettingRow("Autoplay next episode", s.autoplayNext) { v -> set { it.copy(autoplayNext = v) } }
+                    SettingRow("Autoplay next episode", s.isAutoplayEnabled) { v -> set { it.copy(isAutoplayEnabled = v) } }
                 }
 
                 SettingsGroup("Skip segments") {

@@ -15,7 +15,7 @@ import kotlin.io.path.Path
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.time.Instant
 
 class MigrationTest {
@@ -45,7 +45,7 @@ class MigrationTest {
                     RoomAccountStore(db.accounts()).observeAll().first(),
                 )
                 val settings = RoomSettingsStore(db.preferences()).settings.value
-                assertFalse(settings.autoplayNext)
+                assertTrue(settings.isAutoplayEnabled)
                 assertEquals(6.5f, settings.cinemaScreenWidthMeters)
             } finally {
                 db.close()

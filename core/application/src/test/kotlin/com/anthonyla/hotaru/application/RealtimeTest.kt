@@ -226,7 +226,7 @@ class RealtimeTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         runCurrent()
-        h.settings.update { it.copy(autoplayNext = false) }
+        h.settings.update { it.copy(isAutoplayEnabled = false) }
         h.playback.play(PlaybackRequest(Fixtures.episodes[1])).getOrThrow()
 
         h.fake.events.emit(ServerEvent.Playstate(PlaystateCommand.NextTrack, null))
