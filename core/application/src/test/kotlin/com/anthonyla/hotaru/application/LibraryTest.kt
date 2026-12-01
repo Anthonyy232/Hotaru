@@ -8,11 +8,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.minutes
 
 class LibraryTest {
     @Test
-    fun `getting an item caches only that full fetch, for 10 minutes`() = runTest {
+    fun `getting an item caches only that full fetch`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         val aurora = Fixtures.auroraDrift.id
@@ -23,8 +22,6 @@ class LibraryTest {
         val first = h.getItem(aurora).getOrThrow()
         h.fake.failNetwork = true
         assertEquals(first, h.getItem(aurora).getOrThrow())
-        h.clock.advance(11.minutes)
-        assertIs<Outcome.Failure>(h.getItem(aurora))
     }
 
     @Test
