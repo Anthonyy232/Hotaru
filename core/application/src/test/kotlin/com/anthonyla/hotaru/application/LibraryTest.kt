@@ -12,28 +12,28 @@ import kotlin.time.Duration.Companion.minutes
 
 class LibraryTest {
     @Test
-    fun `item detail caches only its own fetch, for 10 minutes`() = runTest {
+    fun `getting an item caches only that full fetch, for 10 minutes`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         val aurora = Fixtures.auroraDrift.id
         assertTrue(h.loadHome().getOrThrow().rows.any { row -> row.items.any { it.id == aurora } })
         h.fake.failNetwork = true
-        assertIs<Outcome.Failure>(h.itemDetail(aurora))
+        assertIs<Outcome.Failure>(h.getItem(aurora))
         h.fake.failNetwork = false
-        val first = h.itemDetail(aurora).getOrThrow()
+        val first = h.getItem(aurora).getOrThrow()
         h.fake.failNetwork = true
-        assertEquals(first, h.itemDetail(aurora).getOrThrow())
+        assertEquals(first, h.getItem(aurora).getOrThrow())
         h.clock.advance(11.minutes)
-        assertIs<Outcome.Failure>(h.itemDetail(aurora))
+        assertIs<Outcome.Failure>(h.getItem(aurora))
     }
 
     @Test
     fun `a cached item never reaches another user of the server`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val server = h.signedIn()
-        h.itemDetail(Fixtures.auroraDrift.id).getOrThrow()
+        h.getItem(Fixtures.auroraDrift.id).getOrThrow()
         h.signIn(server, "Guest", "guest").getOrThrow()
         h.fake.failNetwork = true
-        assertIs<Outcome.Failure>(h.itemDetail(Fixtures.auroraDrift.id))
+        assertIs<Outcome.Failure>(h.getItem(Fixtures.auroraDrift.id))
     }
 }

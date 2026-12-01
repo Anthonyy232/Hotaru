@@ -42,7 +42,7 @@ class RealtimeTest {
         val server = h.signedIn()
         runCurrent()
         val aurora = Fixtures.auroraDrift
-        h.itemDetail(aurora.id).getOrThrow()
+        h.getItem(aurora.id).getOrThrow()
         var published: Pair<ItemId, UserData>? = null
         launch { published = h.userDataEvents.changes.first() }
         runCurrent()
@@ -59,7 +59,7 @@ class RealtimeTest {
         val h = ApplicationHarness(backgroundScope)
         val server = h.signedIn()
         runCurrent()
-        h.itemDetail(Fixtures.season1.id).getOrThrow()
+        h.getItem(Fixtures.season1.id).getOrThrow()
         var notice: RealtimeNotice? = null
         launch { notice = h.realtime.notices.first() }
         runCurrent()
