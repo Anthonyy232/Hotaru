@@ -325,6 +325,8 @@ class PlaybackTest {
         h.signedIn()
         h.playback.play(PlaybackRequest(Fixtures.auroraDrift, subtitles = SubtitleChoice.Stream(3))).getOrThrow()
         runCurrent()
+        assertNull(h.players.last.selectedAudio)
+        h.players.last.listTracks(); runCurrent()
         assertEquals("a1", h.players.last.selectedAudio)
         assertEquals("s3", h.players.last.selectedSubtitle)
     }
@@ -335,6 +337,7 @@ class PlaybackTest {
         h.signedIn()
         val session = h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
         val player = h.players.last
+        player.listTracks(); runCurrent()
         h.playback.selectSubtitle(3).getOrThrow()
         h.playback.selectAudio(2).getOrThrow()
         assertSame(player, h.players.last)
