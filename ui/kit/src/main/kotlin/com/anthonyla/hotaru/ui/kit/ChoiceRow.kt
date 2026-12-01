@@ -8,17 +8,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.meta.spatial.uiset.theme.SpatialTheme
 
 /** A labelled segmented control: the options share a recessed track, and the chosen one is raised out of it. */
@@ -32,10 +28,8 @@ fun <T> ChoiceRow(label: String, options: List<Pair<T, String>>, selected: T, on
                 Box(
                     Modifier
                         .weight(1f)
-                        .heightIn(min = 40.dp)
-                        .clip(HotaruShapes.pill)
-                        .background(if (current) HotaruColors.FillSelected else Color.Transparent)
-                        .selectable(current, role = Role.RadioButton) { onSelect(value) }
+                        .heightIn(min = HotaruDimens.hitTarget - HotaruDimens.xs * 2)
+                        .selectableFill(current, HotaruShapes.pill, Role.RadioButton) { onSelect(value) }
                         .padding(horizontal = HotaruDimens.sm),
                     contentAlignment = Alignment.Center,
                 ) {

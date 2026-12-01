@@ -34,6 +34,7 @@ import com.anthonyla.hotaru.ui.kit.ErrorLine
 import com.anthonyla.hotaru.ui.kit.HotaruColors
 import com.anthonyla.hotaru.ui.kit.HotaruDimens
 import com.anthonyla.hotaru.ui.kit.HotaruShapes
+import com.anthonyla.hotaru.ui.kit.IconAction
 import com.anthonyla.hotaru.ui.kit.PrimaryTarget
 import com.anthonyla.hotaru.ui.kit.Spinner
 import com.anthonyla.hotaru.ui.kit.TextInput
@@ -41,7 +42,6 @@ import com.anthonyla.hotaru.ui.kit.Wordmark
 import com.meta.spatial.uiset.button.DestructiveButton
 import com.meta.spatial.uiset.button.PrimaryButton
 import com.meta.spatial.uiset.button.SecondaryButton
-import com.meta.spatial.uiset.button.SecondaryCircleButton
 import com.meta.spatial.uiset.theme.icons.regular.Computer
 import com.meta.spatial.uiset.theme.icons.regular.Trash
 import com.meta.spatial.uiset.theme.icons.regular.WifiOn
@@ -52,7 +52,7 @@ import com.meta.spatial.uiset.theme.SpatialTheme
 internal fun ServerPickerScreen(vm: ServerPickerViewModel) {
     val state by vm.state.collectAsState()
     var removing by remember { mutableStateOf<ServerId?>(null) }
-    CenteredPane(maxWidth = 760) {
+    CenteredPane(maxWidth = 760.dp) {
         Column(verticalArrangement = Arrangement.spacedBy(HotaruDimens.sm)) {
             Wordmark()
             Text("Connect to your Jellyfin server", style = SpatialTheme.typography.body1, color = HotaruColors.TextSecondary)
@@ -67,7 +67,7 @@ internal fun ServerPickerScreen(vm: ServerPickerViewModel) {
                         } else {
                             ListTile(SpatialIcons.Regular.Computer, server.name, server.baseUrl, onClick = { vm.onIntent(ServerPickerIntent.Pick(server)) }) {
                                 state.lastAccountFor(server)?.let { Text(it.name, style = SpatialTheme.typography.body2, color = HotaruColors.TextSecondary) }
-                                SecondaryCircleButton({ Icon(SpatialIcons.Regular.Trash, contentDescription = "Remove ${server.name}") }, { removing = server.id })
+                                IconAction(SpatialIcons.Regular.Trash, "Remove ${server.name}") { removing = server.id }
                             }
                         }
                     }
@@ -129,7 +129,7 @@ private fun Tile(modifier: Modifier = Modifier, content: @Composable RowScope.()
             .background(HotaruColors.Fill)
             .then(modifier)
             .padding(horizontal = HotaruDimens.lg, vertical = HotaruDimens.sm),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.lg), content = content,
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap), content = content,
     )
 }
 

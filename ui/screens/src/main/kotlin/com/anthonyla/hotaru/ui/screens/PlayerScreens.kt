@@ -41,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Modifier
@@ -63,6 +62,7 @@ import com.anthonyla.hotaru.ui.kit.glass
 import com.anthonyla.hotaru.ui.kit.HotaruColors
 import com.anthonyla.hotaru.ui.kit.HotaruDimens
 import com.anthonyla.hotaru.ui.kit.HotaruShapes
+import com.anthonyla.hotaru.ui.kit.IconAction
 import com.anthonyla.hotaru.ui.kit.ImageRegion
 import com.anthonyla.hotaru.ui.kit.PrimaryTarget
 import com.anthonyla.hotaru.ui.kit.SeekBar
@@ -72,7 +72,6 @@ import com.anthonyla.hotaru.ui.kit.ToggleIconButton
 import com.meta.spatial.uiset.button.PrimaryButton
 import com.meta.spatial.uiset.button.PrimaryCircleButton
 import com.meta.spatial.uiset.button.SecondaryButton
-import com.meta.spatial.uiset.button.SecondaryCircleButton
 import com.meta.spatial.uiset.slider.SpatialSliderMedium
 import com.meta.spatial.uiset.theme.icons.regular.CheckAlt
 import com.meta.spatial.uiset.theme.icons.regular.ClosedCaptioning
@@ -197,7 +196,7 @@ private fun TitleRow(state: PlayerUiState, vm: PlayerViewModel) {
             Text(state.title, style = SpatialTheme.typography.headline3Strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
             state.subtitle?.let { Text(it, style = SpatialTheme.typography.body2, color = HotaruColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
-        state.error?.let { Text(it, style = SpatialTheme.typography.body2, color = SpatialTheme.colorScheme.negative, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)) }
+        state.error?.let { Text(it, style = SpatialTheme.typography.body2, color = HotaruColors.Red, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)) }
         if (state.isTranscoding) Tag("Transcoding")
     }
 }
@@ -210,6 +209,8 @@ private val RoomyBarWidth = 860.dp
 
 /** Low enough to stay inside the cinema's controls panel, where the bar is at the top. */
 private val ScrubPreviewHeight = 64.dp
+
+private val ReadoutWidth = 64.dp
 
 /** visionOS's player ornament: one pane of glass with the title over the scrubber and the transport under it. */
 @Composable
@@ -225,7 +226,7 @@ private fun ControlBar(state: PlayerUiState, vm: PlayerViewModel) {
         ) {
             TitleRow(state, vm)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.md)) {
-                Text(state.positionText, style = SpatialTheme.typography.body1Strong, modifier = Modifier.widthIn(min = 64.dp))
+                Text(state.positionText, style = SpatialTheme.typography.body1Strong, modifier = Modifier.widthIn(min = ReadoutWidth))
                 SeekBar(
                     progress = state.progress, label = "Playback position", buffered = state.bufferedFraction,
                     chapterFractions = state.chapterFractions,
@@ -237,7 +238,7 @@ private fun ControlBar(state: PlayerUiState, vm: PlayerViewModel) {
                     onSeek = { vm.onIntent(PlayerIntent.SeekTo(it)) },
                     modifier = Modifier.weight(1f),
                 )
-                Text(state.remainingText, style = SpatialTheme.typography.body1Strong, color = HotaruColors.TextSecondary, textAlign = TextAlign.End, modifier = Modifier.widthIn(min = 64.dp))
+                Text(state.remainingText, style = SpatialTheme.typography.body1Strong, color = HotaruColors.TextSecondary, textAlign = TextAlign.End, modifier = Modifier.widthIn(min = ReadoutWidth))
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap)) {
                 val (playIcon, playLabel) = when {
@@ -260,11 +261,6 @@ private fun ControlBar(state: PlayerUiState, vm: PlayerViewModel) {
             }
         }
     }
-}
-
-@Composable
-private fun IconAction(icon: ImageVector, label: String, onClick: () -> Unit) {
-    SecondaryCircleButton({ Icon(icon, label) }, onClick)
 }
 
 @Composable
@@ -301,7 +297,7 @@ private fun TrackColumn(title: String, options: List<TrackOption>, modifier: Mod
                         .padding(horizontal = HotaruDimens.md),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.md),
                 ) {
-                    Icon(SpatialIcons.Regular.CheckAlt, null, tint = if (t.selected) SpatialTheme.colorScheme.active else Color.Transparent, modifier = Modifier.size(HotaruDimens.icon))
+                    Icon(SpatialIcons.Regular.CheckAlt, null, tint = if (t.selected) HotaruColors.Glow else Color.Transparent, modifier = Modifier.size(HotaruDimens.icon))
                     Text(t.label, style = SpatialTheme.typography.body1, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -323,7 +319,7 @@ private fun CinemaSettings(state: PlayerUiState, vm: PlayerViewModel, onRecenter
             Row(Modifier.padding(horizontal = HotaruDimens.lg), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.lg)) {
                 Text("Screen size", style = SpatialTheme.typography.body1, modifier = Modifier.width(140.dp))
                 SpatialSliderMedium(onChanged = { vm.onIntent(PlayerIntent.ResizeScreen(it)) }, modifier = Modifier.weight(1f), value = state.screenSizeFraction)
-                Text(state.screenWidthText, color = HotaruColors.TextSecondary, style = SpatialTheme.typography.body1Strong, modifier = Modifier.width(64.dp), textAlign = TextAlign.End)
+                Text(state.screenWidthText, color = HotaruColors.TextSecondary, style = SpatialTheme.typography.body1Strong, modifier = Modifier.width(ReadoutWidth), textAlign = TextAlign.End)
             }
         }
         ChoiceRow("Surroundings", CinemaOptions.environment, state.stage.environment) { vm.onIntent(PlayerIntent.SetEnvironment(it)) }

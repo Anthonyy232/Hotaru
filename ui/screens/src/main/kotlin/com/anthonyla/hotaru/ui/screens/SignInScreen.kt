@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -38,6 +37,7 @@ import com.anthonyla.hotaru.ui.kit.HotaruColors
 import com.anthonyla.hotaru.ui.kit.HotaruDimens
 import com.anthonyla.hotaru.ui.kit.HotaruShapes
 import com.anthonyla.hotaru.ui.kit.PrimaryTarget
+import com.anthonyla.hotaru.ui.kit.selectableFill
 import com.anthonyla.hotaru.ui.kit.ServerImage
 import com.anthonyla.hotaru.ui.kit.Spinner
 import com.anthonyla.hotaru.ui.kit.TextInput
@@ -51,8 +51,8 @@ import com.meta.spatial.uiset.theme.SpatialTheme
 @Composable
 internal fun SignInScreen(vm: SignInViewModel, onBack: () -> Unit) {
     val state by vm.state.collectAsState()
-    CenteredPane(maxWidth = 820) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.lg)) {
+    CenteredPane(maxWidth = 820.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap)) {
             BackButton(onBack)
             Column {
                 Text(state.server.name, style = SpatialTheme.typography.headline1Strong)
@@ -68,9 +68,7 @@ internal fun SignInScreen(vm: SignInViewModel, onBack: () -> Unit) {
                         Column(
                             Modifier
                                 .width(120.dp)
-                                .clip(HotaruShapes.group)
-                                .background(if (selected) HotaruColors.FillSelected else Color.Transparent)
-                                .selectable(selected, role = Role.RadioButton) { vm.onIntent(SignInIntent.SelectUser(user)) }
+                                .selectableFill(selected, HotaruShapes.group, Role.RadioButton) { vm.onIntent(SignInIntent.SelectUser(user)) }
                                 .padding(HotaruDimens.md),
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(HotaruDimens.sm),
                         ) {

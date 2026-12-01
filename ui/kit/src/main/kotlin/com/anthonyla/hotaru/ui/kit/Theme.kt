@@ -49,11 +49,12 @@ object HotaruDimens {
     val gutter: Dp = 32.dp
     val section: Dp = 48.dp
 
+    val hairline: Dp = 1.dp
     val icon: Dp = 24.dp
     /** A row or tab that takes input. */
     val hitTarget: Dp = 48.dp
     val hitTargetPrimary: Dp = 60.dp
-    /** Between adjacent controls, as visionOS and Meta both ask; it also keeps their touch slop apart. */
+    /** Between adjacent controls, as visionOS and Meta both ask; it also keeps their minimum touch targets apart. */
     val targetGap: Dp = 16.dp
     val readingWidth: Dp = 720.dp
 }
