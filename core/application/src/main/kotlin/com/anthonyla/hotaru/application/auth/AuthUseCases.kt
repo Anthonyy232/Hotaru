@@ -87,12 +87,6 @@ class RestoreSession @Inject constructor(
 
 class SignOut @Inject constructor(private val sessions: SessionManager) {
     suspend operator fun invoke(forgetAccount: Boolean) {
-        val active = checkNotNull(sessions.active.value)
-        // Signing out removes the initiating screen; its cancellation must not interrupt token cleanup or revocation.
-        withContext(NonCancellable) {
-            sessions.signOut(active, forgetAccount)
-            // Switching user keeps the token for picking this account again; only forgetting it ends the server session.
-            if (forgetAccount) active.connection.account.logout()
-        }
+        sessions.signOut(checkNotNull(sessions.active.value), forgetAccount)
     }
 }

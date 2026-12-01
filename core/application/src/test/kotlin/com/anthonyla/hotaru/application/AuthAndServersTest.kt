@@ -167,6 +167,7 @@ class AuthAndServersTest {
         h.signIn(server, "Guest", "guest").getOrThrow()
         val other = server.copy(id = ServerId("other"))
         val kept = Account(other.id, UserId("user-quest"), "Quest", DeviceId("device"))
+        h.fake.validTokens += "kept-token"
         h.sessions.activate(other, Session(kept, "kept-token"))
         val item = Fixtures.auroraDrift
         h.cache.put(server.id, gone.userId, item)
@@ -180,6 +181,47 @@ class AuthAndServersTest {
         assertNull(h.cache.get(server.id, gone.userId, item.id))
         assertNotNull(h.cache.get(other.id, kept.userId, item.id))
         assertEquals(kept, h.sessions.active.value?.account)
+    }
+
+    @Test
+    fun `removing a server revokes the tokens of every account on it`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.signedIn()
+        h.signIn(server, "Guest", "guest").getOrThrow()
+
+        h.sessions.removeServer(server)
+
+        assertTrue(h.fake.validTokens.isEmpty())
+    }
+
+    @Test
+    fun `removing a server finishes revocation after its screen is cancelled`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.signedIn()
+        val remove = launch(start = CoroutineStart.LAZY) { h.sessions.removeServer(server) }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            h.sessions.events.first { it is SessionEvent.SignedOut }
+            remove.cancel()
+        }
+
+        remove.start()
+        runCurrent()
+
+        assertTrue(remove.isCancelled)
+        assertTrue(h.fake.validTokens.isEmpty())
+    }
+
+    @Test
+    fun `removing an unreachable server still forgets it locally`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.signedIn()
+        h.fake.failNetwork = true
+
+        h.sessions.removeServer(server)
+
+        assertTrue(h.servers.observeAll().first().isEmpty())
+        assertEquals(0, h.accounts.size)
+        assertTrue(h.secure.map.isEmpty())
     }
 
     @Test

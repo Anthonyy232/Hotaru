@@ -50,6 +50,7 @@ import com.anthonyla.hotaru.domain.withUserData
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.yield
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -144,7 +145,11 @@ class FakeServerConnection(
 
     override val account: AccountGateway = object : AccountGateway {
         override suspend fun currentUser(): Outcome<Account> = authed { session.account }
-        override suspend fun logout(): Outcome<Unit> = fake.call { fake.validTokens -= session.accessToken }
+        override suspend fun logout(): Outcome<Unit> {
+            // Suspends like a real request, so a cancelled caller is observable.
+            yield()
+            return fake.call { fake.validTokens -= session.accessToken }
+        }
     }
 
     override val library: LibraryGateway = object : LibraryGateway {
