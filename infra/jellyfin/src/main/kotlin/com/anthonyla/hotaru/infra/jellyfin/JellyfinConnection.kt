@@ -49,7 +49,6 @@ class JellyfinConnectionFactory(
     identity: DeviceIdentity,
     client: ClientInfo,
     private val logger: Logger,
-    platformContext: PlatformContext,
     okHttp: OkHttpClient,
 ) : ServerConnectionFactory, NetworkDiscovery {
 
@@ -61,7 +60,6 @@ class JellyfinConnectionFactory(
         val factory = OkHttpFactory(okHttp)
         apiClientFactory = factory
         socketConnectionFactory = factory
-        applyPlatformContext(platformContext)
     }
 
     override fun addressCandidates(input: String): List<String> = jellyfin.discovery.getAddressCandidates(input).toList()
