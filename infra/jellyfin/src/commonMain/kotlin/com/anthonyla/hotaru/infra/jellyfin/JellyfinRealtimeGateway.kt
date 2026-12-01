@@ -26,7 +26,7 @@ import org.jellyfin.sdk.model.api.PlaystateMessage
 import org.jellyfin.sdk.model.api.ServerRestartingMessage
 import org.jellyfin.sdk.model.api.ServerShuttingDownMessage
 import org.jellyfin.sdk.model.api.UserDataChangedMessage
-import org.jellyfin.sdk.model.serializer.toUUID
+import org.jellyfin.sdk.model.serializer.toUUIDOrNull
 import org.jellyfin.sdk.model.api.GeneralCommandType as SdkGeneralCommandType
 import org.jellyfin.sdk.model.api.PlayCommand as SdkPlayCommand
 import org.jellyfin.sdk.model.api.PlaystateCommand as SdkPlaystateCommand
@@ -44,6 +44,12 @@ private val generalCommands: Map<SdkGeneralCommandType, (Map<String, String>) ->
     SdkGeneralCommandType.VOLUME_DOWN to { ServerEvent.Volume(VolumeCommand.Down) },
 )
 
+// Jellyfin writes these ids without dashes; every other ItemId has them. One that doesn't parse is dropped alone.
+internal fun libraryChanged(m: LibraryChangedMessage): ServerEvent? {
+    val d = m.data ?: return null
+    return ServerEvent.LibraryChanged((d.itemsAdded + d.itemsRemoved + d.itemsUpdated + d.foldersAddedTo + d.foldersRemovedFrom).mapNotNullTo(HashSet()) { it.toUUIDOrNull()?.itemId() })
+}
+
 /** The SDK socket connects while subscriptions exist, answers ForceKeepAlive and reconnects on credential changes. */
 internal class JellyfinRealtimeGateway(private val api: ApiClient, private val logger: Logger) : RealtimeGateway {
 
@@ -52,11 +58,7 @@ internal class JellyfinRealtimeGateway(private val api: ApiClient, private val l
             val data = m.data ?: return@mapNotNull null
             ServerEvent.UserDataChanged(data.userDataList.associate { it.itemId.itemId() to Mappers.userData(it) })
         },
-        api.webSocket.subscribe<LibraryChangedMessage>().mapNotNull { m ->
-            val d = m.data ?: return@mapNotNull null
-            // Jellyfin writes these ids without dashes; every other ItemId has them.
-            ServerEvent.LibraryChanged((d.itemsAdded + d.itemsRemoved + d.itemsUpdated + d.foldersAddedTo + d.foldersRemovedFrom).mapTo(HashSet()) { it.toUUID().itemId() })
-        },
+        api.webSocket.subscribe<LibraryChangedMessage>().mapNotNull(::libraryChanged),
         api.webSocket.subscribe<PlayMessage>().mapNotNull { m ->
             // There is no queue to add to, shuffle or mix: only Play Now is taken.
             val r = m.data?.takeIf { it.playCommand == SdkPlayCommand.PLAY_NOW } ?: return@mapNotNull null
