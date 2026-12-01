@@ -1,8 +1,6 @@
 package com.anthonyla.hotaru.presentation
 
-import com.anthonyla.hotaru.application.library.Search
 import com.anthonyla.hotaru.presentation.library.SearchIntent
-import com.anthonyla.hotaru.presentation.library.SearchViewModel
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -20,7 +18,7 @@ class SearchViewModelTest {
     fun `search only reports no results for a term it searched`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        val vm = SearchViewModel(backgroundScope, Search(h.sessions), h.userDataEvents)
+        val vm = searchViewModel(h)
         vm.onIntent(SearchIntent.QueryChanged(" a "))
         advanceTimeBy(250.milliseconds); runCurrent()
         assertNull(vm.state.value.noResultsMessage)
@@ -37,14 +35,28 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun `search waits for typing to pause`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val vm = searchViewModel(h)
+        vm.onIntent(SearchIntent.QueryChanged("zzz"))
+        advanceTimeBy(200.milliseconds); runCurrent()
+        vm.onIntent(SearchIntent.QueryChanged("aurora"))
+        advanceTimeBy(200.milliseconds); runCurrent()
+        assertNull(vm.state.value.searchedTerm)
+        advanceTimeBy(50.milliseconds); runCurrent()
+        assertEquals("aurora", vm.state.value.searchedTerm)
+    }
+
+    @Test
     fun `a failed search runs again for the same term`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        val vm = SearchViewModel(backgroundScope, Search(h.sessions), h.userDataEvents)
+        val vm = searchViewModel(h)
         h.fake.failNetwork = true
         vm.onIntent(SearchIntent.QueryChanged("aurora"))
         advanceTimeBy(250.milliseconds); runCurrent()
-        assertEquals("Can't reach the server: fake offline", vm.state.value.error)
+        assertEquals(OFFLINE_MESSAGE, vm.state.value.error)
 
         h.fake.failNetwork = false
         vm.onIntent(SearchIntent.Retry)
