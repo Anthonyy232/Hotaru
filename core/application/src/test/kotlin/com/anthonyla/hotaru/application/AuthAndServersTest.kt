@@ -90,6 +90,21 @@ class AuthAndServersTest {
     }
 
     @Test
+    fun `a second sign-out of an ended session leaves the next one alone`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.signedIn()
+        val ended = h.active
+        h.sessions.signOut(ended, forgetAccount = true)
+        val next = h.signIn(server, "Quest", "quest").getOrThrow()
+
+        h.sessions.signOut(ended, forgetAccount = true)
+
+        assertEquals(next, h.sessions.active.value)
+        assertEquals(1, h.fake.validTokens.size)
+        assertEquals(1, h.secure.map.size)
+    }
+
+    @Test
     fun `picking a user of a server restores that user's own token`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val server = h.signedIn()
