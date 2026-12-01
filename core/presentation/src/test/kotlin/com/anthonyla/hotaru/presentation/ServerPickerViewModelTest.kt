@@ -48,6 +48,19 @@ class ServerPickerViewModelTest {
     }
 
     @Test
+    fun `picking a server while one connects is ignored`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val saved = h.server()
+        val vm = serverPickerViewModel(h)
+        val effects = effectsOf(vm)
+        vm.onIntent(ServerPickerIntent.AddressChanged("fake"))
+        vm.onIntent(ServerPickerIntent.Connect)
+        vm.onIntent(ServerPickerIntent.Pick(saved))
+        runCurrent()
+        assertEquals(listOf<ScreenEffect>(ScreenEffect.SignIn(vm.state.value.servers.single { it != saved })), effects)
+    }
+
+    @Test
     fun `picking a server resumes its saved account and asks to sign in when the token is rejected`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val server = h.signedIn()

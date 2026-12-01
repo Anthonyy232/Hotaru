@@ -76,7 +76,7 @@ class ServerPickerViewModel(
             is ServerPickerIntent.AddressChanged -> update { it.copy(address = intent.value, error = null) }
             ServerPickerIntent.Connect -> if (current.canConnect) connect(current.address)
             is ServerPickerIntent.ConnectDiscovered -> connect(intent.server.address)
-            is ServerPickerIntent.Pick -> {
+            is ServerPickerIntent.Pick -> if (!current.busy) {
                 val last = current.lastAccountFor(intent.server)
                 if (last != null) resume(intent.server, last.userId) else emit(ScreenEffect.SignIn(intent.server))
             }
@@ -99,7 +99,6 @@ class ServerPickerViewModel(
     }
 
     private fun resume(server: Server, userId: UserId) {
-        if (current.busy) return
         update { it.copy(busy = true, error = null) }
         launch {
             restore(server.id, userId).onFailure { emit(ScreenEffect.SignIn(server)) }
