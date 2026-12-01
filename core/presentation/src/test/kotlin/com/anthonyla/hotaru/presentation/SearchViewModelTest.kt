@@ -35,6 +35,20 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun `search waits for typing to pause`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val vm = searchViewModel(h)
+        vm.onIntent(SearchIntent.QueryChanged("zzz"))
+        advanceTimeBy(200.milliseconds); runCurrent()
+        vm.onIntent(SearchIntent.QueryChanged("aurora"))
+        advanceTimeBy(200.milliseconds); runCurrent()
+        assertNull(vm.state.value.searchedTerm)
+        advanceTimeBy(50.milliseconds); runCurrent()
+        assertEquals("aurora", vm.state.value.searchedTerm)
+    }
+
+    @Test
     fun `a failed search runs again for the same term`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
