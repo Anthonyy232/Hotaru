@@ -458,4 +458,23 @@ class PlaybackTest {
         assertEquals("start", h.fake.reports.last().first)
         assertTrue(h.fake.reports.last().second.isPaused)
     }
+
+    @Test
+    fun `a sign out while the next episode loads starts nothing and reports no failure`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.playback.play(PlaybackRequest(Fixtures.episodes[0])).getOrThrow()
+        val ended = h.players.last
+        var failed: AppError? = null
+        backgroundScope.launch { failed = h.playback.nextFailed.first() }
+        h.fake.playbackInfoDelay = 1.seconds
+        ended.state.value = PlayerState.Ended
+        runCurrent()
+
+        h.signOut(forgetAccount = false)
+        advanceTimeBy(1.seconds); runCurrent()
+        assertSame(ended, h.players.last)
+        assertNull(failed)
+        assertNull(h.stage.state.value.playing)
+    }
 }

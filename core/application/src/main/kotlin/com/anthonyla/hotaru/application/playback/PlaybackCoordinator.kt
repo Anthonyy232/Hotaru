@@ -89,9 +89,12 @@ class PlaybackCoordinator @Inject constructor(
     init {
         scope.launch {
             sessions.active.collect {
+                // A next item starting or queued for the old session would only fail.
+                val advancing = _startingNext.value
+                advances.coroutineContext.cancelChildren()
                 mutex.withLock {
                     val current = _current.value
-                    if (current != null && current.owner !== sessions.active.value) {
+                    if (advancing || (current != null && current.owner !== sessions.active.value)) {
                         close()
                     }
                 }
