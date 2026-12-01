@@ -15,16 +15,22 @@ data class MediaCardContent(
     val progress: Float?,
     val overlayCode: String?,
     val subtitle: String?,
+    val isFavorite: Boolean,
+    val isPlayed: Boolean,
+    val unplayedCount: String?,
 ) {
     companion object {
         fun of(item: MediaItem, landscape: Boolean = item.hasLandscapeCard): MediaCardContent {
             val images = item.images
             val episode = item as? Episode
             return MediaCardContent(
-                image = if (landscape) images.anyThumb ?: images.primary ?: images.backdrop else images.primary,
+                image = if (landscape) images.thumb ?: images.primary ?: images.backdrop else images.primary,
                 progress = ResumePolicy.progressFraction(item),
                 overlayCode = episode?.takeIf { landscape }?.let(DisplayTitles::episodeCode),
                 subtitle = if (episode != null) DisplayTitles.episodeContext(episode) else item.productionYear?.toString(),
+                isFavorite = item.isFavorite,
+                isPlayed = item.isPlayed,
+                unplayedCount = item.userData?.unplayedItemCount?.takeIf { it > 0 }?.toString(),
             )
         }
     }
@@ -34,14 +40,12 @@ data class EpisodeRowContent(
     val card: MediaCardContent,
     val title: String,
     val runtime: String?,
-    val overview: String?,
 ) {
     companion object {
         fun of(episode: Episode): EpisodeRowContent = EpisodeRowContent(
             card = MediaCardContent.of(episode).copy(overlayCode = null),
             title = episode.indexNumber?.let { "$it. ${episode.name}" } ?: episode.name,
             runtime = DisplayTitles.runtime(episode.runtime),
-            overview = episode.overview,
         )
     }
 }

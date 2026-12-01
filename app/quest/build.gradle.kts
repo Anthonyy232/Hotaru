@@ -5,14 +5,12 @@ plugins {
     id("hotaru.metro")
 }
 
-description = "Meta Quest hybrid app: a panel window for browsing and in-window playback, and an immersive Spatial SDK cinema, around the shared screens and the Media3 engine."
-
 android {
     namespace = "com.anthonyla.hotaru.quest"
-    compileSdk = HotaruAndroid.COMPILE_SDK
+    compileSdk = HotaruBuild.COMPILE_SDK
     defaultConfig {
         applicationId = "com.anthonyla.hotaru.quest"
-        minSdk = HotaruAndroid.MIN_SDK
+        minSdk = HotaruBuild.MIN_SDK
         // The Horizon Store accepts no higher for an app with an immersive activity.
         //noinspection OldTargetApi
         targetSdk = 34
@@ -50,7 +48,7 @@ android {
 }
 
 kotlin {
-    jvmToolchain(21)
+    jvmToolchain(HotaruBuild.JVM_TOOLCHAIN)
 }
 
 dependencies {

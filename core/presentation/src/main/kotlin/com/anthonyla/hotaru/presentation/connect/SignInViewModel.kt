@@ -1,8 +1,9 @@
 package com.anthonyla.hotaru.presentation.connect
 
-import com.anthonyla.hotaru.application.auth.QuickConnect
+import com.anthonyla.hotaru.application.AppError
 import com.anthonyla.hotaru.application.auth.RestoreSession
 import com.anthonyla.hotaru.application.auth.SignInWithPassword
+import com.anthonyla.hotaru.application.auth.SignInWithQuickConnect
 import com.anthonyla.hotaru.application.onFailure
 import com.anthonyla.hotaru.application.onSuccess
 import com.anthonyla.hotaru.application.Outcome
@@ -27,10 +28,11 @@ data class SignInState(
     val username: String = "",
     val password: String = "",
     val showPassword: Boolean = false,
-    val busy: Boolean = false,
+    val isBusy: Boolean = false,
     val error: String? = null,
 ) {
     val effectiveUsername: String get() = selectedUser?.name ?: username
+    val canSubmit: Boolean get() = effectiveUsername.isNotBlank()
 
     /** The code to show; null while the password form is shown. */
     val shownQuickConnectCode: QuickConnectCode? get() = quickConnectCode?.takeIf { !showPassword }
@@ -50,7 +52,7 @@ class SignInViewModel(
     @Assisted scope: CoroutineScope,
     @Assisted server: Server,
     connections: ServerConnectionFactory,
-    private val quickConnect: QuickConnect,
+    private val quickConnect: SignInWithQuickConnect,
     private val signIn: SignInWithPassword,
     private val restore: RestoreSession,
 ) : ViewModel<SignInState, SignInIntent>(SignInState(server), scope) {
@@ -60,12 +62,13 @@ class SignInViewModel(
         fun create(scope: CoroutineScope, server: Server): SignInViewModel
     }
 
+    private val publicServer = connections.publicServer(server.baseUrl)
     private var quickConnectJob: Job? = null
 
     init {
-        launch { connections.publicServer(server.baseUrl).users().onSuccess { users -> update { it.copy(users = users) } } }
+        launch { publicServer.users().onSuccess { users -> update { it.copy(users = users) } } }
         launch {
-            val enabled = quickConnect.enabled(server).getOrNull() == true
+            val enabled = publicServer.quickConnectEnabled().getOrNull() == true
             update { it.copy(canUseQuickConnect = enabled) }
             if (enabled) beginQuickConnect() else update { it.copy(showPassword = true) }
         }
@@ -78,22 +81,22 @@ class SignInViewModel(
             is SignInIntent.UsernameChanged -> update { it.copy(username = intent.value, selectedUser = null, error = null) }
             is SignInIntent.PasswordChanged -> update { it.copy(password = intent.value, error = null) }
             SignInIntent.UsePassword -> update { it.copy(showPassword = true) }
-            SignInIntent.Submit -> submit()
+            SignInIntent.Submit -> if (current.canSubmit) submit()
         }
     }
 
     /** A user with a saved account here resumes it; any other, or a second tap on the selected one, goes to the password form. */
     private fun selectUser(user: PublicUser) {
-        if (current.busy) return
+        if (current.isBusy) return
         if (current.selectedUser?.id == user.id) {
             update { it.copy(selectedUser = null, error = null) }
             return
         }
-        update { it.copy(selectedUser = user, showPassword = true, busy = true, error = null) }
+        update { it.copy(selectedUser = user, showPassword = true, isBusy = true, error = null) }
         launch {
             when (restore(current.server.id, user.id)) {
                 is Outcome.Success -> quickConnectJob?.cancel()
-                is Outcome.Failure -> update { it.copy(busy = false) }
+                is Outcome.Failure -> update { it.copy(isBusy = false) }
             }
         }
     }
@@ -101,26 +104,30 @@ class SignInViewModel(
     private fun beginQuickConnect() {
         quickConnectJob?.cancel()
         quickConnectJob = launch {
-            when (val code = quickConnect.start(current.server)) {
+            when (val code = publicServer.quickConnectInitiate()) {
                 is Outcome.Success -> {
                     update { it.copy(quickConnectCode = code.value, error = null) }
-                    quickConnect.await(current.server, code.value).onFailure { e ->
-                        update { it.copy(quickConnectCode = null, error = e.userMessage()) }
+                    quickConnect(current.server, code.value).onFailure { e ->
+                        update { it.copy(quickConnectCode = null, error = signInMessage(e)) }
                     }
                 }
-                is Outcome.Failure -> update { it.copy(showPassword = true, error = code.error.userMessage()) }
+                is Outcome.Failure -> update { it.copy(showPassword = true, error = signInMessage(code.error)) }
             }
         }
     }
 
     private fun submit() {
-        if (current.busy) return
-        update { it.copy(busy = true, error = null) }
+        if (current.isBusy) return
+        update { it.copy(isBusy = true, error = null) }
         launch {
             when (val r = signIn(current.server, current.effectiveUsername, current.password)) {
                 is Outcome.Success -> quickConnectJob?.cancel()
-                is Outcome.Failure -> update { it.copy(busy = false, error = r.error.userMessage()) }
+                is Outcome.Failure -> update { it.copy(isBusy = false, error = signInMessage(r.error)) }
             }
         }
     }
+
+    // A 401 here: the server refused this sign-in, no session ended.
+    private fun signInMessage(error: AppError): String =
+        if (error == AppError.Unauthorized) "Sign-in failed. Check the name and password." else error.userMessage()
 }

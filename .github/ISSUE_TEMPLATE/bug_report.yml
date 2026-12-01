@@ -13,8 +13,8 @@ body:
     id: version
     attributes:
       label: Hotaru version
-      description: The commit you built from.
-      placeholder: 0.1.0, commit 1a2b3c4
+      description: The version you installed, or the commit if you built it yourself.
+      placeholder: 1.2.3
     validations:
       required: true
   - type: input

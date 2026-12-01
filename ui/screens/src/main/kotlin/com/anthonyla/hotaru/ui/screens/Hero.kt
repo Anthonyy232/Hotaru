@@ -40,10 +40,10 @@ internal fun HeroHeader(item: MediaItem, content: @Composable BoxScope.() -> Uni
 }
 
 @Composable
-internal fun headline() = if (LocalWindowLayout.current.let { it.short || !it.wide }) SpatialTheme.typography.headline1Strong else DisplayStyle
+internal fun headline() = if (LocalWindowLayout.current.let { it.isShort || !it.isWide }) SpatialTheme.typography.headline1Strong else DisplayStyle
 
 @Composable
-private fun HeroBackdrop(item: MediaItem, modifier: Modifier = Modifier) {
+private fun HeroBackdrop(item: MediaItem, modifier: Modifier) {
     Box(
         modifier
             .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
@@ -54,7 +54,7 @@ private fun HeroBackdrop(item: MediaItem, modifier: Modifier = Modifier) {
     ) {
         ServerImage(item.images.backdrop, Modifier.fillMaxSize(), placeholderTint = Color.Transparent)
         // Text sits at the bottom left, so the picture is darkest there.
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.3f), HotaruColors.Scrim))))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(HotaruColors.ScrimLight, HotaruColors.Scrim))))
         Box(Modifier.fillMaxHeight().fillMaxWidth(0.7f).background(Brush.horizontalGradient(listOf(HotaruColors.Scrim, Color.Transparent))))
     }
 }

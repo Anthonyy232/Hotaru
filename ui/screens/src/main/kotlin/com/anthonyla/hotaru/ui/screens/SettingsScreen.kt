@@ -49,8 +49,8 @@ internal fun SettingsScreen(vm: SettingsViewModel) {
                         Text(state.serverAddress, color = HotaruColors.TextSecondary, style = SpatialTheme.typography.body2)
                     }
                     FlowRow(Modifier.padding(HotaruDimens.lg), horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap), verticalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap)) {
-                        SecondaryButton("Switch user", { vm.onIntent(SettingsIntent.SignOut(forget = false)) })
-                        DestructiveButton("Sign out and forget", { vm.onIntent(SettingsIntent.SignOut(forget = true)) })
+                        SecondaryButton("Switch user", { vm.onIntent(SettingsIntent.SignOut(forgetAccount = false)) })
+                        DestructiveButton("Sign out and forget", { vm.onIntent(SettingsIntent.SignOut(forgetAccount = true)) })
                     }
                 }
 
@@ -61,9 +61,9 @@ internal fun SettingsScreen(vm: SettingsViewModel) {
                     Separator()
                     ChoiceRow("Subtitle size", SettingsOptions.subtitleSize, s.subtitleSize) { v -> set { it.copy(subtitleSize = v) } }
                     Separator()
-                    SettingRow("Force SDR output", s.forceSdr) { v -> set { it.copy(forceSdr = v) } }
+                    SettingRow("Force SDR output", s.isSdrForced) { v -> set { it.copy(isSdrForced = v) } }
                     Separator()
-                    SettingRow("Autoplay next episode", s.autoplayNext) { v -> set { it.copy(autoplayNext = v) } }
+                    SettingRow("Autoplay next episode", s.isAutoplayEnabled) { v -> set { it.copy(isAutoplayEnabled = v) } }
                 }
 
                 SettingsGroup("Skip segments") {
@@ -78,7 +78,7 @@ internal fun SettingsScreen(vm: SettingsViewModel) {
                     ChoiceRow("Surroundings", CinemaOptions.environment, s.cinemaEnvironment) { v -> set { it.copy(cinemaEnvironment = v) } }
                 }
 
-                Text("Hotaru ${state.appVersion}", color = HotaruColors.TextSecondary, style = SpatialTheme.typography.body2, modifier = Modifier.padding(start = HotaruDimens.lg, bottom = HotaruDimens.section))
+                Text(state.versionLine, color = HotaruColors.TextSecondary, style = SpatialTheme.typography.body2, modifier = Modifier.padding(start = HotaruDimens.lg, bottom = HotaruDimens.section))
             }
         }
     }

@@ -25,7 +25,6 @@ data class Server(
     val id: ServerId,
     val name: String,
     val baseUrl: String,
-    val version: ServerVersion,
     val lastSeen: Instant,
 )
 

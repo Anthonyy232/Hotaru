@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filter
 import kotlin.time.Duration.Companion.seconds
 
+private val REFRESH_DEBOUNCE = 1.seconds
+
 data class HomeRowState(val id: String, val title: String, val items: List<MediaItem>)
 
 private fun HomeRow.toState(): HomeRowState = when (this) {
@@ -37,13 +39,16 @@ data class Hero(val item: MediaItem) {
     val playLabel: String? get() = item.takeIf { it.isPlayable }?.let { if (ResumePolicy.resumePoint(it) != null) "Resume" else "Play" }
 }
 
+private fun List<HomeRow>.hero(): Hero? = asSequence().flatMap { it.items.asSequence() }.firstOrNull { it.images.backdrop != null }?.let(::Hero)
+
 data class HomeState(
-    val loading: Boolean = true,
+    val isLoading: Boolean = true,
     val rows: List<HomeRowState> = emptyList(),
     val hero: Hero? = null,
     val error: String? = null,
 ) {
-    val showEmpty: Boolean get() = !loading && rows.isEmpty() && error == null
+    val showLoading: Boolean get() = isLoading && rows.isEmpty()
+    val showEmpty: Boolean get() = !isLoading && rows.isEmpty() && error == null
 }
 
 sealed interface HomeIntent {
@@ -73,7 +78,7 @@ class HomeViewModel(
         refresh()
         launch {
             // Continue Watching and Next Up follow what was watched. Playing here reports progress every few seconds, so wait for it to stop.
-            userDataEvents.changes.filter { playback.current.value == null }.debounce(1.seconds).collect { refresh(silent = true) }
+            userDataEvents.changes.filter { playback.current.value == null }.debounce(REFRESH_DEBOUNCE).collect { refresh(silent = true) }
         }
         launch {
             realtime.notices.collect {
@@ -94,15 +99,12 @@ class HomeViewModel(
     }
 
     private fun refresh(silent: Boolean = false) {
-        if (!silent) update { it.copy(loading = true, error = null) }
+        if (!silent) update { it.copy(isLoading = true, error = null) }
         refreshJob?.cancel()
         refreshJob = launch {
             when (val r = loadHome()) {
-                is Outcome.Success -> {
-                    val home = r.value
-                    update { it.copy(loading = false, rows = home.rows.map { row -> row.toState() }, hero = home.hero?.let(::Hero), error = null) }
-                }
-                is Outcome.Failure -> update { it.copy(loading = false, error = r.error.userMessage()) }
+                is Outcome.Success -> update { it.copy(isLoading = false, rows = r.value.map { row -> row.toState() }, hero = r.value.hero(), error = null) }
+                is Outcome.Failure -> update { it.copy(isLoading = false, error = r.error.userMessage()) }
             }
         }
     }

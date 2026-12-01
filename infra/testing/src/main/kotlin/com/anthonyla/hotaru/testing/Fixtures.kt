@@ -32,7 +32,7 @@ object Fixtures {
 
     private fun images(id: String) = ImageSet(
         primary = ImageRef(ItemId(id), ImageType.Primary, "p-$id"),
-        backdrops = listOf(ImageRef(ItemId(id), ImageType.Backdrop, "b-$id")),
+        backdrop = ImageRef(ItemId(id), ImageType.Backdrop, "b-$id"),
     )
 
     val auroraDrift = Movie(
@@ -44,7 +44,7 @@ object Fixtures {
     val neonTide = Movie(
         id = ItemId("movie-neon"), name = "Neon Tide", productionYear = 2023, runtime = 98.minutes.ticks,
         overview = "A heist in a flooded city.", images = images("movie-neon"), communityRating = 6.9f,
-        genres = listOf("Thriller"), userData = UserData(played = true),
+        genres = listOf("Thriller"), userData = UserData(isPlayed = true),
     )
     val glassOrbit3D = Movie(
         id = ItemId("movie-glass"), name = "Glass Orbit", productionYear = 2025, runtime = 105.minutes.ticks,
@@ -58,14 +58,14 @@ object Fixtures {
         userData = UserData(unplayedItemCount = 2),
     )
     val season1 = Season(
-        id = ItemId("season-signal-1"), name = "Season 1", seriesId = signalLost.id, images = images("season-signal-1"),
+        id = ItemId("season-signal-1"), name = "Season 1", images = images("season-signal-1"),
     )
     val episodes: List<Episode> = (1..3).map { n ->
         Episode(
             id = ItemId("ep-signal-1-$n"), name = listOf("Static", "Carrier", "Silence")[n - 1], indexNumber = n, parentIndexNumber = 1,
             seriesId = signalLost.id, seriesName = signalLost.name, seasonId = season1.id,
             runtime = 42.minutes.ticks, images = images("ep-signal-1-$n"),
-            userData = if (n == 1) UserData(played = true) else UserData(),
+            userData = if (n == 1) UserData(isPlayed = true) else UserData(),
         )
     }
 
@@ -95,7 +95,8 @@ object Fixtures {
                 index = 3, language = "eng", delivery = SubtitleDelivery.External, displayTitle = "English",
                 deliveryUrl = OpaqueUrl("/Videos/${item.id.value}/src-${item.id.value}/Subtitles/3/0/Stream.srt"), deliveryFormat = TextSubtitleFormat.SubRip,
             ),
-            SubtitleStream(index = 4, language = "eng", delivery = SubtitleDelivery.Embed, displayTitle = "English (PGS)"),
+            // A server stream burns picture subtitles in.
+            SubtitleStream(index = 4, language = "eng", delivery = if (directPlay) SubtitleDelivery.Embed else SubtitleDelivery.Encode, displayTitle = "English (PGS)"),
         ),
         defaultAudioStreamIndex = 1,
         defaultSubtitleStreamIndex = null,

@@ -1,21 +1,22 @@
 import org.gradle.accessors.dm.LibrariesForLibs
 
-/** For non-UI multiplatform modules that need a real Android target (Room generates per-target code). */
+/** For non-UI multiplatform modules that need a real Android target (Room's per-target code). */
 plugins {
     id("org.jetbrains.kotlin.multiplatform")
     id("com.android.kotlin.multiplatform.library")
+    id("com.android.lint")
     id("hotaru.dependency.lint")
 }
 
 val libs = the<LibrariesForLibs>()
 
 kotlin {
-    jvmToolchain(21)
+    jvmToolchain(HotaruBuild.JVM_TOOLCHAIN)
     jvm()
     android {
         namespace = project.hotaruNamespace
-        compileSdk = HotaruAndroid.COMPILE_SDK
-        minSdk = HotaruAndroid.MIN_SDK
+        compileSdk = HotaruBuild.COMPILE_SDK
+        minSdk = HotaruBuild.MIN_SDK
     }
     compilerOptions {
         freeCompilerArgs.add("-Xexpect-actual-classes")
@@ -29,11 +30,8 @@ kotlin {
             implementation(libs.kotlinx.coroutines.test)
         }
         jvmTest.dependencies {
-            implementation(libs.kotlin.test.junit5)
             implementation(libs.junit.jupiter)
             runtimeOnly(libs.junit.platform.launcher)
         }
     }
 }
-
-tasks.withType<Test>().configureEach { useJUnitPlatform() }

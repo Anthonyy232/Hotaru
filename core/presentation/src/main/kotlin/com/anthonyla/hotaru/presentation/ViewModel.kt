@@ -1,6 +1,8 @@
 package com.anthonyla.hotaru.presentation
 
 import com.anthonyla.hotaru.application.AppError
+import com.anthonyla.hotaru.application.ports.PlaybackRefusal
+import com.anthonyla.hotaru.domain.ServerVersion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,12 +32,20 @@ abstract class ViewModel<State, Intent>(initial: State, private val scope: Corou
 }
 
 fun AppError.userMessage(): String = when (this) {
-    is AppError.Network -> "Can't reach the server" + (message?.let { ": $it" } ?: "")
-    AppError.Unauthorized -> "Sign-in failed. Check the name and password."
+    is AppError.Network -> "Can't reach the server" + (message?.let { ": ${it.removeSuffix(".")}" } ?: "") + "."
+    AppError.Unauthorized -> "You've been signed out. Sign in again."
     AppError.QuickConnectExpired -> "The Quick Connect code expired. Use Quick Connect again for a new code."
     AppError.Forbidden -> "You don't have access to this."
     AppError.NotFound -> "That item is no longer on the server."
-    is AppError.ServerIncompatible -> "This server is too old. Hotaru needs Jellyfin $minimum or newer (found $found)."
-    is AppError.PlaybackUnsupported -> message
-    is AppError.InvalidInput -> message
+    AppError.NotJellyfin -> "That address isn't a Jellyfin server."
+    is AppError.ServerIncompatible -> "This server is too old: Jellyfin ${ServerVersion.MINIMUM_SUPPORTED} or newer is needed (found $found)."
+    AppError.BadAddress -> "Couldn't understand that address."
+    is AppError.PlaybackUnsupported.NotPlayable -> "$itemName can't be played."
+    is AppError.PlaybackUnsupported.Refused -> when (reason) {
+        PlaybackRefusal.NotAllowed -> "This account isn't allowed to play this."
+        PlaybackRefusal.NoCompatibleStream -> "The server has no stream this headset can play."
+        PlaybackRefusal.RateLimitExceeded -> "The server is at its stream limit."
+    }
+    AppError.PlaybackUnsupported.NoSource -> "The server has no playable source for this."
+    AppError.PlaybackUnsupported.NoWayToPlay -> "The server offered no way to play this."
 }

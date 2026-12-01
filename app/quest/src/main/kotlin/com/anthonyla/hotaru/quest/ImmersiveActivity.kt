@@ -3,31 +3,28 @@ package com.anthonyla.hotaru.quest
 import android.app.PendingIntent
 import android.content.Intent
 import androidx.compose.runtime.Composable
+import com.anthonyla.hotaru.application.ports.Logger
 import com.anthonyla.hotaru.application.stage.Stage
 import com.anthonyla.hotaru.platform.quest.QuestSceneHost
-import com.anthonyla.hotaru.presentation.player.PlayerIntent
+import com.anthonyla.hotaru.presentation.AppShellModel
+import com.anthonyla.hotaru.presentation.player.PlayerViewModel
 import com.anthonyla.hotaru.ui.kit.HotaruTheme
 import com.anthonyla.hotaru.ui.screens.CinemaControls
 import com.anthonyla.hotaru.ui.screens.CinemaControlsSize
 import com.anthonyla.hotaru.ui.screens.CinemaStatus
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
+import com.anthonyla.hotaru.ui.screens.CinemaStatusSize
 
 class ImmersiveActivity : QuestSceneHost() {
     private val graph get() = (application as HotaruApp).graph
     override val stage: Stage get() = graph.stage
-
-    override fun back() = graph.shell.back()
-    override fun screenTapped() = graph.player.onIntent(PlayerIntent.ToggleControls)
-    override fun screenHeld(held: Boolean) = graph.player.onIntent(PlayerIntent.ScreenHeld(held))
-    override fun screenResized(widthMeters: Float) = graph.player.onIntent(PlayerIntent.ScreenResized(widthMeters))
-    override fun headsetWorn(worn: Boolean) = graph.player.onIntent(PlayerIntent.HeadsetWorn(worn))
+    override val player: PlayerViewModel get() = graph.player
+    override val shell: AppShellModel get() = graph.shell
+    override val logger: Logger get() = graph.logger
 
     override val controlsPanelSize = CinemaControlsSize
-    override val controlsVisible get() = graph.player.state.map { it.controlsVisible }.distinctUntilChanged()
-    override val cinemaSettingsOpen get() = graph.player.state.map { it.showCinemaSettings }.distinctUntilChanged()
-    @Composable override fun ControlsPanel(recenter: () -> Unit) = HotaruTheme { CinemaControls(graph.player, recenter) }
-    @Composable override fun StatusPanel() = HotaruTheme { CinemaStatus(graph.player) }
+    @Composable override fun ControlsPanel(recenter: () -> Unit) = HotaruTheme { CinemaControls(player, recenter) }
+    override val statusPanelSize = CinemaStatusSize
+    @Composable override fun StatusPanel() = HotaruTheme { CinemaStatus(player) }
 
     /** Horizon OS hybrid-app hand-off: Home reopens the panel window from this pending intent. */
     override fun returnToWindow() {
@@ -40,6 +37,4 @@ class ImmersiveActivity : QuestSceneHost() {
         )
         finish()
     }
-
-    override fun quit() = graph.shell.immersiveClosed()
 }

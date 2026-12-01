@@ -49,7 +49,7 @@ internal fun SearchScreen(vm: SearchViewModel) {
                     // Results follow the typing, so the keyboard's search key has nothing left to do.
                     onQuerySubmit = {},
                 )
-                if (state.searching) Spinner()
+                if (state.isSearching) Spinner()
             }
         },
     ) { padding ->
@@ -59,7 +59,7 @@ internal fun SearchScreen(vm: SearchViewModel) {
             horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap), verticalArrangement = Arrangement.spacedBy(HotaruDimens.xl), modifier = Modifier.fillMaxSize(),
         ) {
             state.error?.let { item(span = { GridItemSpan(maxLineSpan) }) { ErrorLine(it, onRetry = { vm.onIntent(SearchIntent.Retry) }) } }
-            if (state.showNoResults) item(span = { GridItemSpan(maxLineSpan) }) { EmptyState("No results", "Nothing matches “${state.searchedTerm}”.") }
+            state.noResultsMessage?.let { item(span = { GridItemSpan(maxLineSpan) }) { EmptyState("No results", it) } }
             items(state.posterResults, key = { it.id.value }) { item -> MediaCard(item, onClick = { vm.onIntent(SearchIntent.Open(item)) }) }
             if (state.episodeResults.isNotEmpty()) {
                 item(key = "episodes", span = { GridItemSpan(maxLineSpan) }) { Text("Episodes", style = SpatialTheme.typography.headline3Strong, modifier = Modifier.padding(top = HotaruDimens.sm)) }

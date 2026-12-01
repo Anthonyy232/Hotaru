@@ -28,7 +28,7 @@ sealed interface Route {
 sealed interface ScreenEffect {
     data class OpenItem(val id: ItemId) : ScreenEffect
     /** [queue] is what autoplay follows. */
-    data class Play(val item: MediaItem, val fromStart: Boolean = false, val queue: List<MediaItem> = emptyList()) : ScreenEffect
+    data class Play(val item: MediaItem, val isFromStart: Boolean = false, val queue: List<MediaItem> = emptyList()) : ScreenEffect
     data class SignIn(val server: Server) : ScreenEffect
 }
 
@@ -48,7 +48,7 @@ class BackStackEntry internal constructor(val route: Route, internal val scope: 
 
     /** Made by [create] on first use; an entry's route always asks for the same view model type. */
     @Suppress("UNCHECKED_CAST")
-    fun <VM : ViewModel<*, *>> viewModel(create: (CoroutineScope) -> VM): VM = (viewModel ?: create(scope).also { viewModel = it }) as VM
+    internal fun <VM : ViewModel<*, *>> viewModel(create: (CoroutineScope) -> VM): VM = (viewModel ?: create(scope).also { viewModel = it }) as VM
 }
 
 class BackStack(private val scope: CoroutineScope, initial: Route) {

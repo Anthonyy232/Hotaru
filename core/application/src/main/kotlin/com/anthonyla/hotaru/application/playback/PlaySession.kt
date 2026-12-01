@@ -5,19 +5,25 @@ import com.anthonyla.hotaru.application.ports.Logger
 import com.anthonyla.hotaru.application.ports.MediaPlayer
 import com.anthonyla.hotaru.application.ports.PlaybackReport
 import com.anthonyla.hotaru.application.ports.PlayerState
+import com.anthonyla.hotaru.application.ports.PlayerTrack
+import com.anthonyla.hotaru.application.ports.PlayerTracks
 import com.anthonyla.hotaru.application.ports.SegmentAction
 import com.anthonyla.hotaru.application.ports.SettingsStore
 import com.anthonyla.hotaru.application.session.ActiveSession
+import com.anthonyla.hotaru.domain.AudioStream
 import com.anthonyla.hotaru.domain.Chapter
+import com.anthonyla.hotaru.domain.MediaStream
 import com.anthonyla.hotaru.domain.MediaSegment
 import com.anthonyla.hotaru.domain.MediaSegmentKind
 import com.anthonyla.hotaru.domain.PlaybackPlan
+import com.anthonyla.hotaru.domain.SubtitleStream
 import com.anthonyla.hotaru.domain.Ticks
 import com.anthonyla.hotaru.domain.Trickplay
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,6 +34,37 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+
+private val PLAYING_INTERVAL = 3.seconds
+private val PAUSED_INTERVAL = 15.seconds
+
+/** Server stream indexes; a null subtitle is off. */
+data class TrackSelection(val audio: Int?, val subtitle: Int?)
+
+internal val PlaybackPlan.selection get() = TrackSelection(audioStreamIndex, subtitleStreamIndex)
+
+/** A track the player can play: [id] selects it in the player, [stream] is the server's. */
+data class PlayableTrack<S : MediaStream>(val id: String, val stream: S)
+
+data class PlayableTracks(
+    val audio: List<PlayableTrack<AudioStream>> = emptyList(),
+    val subtitles: List<PlayableTrack<SubtitleStream>> = emptyList(),
+)
+
+/** The streams a viewer can pick. */
+data class PickableStreams(
+    val audio: List<AudioStream> = emptyList(),
+    val subtitles: List<SubtitleStream> = emptyList(),
+)
+
+/**
+ * The player's tracks paired by position with the streams the plan says it lists, in the same order. A track the player
+ * can't play still takes its stream's place; tracks past the streams (captions inside the video) have no server index.
+ */
+internal fun PlaybackPlan.pair(tracks: PlayerTracks) = PlayableTracks(pair(tracks.audio, deliveredAudio), pair(tracks.subtitles, playerSubtitles))
+
+private fun <S : MediaStream> pair(tracks: List<PlayerTrack>, streams: List<S>) =
+    tracks.zip(streams).filter { (track, _) -> track.isSupported }.map { (track, stream) -> PlayableTrack(track.id, stream) }
 
 data class PlaybackExtras(
     val chapters: List<Chapter> = emptyList(),
@@ -44,6 +81,7 @@ class PlaySession(
     val plan: PlaybackPlan,
     val player: MediaPlayer,
     internal val owner: ActiveSession,
+    private val tuning: StateFlow<PlaybackTuning>,
     private val settings: SettingsStore,
     private val scope: CoroutineScope,
     private val logger: Logger,
@@ -56,28 +94,54 @@ class PlaySession(
     private val _activeSegment = MutableStateFlow<MediaSegment?>(null)
     val activeSegment: StateFlow<MediaSegment?> = _activeSegment.asStateFlow()
 
-    /** Server stream indexes currently selected, starting from the plan's. */
-    var selectedAudio: Int? = plan.audioStreamIndex
-        private set
-    var selectedSubtitle: Int? = plan.subtitleStreamIndex
-        private set
+    // A server stream plays its plan's, even subtitles the server put in the picture, where the player has no track for them.
+    private val _selection = MutableStateFlow(plan.selection.takeIf { plan.isServerStream })
+    /** What plays; for direct play, null until the player lists its tracks. */
+    val selection: StateFlow<TrackSelection?> = _selection.asStateFlow()
+
+    val tracks: Flow<PlayableTracks> = player.tracks.map(plan::pair)
+
+    /** A server stream restarts to switch, so any of its source's streams; direct play, the player's tracks once it lists them. */
+    val pickable: Flow<PickableStreams> = player.tracks.map(::pickable)
+
+    private fun pickable(tracks: PlayerTracks) =
+        if (plan.isServerStream) PickableStreams(plan.source.audioStreams, plan.source.subtitleStreams)
+        else plan.pair(tracks).let { paired -> PickableStreams(paired.audio.map { it.stream }, paired.subtitles.map { it.stream }) }
+
+    /** Turning subtitles off is always a pick. */
+    internal fun canPick(selection: TrackSelection) = pickable(player.tracks.value).let { p ->
+        (selection.audio == null || p.audio.any { it.index == selection.audio }) &&
+            (selection.subtitle == null || p.subtitles.any { it.index == selection.subtitle })
+    }
 
     private val skippedSegments = mutableSetOf<MediaSegment>()
-    private var started = false
+    private var hasStarted = false
     private val job = scope.launch {
         launch { reportingLoop() }
         launch { loadExtras() }
-        launch { player.tracks.first { it.audio.isNotEmpty() || it.subtitles.isNotEmpty() }; selectTracks(selectedAudio, selectedSubtitle) }
+        launch { selectPlanTracks() }
         segmentLoop()
     }
 
-    /** Selects server streams among the player's tracks; a null subtitle turns subtitles off. */
-    fun selectTracks(audio: Int?, subtitle: Int?) {
-        selectedAudio = audio
-        selectedSubtitle = subtitle
-        val tracks = player.tracks.value
-        audio?.let { a -> tracks.audio.firstOrNull { it.serverStreamIndex == a } }?.let { player.selectAudio(it.id) }
-        player.selectSubtitle(subtitle?.let { s -> tracks.subtitles.firstOrNull { it.serverStreamIndex == s } }?.id)
+    /** The plan's audio, else the first the player lists, and its subtitles if the player has them. */
+    private suspend fun selectPlanTracks() {
+        val listed = tracks.first { it.audio.isNotEmpty() || it.subtitles.isNotEmpty() }
+        val audio = listed.audio.firstOrNull { it.stream.index == plan.audioStreamIndex } ?: listed.audio.firstOrNull()
+        val subtitle = listed.subtitles.firstOrNull { it.stream.index == plan.subtitleStreamIndex }
+        show(audio, subtitle)
+        if (!plan.isServerStream) _selection.value = TrackSelection(audio?.stream?.index, subtitle?.stream?.index)
+    }
+
+    /** Direct play switches in the player; only a selection it [canPick]. */
+    internal fun select(selection: TrackSelection) {
+        val tracks = plan.pair(player.tracks.value)
+        show(selection.audio?.let { a -> tracks.audio.first { it.stream.index == a } }, selection.subtitle?.let { s -> tracks.subtitles.first { it.stream.index == s } })
+        _selection.value = selection
+    }
+
+    private fun show(audio: PlayableTrack<*>?, subtitle: PlayableTrack<*>?) {
+        audio?.let { player.selectAudio(it.id) }
+        player.selectSubtitle(subtitle?.id)
     }
 
     fun skipActiveSegment() {
@@ -95,13 +159,13 @@ class PlaySession(
         job.cancel()
         val last = report(player.position.value, paused = true)
         player.release()
-        if (started) scope.launch { gateway.reportStopped(last).logFailure(logger, TAG, "report stopped") }
+        if (hasStarted) scope.launch { gateway.reportStopped(last).logFailure(logger, TAG, "report stopped") }
     }
 
     private suspend fun reportingLoop() {
         // A restart can begin paused; it reports from then on, so its transcode is kept alive.
         val ready = player.state.first { it is PlayerState.Playing || it is PlayerState.Paused }
-        started = true
+        hasStarted = true
         gateway.reportStart(report(player.position.value, paused = ready is PlayerState.Paused)).logFailure(logger, TAG, "report start")
         while (true) {
             val running = player.state.value.isRunning
@@ -159,21 +223,15 @@ class PlaySession(
         playSessionId = plan.playSessionId,
         position = position,
         isPaused = paused,
-        isMuted = player.volume.value <= 0f,
-        volume = (player.volume.value * 100).toInt(),
-        audioStreamIndex = selectedAudio,
-        subtitleStreamIndex = selectedSubtitle,
+        isMuted = tuning.value.volume <= 0f,
+        volume = (tuning.value.volume * 100).toInt(),
+        audioStreamIndex = _selection.value?.audio,
+        subtitleStreamIndex = _selection.value?.subtitle,
         method = plan.method,
     )
 
-    companion object {
-        private const val TAG = "PlaySession"
-        private val PLAYING_INTERVAL = 3.seconds
-        private val PAUSED_INTERVAL = 15.seconds
-    }
+    companion object { private const val TAG = "PlaySession" }
 }
-
-fun MediaPlayer.togglePlayPause() = if (state.value is PlayerState.Paused) play() else pause()
 
 /** Never before the start. */
 fun MediaPlayer.seekBy(delta: Duration) = seekTo((position.value + delta).coerceAtLeast(Ticks.ZERO))

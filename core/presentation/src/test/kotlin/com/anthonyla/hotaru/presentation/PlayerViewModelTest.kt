@@ -1,14 +1,21 @@
 package com.anthonyla.hotaru.presentation
 
+import com.anthonyla.hotaru.application.playback.PickableStreams
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
+import com.anthonyla.hotaru.application.playback.TrackSelection
 import com.anthonyla.hotaru.application.ports.PlaybackFailure
 import com.anthonyla.hotaru.application.ports.PlayerState
+import com.anthonyla.hotaru.domain.AudioStream
 import com.anthonyla.hotaru.domain.Environment
 import com.anthonyla.hotaru.domain.ScreenGeometry
-import com.anthonyla.hotaru.domain.StageMode
 import com.anthonyla.hotaru.domain.SubtitleChoice
+import com.anthonyla.hotaru.domain.SubtitleDelivery
+import com.anthonyla.hotaru.domain.SubtitleStream
 import com.anthonyla.hotaru.domain.ticks
+import com.anthonyla.hotaru.presentation.player.PlayAction
 import com.anthonyla.hotaru.presentation.player.PlayerIntent
+import com.anthonyla.hotaru.presentation.player.PlayerUiState
+import com.anthonyla.hotaru.presentation.player.TrackOption
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
 import com.anthonyla.hotaru.testing.getOrThrow
@@ -37,10 +44,11 @@ class PlayerViewModelTest {
         val vm = playerViewModel(h)
         h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
         val player = h.players.last
+        player.listTracks()
         player.duration.value = 100.minutes.ticks
         runCurrent()
         assertEquals(listOf(0f, 0.2f, 0.4f, 0.6f, 0.8f), vm.state.value.chapterFractions)
-        assertEquals("Off", vm.state.value.subtitleOptions.first { it.selected }.label)
+        assertEquals("Off", vm.state.value.subtitleOptions.first { it.isSelected }.label)
 
         vm.onIntent(PlayerIntent.Scrub(0.25f))
         assertEquals("25:00", vm.state.value.positionText)
@@ -73,12 +81,12 @@ class PlayerViewModelTest {
 
         vm.onIntent(PlayerIntent.Back)
         assertFalse(vm.state.value.showCinemaSettings)
-        assertTrue(vm.state.value.controlsVisible)
+        assertTrue(vm.state.value.showControls)
 
         h.playback.play(PlaybackRequest(Fixtures.neonTide)).getOrThrow()
         runCurrent()
         val stage = h.stage.state.value
-        assertEquals(StageMode.Immersive, stage.mode)
+        assertEquals(true, stage.playing?.isImmersive)
         assertEquals(6.5f, stage.screen.widthMeters)
         assertEquals(Environment.Dimmed, stage.environment)
 
@@ -97,7 +105,7 @@ class PlayerViewModelTest {
         h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
         val player = h.players.last
         player.state.value = PlayerState.Buffering
-        fun after(seconds: Int): Boolean { advanceTimeBy(seconds.seconds); runCurrent(); return vm.state.value.controlsVisible }
+        fun after(seconds: Int): Boolean { advanceTimeBy(seconds.seconds); runCurrent(); return vm.state.value.showControls }
 
         assertTrue(after(10))
         player.state.value = PlayerState.Playing
@@ -139,32 +147,90 @@ class PlayerViewModelTest {
 
         player.state.value = PlayerState.Error(PlaybackFailure.Network)
         runCurrent()
-        assertTrue(vm.state.value.controlsVisible)
+        assertTrue(vm.state.value.showControls)
         assertEquals("Lost the connection to the server.", vm.state.value.error)
 
         vm.onIntent(PlayerIntent.TogglePlayPause)
         runCurrent()
-        assertTrue(player.released)
+        assertTrue(player.isReleased)
         assertTrue(vm.state.value.isPlaying)
         assertNull(vm.state.value.error)
+    }
+
+    @Test
+    fun `the play button retries a failed playback and pauses one that is about to play`() = runTest {
+        val stage = ApplicationHarness(backgroundScope).stage.state.value
+        fun action(state: PlayerState) = PlayerUiState(stage = stage, playerState = state).playAction
+        assertEquals(PlayAction.Retry, action(PlayerState.Error(PlaybackFailure.Unplayable)))
+        assertEquals(PlayAction.Pause, action(PlayerState.Loading))
+        assertEquals(PlayAction.Pause, action(PlayerState.Buffering))
     }
 
     @Test
     fun `a server stream offers every track of its source and marks the ones it plays`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        h.fake.directPlay = false
+        h.fake.supportsDirectPlay = false
         val vm = playerViewModel(h)
         h.playback.play(PlaybackRequest(Fixtures.neonTide, subtitles = SubtitleChoice.Stream(4))).getOrThrow()
+        h.players.last.listTracks()
         runCurrent()
         assertEquals(listOf("English - EAC3 5.1", "French - AAC"), vm.state.value.audioOptions.map { it.label })
-        assertEquals("English (PGS)", vm.state.value.subtitleOptions.single { it.selected }.label)
+        assertEquals("English (PGS)", vm.state.value.subtitleOptions.single { it.isSelected }.label)
+        assertEquals("a0", h.players.last.selectedAudio)
+        assertNull(h.players.last.selectedSubtitle, "the server put these subtitles in the picture")
+        assertFalse(vm.state.value.canDelaySubtitles)
 
         vm.onIntent(vm.state.value.audioOptions.last().intent)
         runCurrent()
         assertEquals(2, h.players.last.plan.audioStreamIndex)
-        assertEquals("French - AAC", vm.state.value.audioOptions.single { it.selected }.label)
-        assertEquals("English (PGS)", vm.state.value.subtitleOptions.single { it.selected }.label)
+        assertEquals("French - AAC", vm.state.value.audioOptions.single { it.isSelected }.label)
+        assertEquals("English (PGS)", vm.state.value.subtitleOptions.single { it.isSelected }.label)
+    }
+
+    @Test
+    fun `direct play offers tracks once the player lists them, marks the ones it plays, and only subtitles it draws can be delayed`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val vm = playerViewModel(h)
+        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        runCurrent()
+        assertTrue(vm.state.value.audioOptions.isEmpty())
+        assertTrue(vm.state.value.subtitleOptions.isEmpty(), "no Off to tap before the player has tracks")
+        h.players.last.listTracks()
+        runCurrent()
+        fun selected(options: List<TrackOption>) = options.single { it.isSelected }.label
+        assertEquals("English - EAC3 5.1", selected(vm.state.value.audioOptions))
+        assertEquals("Off", selected(vm.state.value.subtitleOptions))
+        assertFalse(vm.state.value.canDelaySubtitles)
+
+        vm.onIntent(PlayerIntent.SelectSubtitle(3))
+        vm.onIntent(PlayerIntent.SelectAudio(2))
+        runCurrent()
+        assertEquals("French - AAC", selected(vm.state.value.audioOptions))
+        assertEquals("English", selected(vm.state.value.subtitleOptions))
+        assertTrue(vm.state.value.canDelaySubtitles)
+
+        vm.onIntent(PlayerIntent.SelectSubtitle(null))
+        runCurrent()
+        assertEquals("Off", selected(vm.state.value.subtitleOptions))
+        assertFalse(vm.state.value.canDelaySubtitles)
+    }
+
+    @Test
+    fun `direct play names an untitled stream by its place among the streams the player can play`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val plan = h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow().plan
+        // Stream 2 sat behind a track the player can't play.
+        val pickable = PickableStreams(
+            audio = listOf(AudioStream(1, "English"), AudioStream(3, null)),
+            subtitles = listOf(SubtitleStream(4, language = "eng", displayTitle = null, delivery = SubtitleDelivery.Embed)),
+        )
+        val state = PlayerUiState(plan = plan, pickable = pickable, selectedTracks = TrackSelection(3, null), stage = h.stage.state.value)
+        assertEquals(listOf("English", "Audio 2"), state.audioOptions.map { it.label })
+        assertEquals(PlayerIntent.SelectAudio(3), state.audioOptions.single { it.isSelected }.intent)
+        assertEquals(listOf("Off", "Subtitle 1"), state.subtitleOptions.map { it.label })
     }
 
     @Test
@@ -188,90 +254,107 @@ class PlayerViewModelTest {
         runCurrent()
         vm.onIntent(PlayerIntent.Stop)
         runCurrent()
-        assertEquals(StageMode.Browse, h.stage.state.value.mode)
+        assertNull(h.stage.state.value.playing)
         advanceTimeBy(2.seconds); runCurrent()
         assertNull(h.playback.current.value)
     }
 
     @Test
-    fun `a chosen speed and subtitle delay last through a restart and the next episode, and a new playback starts without them`() = runTest {
+    fun `speed and subtitle delay show, and the window's subtitle lift reaches a restarted player`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        h.fake.directPlay = false
         val vm = playerViewModel(h)
-        val (e0, e1) = Fixtures.episodes
-        h.playback.play(PlaybackRequest(e0)).getOrThrow()
+        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
         runCurrent()
         vm.onIntent(PlayerIntent.SetSpeed(1.5f))
         vm.onIntent(PlayerIntent.ShiftSubtitles((-250).milliseconds))
         vm.onIntent(PlayerIntent.LiftSubtitles(0.25f))
-        assertEquals(1.5f, h.players.last.speed)
-        assertEquals(0.25f, h.players.last.subtitleLift)
+        runCurrent()
+        assertEquals(1.5f, vm.state.value.speed)
+        assertEquals((-250).milliseconds, vm.state.value.subtitleDelay)
 
         h.playback.retry().getOrThrow()
-        runCurrent()
-        assertEquals(1.5f, h.players.last.speed)
         assertEquals(0.25f, h.players.last.subtitleLift)
+    }
 
-        h.players.last.state.value = PlayerState.Ended
-        runCurrent()
-        assertEquals(e1.id, h.players.last.plan.item.id)
-        assertEquals(1.5f, h.players.last.speed)
-        assertEquals((-250).milliseconds, h.players.last.subtitleDelay)
+    @Test
+    fun `a playback that ends while its next episode starts leaves no loading, speed or subtitle delay behind`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val vm = playerViewModel(h)
+        val (e0) = Fixtures.episodes
+        suspend fun endWhileNextStarts(nextFails: Boolean) {
+            h.playback.play(PlaybackRequest(e0)).getOrThrow()
+            runCurrent()
+            vm.onIntent(PlayerIntent.SetSpeed(1.5f))
+            vm.onIntent(PlayerIntent.ShiftSubtitles((-250).milliseconds))
+            h.fake.isOffline = nextFails
+            h.fake.playbackInfoDelay = 2.seconds
+            h.players.last.state.value = PlayerState.Ended
+            runCurrent()
+            if (!nextFails) vm.onIntent(PlayerIntent.Stop)
+            advanceTimeBy(2.seconds); runCurrent()
+            h.fake.isOffline = false
+            h.fake.playbackInfoDelay = Duration.ZERO
+            assertNull(h.playback.current.value)
+            assertEquals(PlayerState.Idle, vm.state.value.playerState)
 
-        vm.onIntent(PlayerIntent.Stop)
-        runCurrent()
-        h.playback.play(PlaybackRequest(e0)).getOrThrow()
-        runCurrent()
-        assertEquals(1f, h.players.last.speed)
-        assertEquals(1f, vm.state.value.speed)
-        assertEquals(Duration.ZERO, h.players.last.subtitleDelay)
+            h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+            runCurrent()
+            assertEquals(1f, h.players.last.speed)
+            assertEquals(Duration.ZERO, h.players.last.subtitleDelay)
+            assertEquals(1f, vm.state.value.speed)
+            assertEquals(Duration.ZERO, vm.state.value.subtitleDelay)
+            h.playback.stop()
+        }
+
+        endWhileNextStarts(nextFails = true)
+        endWhileNextStarts(nextFails = false)
+    }
+
+    @Test
+    fun `the subtitle delay and screen width read with a dot whatever the device's locale`() = runTest {
+        inCommaLocale {
+            val state = PlayerUiState(stage = ApplicationHarness(backgroundScope).stage.state.value, subtitleDelay = 250.milliseconds)
+            assertEquals("+0.25 s", state.subtitleDelayText)
+            assertEquals("4.0 m", state.screenWidthText)
+        }
     }
 
     @Test
     fun `a failed track change shows why until a change works`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        h.fake.directPlay = false
+        h.fake.supportsDirectPlay = false
         val vm = playerViewModel(h)
         h.playback.play(PlaybackRequest(Fixtures.neonTide)).getOrThrow()
         runCurrent()
 
-        h.fake.failNetwork = true
+        h.fake.isOffline = true
         vm.onIntent(PlayerIntent.SelectAudio(2))
         runCurrent()
-        assertEquals("Can't reach the server: fake offline", vm.state.value.error)
+        assertEquals(OFFLINE_MESSAGE, vm.state.value.error)
 
-        h.fake.failNetwork = false
+        h.fake.isOffline = false
         vm.onIntent(PlayerIntent.SelectAudio(2))
         runCurrent()
         assertNull(vm.state.value.error)
     }
 
     @Test
-    fun `taking the headset off pauses playing or buffering video, and putting it on resumes only what that paused`() = runTest {
+    fun `resuming a headset pause from the controls ends it, so the next episode plays`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         val vm = playerViewModel(h)
-        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
-        val player = h.players.last
-        runCurrent()
-
-        vm.onIntent(PlayerIntent.HeadsetWorn(false))
-        assertIs<PlayerState.Paused>(player.state.value)
-        vm.onIntent(PlayerIntent.HeadsetWorn(true))
-        assertIs<PlayerState.Playing>(player.state.value)
-
-        player.pause()
+        h.playback.play(PlaybackRequest(Fixtures.episodes[0])).getOrThrow()
         runCurrent()
         vm.onIntent(PlayerIntent.HeadsetWorn(false))
-        vm.onIntent(PlayerIntent.HeadsetWorn(true))
-        assertIs<PlayerState.Paused>(player.state.value)
-
-        player.state.value = PlayerState.Buffering
+        vm.onIntent(PlayerIntent.TogglePlayPause)
         runCurrent()
-        vm.onIntent(PlayerIntent.HeadsetWorn(false))
-        vm.onIntent(PlayerIntent.HeadsetWorn(true))
-        assertIs<PlayerState.Playing>(player.state.value)
+
+        h.players.last.state.value = PlayerState.Ended
+        runCurrent()
+        assertEquals(Fixtures.episodes[1].id, h.players.last.plan.item.id)
+        assertIs<PlayerState.Playing>(h.players.last.state.value)
     }
 }

@@ -1,0 +1,55 @@
+package com.anthonyla.hotaru.application
+
+import com.anthonyla.hotaru.application.library.ItemCache
+import com.anthonyla.hotaru.domain.ServerId
+import com.anthonyla.hotaru.domain.UserId
+import com.anthonyla.hotaru.testing.FakeClock
+import com.anthonyla.hotaru.testing.Fixtures
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+class ItemCacheTest {
+    private val clock = FakeClock()
+    private val cache = ItemCache(clock)
+    private val item = Fixtures.auroraDrift
+    private val server = ServerId("s1")
+    private val otherServer = ServerId("s2")
+    private val a = UserId("a")
+    private val b = UserId("b")
+
+    @Test
+    fun `an item is served for 10 minutes`() {
+        cache.put(server, a, item)
+        clock.advance(10.minutes - 1.seconds)
+        assertEquals(item, cache.get(server, a, item.id))
+        clock.advance(1.seconds)
+        assertNull(cache.get(server, a, item.id))
+    }
+
+    @Test
+    fun `invalidating drops the items for every user of the server only`() {
+        cache.put(server, a, item)
+        cache.put(server, b, item)
+        cache.put(otherServer, a, item)
+
+        cache.invalidate(server, setOf(item.id))
+
+        assertNull(cache.get(server, a, item.id))
+        assertNull(cache.get(server, b, item.id))
+        assertEquals(item, cache.get(otherServer, a, item.id))
+    }
+
+    @Test
+    fun `forgetting a user leaves other users of the server`() {
+        cache.put(server, a, item)
+        cache.put(server, b, item)
+
+        cache.forget(server, a)
+
+        assertNull(cache.get(server, a, item.id))
+        assertEquals(item, cache.get(server, b, item.id))
+    }
+}

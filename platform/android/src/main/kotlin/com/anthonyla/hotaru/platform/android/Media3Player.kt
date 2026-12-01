@@ -21,6 +21,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -40,8 +41,6 @@ import com.anthonyla.hotaru.application.ports.PlayerFactory
 import com.anthonyla.hotaru.application.ports.PlayerState
 import com.anthonyla.hotaru.application.ports.PlayerTrack
 import com.anthonyla.hotaru.application.ports.PlayerTracks
-import com.anthonyla.hotaru.application.ports.SettingsStore
-import com.anthonyla.hotaru.application.ports.SubtitleSize
 import com.anthonyla.hotaru.application.ports.VideoRenderTarget
 import com.anthonyla.hotaru.domain.PlaybackPlan
 import com.anthonyla.hotaru.domain.Ticks
@@ -58,9 +57,13 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+
+private val POSITION_POLL_INTERVAL = 250.milliseconds
 
 @OptIn(UnstableApi::class)
 internal class Media3Player(
@@ -69,24 +72,28 @@ internal class Media3Player(
     private val logger: Logger,
     private val plan: PlaybackPlan,
     headers: Map<String, String>,
-    subtitleSize: SubtitleSize,
+    subtitleScale: Float,
 ) : MediaPlayer {
     override val state = MutableStateFlow<PlayerState>(PlayerState.Loading)
     override val position = MutableStateFlow(plan.startAt)
     override val duration = MutableStateFlow(plan.runtime)
     override val buffered = MutableStateFlow(Ticks.ZERO)
     override val tracks = MutableStateFlow(PlayerTracks())
-    override val volume = MutableStateFlow(1f)
 
-    private val dataSource = DefaultDataSource.Factory(context, OkHttpDataSource.Factory(okHttp).setDefaultRequestProperties(headers))
-    private val subtitleStreams = plan.streamSubtitles + plan.externalSubtitles.map { it.stream }
+    // The token goes only to the stream's origin: a subtitle can be an external URL. Parsed by OkHttp, which sends the
+    // request, so no lookalike host passes; OkHttp also drops the token on a redirect elsewhere.
+    private val streamUrl = plan.streamUrl.value.toHttpUrlOrNull()
+    private val dataSource = ResolvingDataSource.Factory(DefaultDataSource.Factory(context, OkHttpDataSource.Factory(okHttp))) { spec ->
+        val url = spec.uri.toString().toHttpUrlOrNull()
+        if (url != null && streamUrl != null && url.scheme == streamUrl.scheme && url.host == streamUrl.host && url.port == streamUrl.port) spec.withAdditionalHeaders(headers) else spec
+    }
     // In this mode the library only loads a styled track and its fonts into libass, for the overlay to draw from; its cue
     // mode draws each line once, so nothing animates.
     private val ass = AssHandler(AssRenderType.OVERLAY_CANVAS)
     private val assParsers = AssSubtitleParserFactory(ass)
     private val subtitleDelayUs = AtomicLong()
     // The effect costs every frame a pass through Media3's GL pipeline.
-    private val subtitleOverlay = if (subtitleStreams.isEmpty()) null else SubtitleOverlay(context, plan.stereo, plan.projection, plan.perEyeAspect, subtitleSize.scale, ass, subtitleDelayUs)
+    private val subtitleOverlay = if (plan.playerSubtitles.isEmpty()) null else SubtitleOverlay(context, plan.stereo, plan.projection, plan.perEyeAspect, subtitleScale, ass, subtitleDelayUs)
     private val scope = CoroutineScope(Dispatchers.Main.immediate)
 
     private val player: ExoPlayer = ExoPlayer.Builder(context)
@@ -113,7 +120,7 @@ internal class Media3Player(
             // Only HLS needs naming; Media3 finds a file's container itself.
             .createMediaSource(MediaItem.Builder().setUri(plan.streamUrl.value).setMimeType(MimeTypes.APPLICATION_M3U8.takeIf { plan.isHls }).build())
         val subtitles = plan.externalSubtitles.map {
-            val format = Format.Builder().setSampleMimeType(it.format.mimeType).setLanguage(it.stream.language).setLabel(it.stream.displayTitle ?: it.stream.title).build()
+            val format = Format.Builder().setSampleMimeType(it.format.mimeType).setLanguage(it.stream.language).build()
             sideLoadedSubtitles(dataSource, assParsers, Uri.parse(it.url.value), format)
         }
         player.setMediaSource(MergingMediaSource(media, *subtitles.toTypedArray()), plan.startAt.milliseconds)
@@ -123,7 +130,7 @@ internal class Media3Player(
             while (true) {
                 position.value = Ticks.ofMillis(player.currentPosition.coerceAtLeast(0))
                 buffered.value = Ticks.ofMillis(player.bufferedPosition.coerceAtLeast(0))
-                delay(250)
+                delay(POSITION_POLL_INTERVAL)
             }
         }
         logger.info(TAG) { "load ${plan.method} hls=${plan.isHls} start=${plan.startAt.milliseconds}ms audio=${plan.audioStreamIndex} subtitle=${plan.subtitleStreamIndex}" }
@@ -152,30 +159,13 @@ internal class Media3Player(
     }
 
     private fun publishTracks(t: Tracks) {
-        tracks.value = PlayerTracks(
-            audio = playerTracks(t, C.TRACK_TYPE_AUDIO, plan.deliveredAudio.map { it.index to it.displayTitle }, "Audio"),
-            subtitles = playerTracks(t, C.TRACK_TYPE_TEXT, subtitleStreams.map { it.index to it.displayTitle }, "Subtitle"),
-        )
+        tracks.value = PlayerTracks(audio = playerTracks(t, C.TRACK_TYPE_AUDIO), subtitles = playerTracks(t, C.TRACK_TYPE_TEXT))
     }
 
-    /**
-     * Supported tracks of [type] that pair with a server stream. Every track, supported or not, pairs in order with one of
-     * [streams]; tracks past them (captions inside the video) have no server index to select them by.
-     */
-    private fun playerTracks(t: Tracks, type: Int, streams: List<Pair<Int, String?>>, fallbackLabel: String): List<PlayerTrack> {
-        val result = mutableListOf<PlayerTrack>()
-        var paired = 0
-        t.groups.forEachIndexed { gi, group ->
-            if (group.type != type) return@forEachIndexed
-            for (i in 0 until group.length) {
-                val (index, title) = streams.getOrNull(paired++) ?: break
-                if (!group.isTrackSupported(i)) continue
-                val f = group.getTrackFormat(i)
-                result += PlayerTrack("$gi:$i", title ?: f.label ?: f.language ?: "$fallbackLabel ${result.size + 1}", group.isTrackSelected(i), index)
-            }
+    private fun playerTracks(t: Tracks, type: Int): List<PlayerTrack> =
+        t.groups.withIndex().filter { it.value.type == type }.flatMap { (gi, group) ->
+            (0 until group.length).map { i -> PlayerTrack("$gi:$i", group.isTrackSupported(i)) }
         }
-        return result
-    }
 
     override fun renderTo(target: VideoRenderTarget?) { player.setVideoSurfaceHolder(target?.let { SizedSurface(it.surface as Surface, it.width, it.height) }) }
     override fun play() { player.playWhenReady = true }
@@ -206,7 +196,7 @@ internal class Media3Player(
 
     override fun setSpeed(speed: Float) = player.setPlaybackSpeed(speed)
 
-    override fun setVolume(volume: Float) { this.volume.value = volume; player.volume = this.volume.value }
+    override fun setVolume(volume: Float) { player.volume = volume }
 
     override fun release() {
         scope.cancel()
@@ -219,9 +209,9 @@ internal class Media3Player(
 }
 
 @ContributesBinding(AppScope::class)
-class Media3PlayerFactory(private val context: Context, private val okHttp: OkHttpClient, private val logger: Logger, private val settings: SettingsStore) : PlayerFactory {
-    override fun create(plan: PlaybackPlan, headers: Map<String, String>): MediaPlayer =
-        Media3Player(context, okHttp, logger, plan, headers, settings.settings.value.subtitleSize)
+class Media3PlayerFactory(private val context: Context, private val okHttp: OkHttpClient, private val logger: Logger) : PlayerFactory {
+    override fun create(plan: PlaybackPlan, headers: Map<String, String>, subtitleScale: Float): MediaPlayer =
+        Media3Player(context, okHttp, logger, plan, headers, subtitleScale)
 }
 
 /** Media3 has no subtitle delay, so the text renderer is told a position [delayUs] behind the real one. */

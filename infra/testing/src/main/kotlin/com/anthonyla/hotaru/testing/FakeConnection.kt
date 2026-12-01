@@ -2,6 +2,7 @@ package com.anthonyla.hotaru.testing
 
 import com.anthonyla.hotaru.application.AppError
 import com.anthonyla.hotaru.application.failure
+import com.anthonyla.hotaru.application.flatMap
 import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.ports.AccountGateway
 import com.anthonyla.hotaru.application.ports.ImageUrlResolver
@@ -50,6 +51,7 @@ import com.anthonyla.hotaru.domain.withUserData
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.yield
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -63,16 +65,22 @@ class FakeServer {
     val parents: MutableMap<ItemId, ItemId> = Fixtures.parents.toMutableMap()
     val users = listOf(PublicUser(UserId("user-quest"), "Quest", avatarUrl = null), PublicUser(UserId("user-guest"), "Guest", avatarUrl = null))
     val passwords = mapOf("Quest" to "quest", "Guest" to "guest")
-    var quickConnectApproved = false
+    var quickConnectState: Outcome<QuickConnectState> = QuickConnectState.Pending.success()
     val validTokens = mutableSetOf<String>()
     val reports = mutableListOf<Pair<String, PlaybackReport>>()
     val pings = mutableListOf<PlaySessionId>()
     val events = MutableSharedFlow<ServerEvent>(extraBufferCapacity = 32)
-    var directPlay = true
-    var failNetwork = false
+    var supportsDirectPlay = true
+    /** What playback info answers for an item; by default its one local source, direct played as [supportsDirectPlay] says, else streamed. */
+    var playbackInfo: (MediaItem) -> PlaybackInfoResult = { item ->
+        PlaybackInfoResult.Playable(listOf(Fixtures.source(item, directPlay = supportsDirectPlay)), PlaySessionId("ps-${item.id.value}"))
+    }
+    var isOffline = false
+    var isNextUpFailing = false
     var lastPlaybackInfo: PlaybackInfoRequest? = null
     var views: suspend () -> List<LibraryView> = { Fixtures.views }
     var playbackInfoDelay = Duration.ZERO
+    var episodesDelay = Duration.ZERO
     val segments: Map<ItemId, List<MediaSegment>> = Fixtures.episodes.associate { it.id to listOf(MediaSegment(MediaSegmentKind.Intro, 30.seconds.ticks, 90.seconds.ticks)) }
 
     private var nextToken = 0
@@ -89,9 +97,10 @@ class FakeServer {
 
 class FakeServerConnectionFactory : ServerConnectionFactory {
     val server = FakeServer()
+    /** The URLs to try for what the user typed; only those containing "fake" answer. */
+    var candidates: (String) -> List<String> = { listOf(it) }
 
-    override fun addressCandidates(input: String): List<String> =
-        if (input.startsWith("http")) listOf(input.trimEnd('/')) else listOf("http://${input.trimEnd('/')}:8096", "https://${input.trimEnd('/')}")
+    override fun addressCandidates(input: String): List<String> = candidates(input)
 
     override fun publicServer(baseUrl: String): PublicServer = FakePublicServer(server, baseUrl)
     override fun connect(baseUrl: String, session: Session): ServerConnection = FakeServerConnection(server, baseUrl, session)
@@ -102,7 +111,7 @@ private class FakeError(val error: AppError) : Exception()
 private fun fail(error: AppError): Nothing = throw FakeError(error)
 
 private inline fun <T> FakeServer.call(block: () -> T): Outcome<T> {
-    if (failNetwork) return AppError.Network("fake offline").failure()
+    if (isOffline) return AppError.Network("fake offline").failure()
     return try {
         block().success()
     } catch (e: FakeError) {
@@ -110,7 +119,7 @@ private inline fun <T> FakeServer.call(block: () -> T): Outcome<T> {
     }
 }
 
-class FakePublicServer(private val fake: FakeServer, private val baseUrl: String) : PublicServer {
+private class FakePublicServer(private val fake: FakeServer, private val baseUrl: String) : PublicServer {
     private fun session(user: PublicUser) = Session(Account(fake.id, user.id, user.name, DeviceId("fake-device").forUser(user.id)), fake.token(user))
 
     override suspend fun info(): Outcome<ServerInfo> = fake.call {
@@ -125,13 +134,11 @@ class FakePublicServer(private val fake: FakeServer, private val baseUrl: String
     }
     override suspend fun quickConnectEnabled(): Outcome<Boolean> = fake.call { true }
     override suspend fun quickConnectInitiate(): Outcome<QuickConnectCode> = fake.call { QuickConnectCode("secret-1", "123456") }
-    override suspend fun quickConnectState(secret: String): Outcome<QuickConnectState> = fake.call {
-        if (fake.quickConnectApproved) QuickConnectState.Authorized else QuickConnectState.Pending
-    }
+    override suspend fun quickConnectState(secret: String): Outcome<QuickConnectState> = fake.call { fake.quickConnectState }.flatMap { it }
     override suspend fun authenticateWithQuickConnect(secret: String): Outcome<Session> = fake.call { session(fake.users.first()) }
 }
 
-class FakeServerConnection(
+private class FakeServerConnection(
     private val fake: FakeServer,
     private val baseUrl: String,
     private val session: Session,
@@ -142,21 +149,26 @@ class FakeServerConnection(
         block()
     }
 
+    // Both suspend like a real request, so a cancelled caller is observable.
     override val account: AccountGateway = object : AccountGateway {
-        override suspend fun currentUser(): Outcome<Account> = authed { session.account }
-        override suspend fun logout(): Outcome<Unit> = fake.call { fake.validTokens -= session.accessToken }
+        override suspend fun currentUser(): Outcome<Account> {
+            yield()
+            return authed { session.account }
+        }
+        override suspend fun logout(): Outcome<Unit> {
+            yield()
+            return fake.call { fake.validTokens -= session.accessToken }
+        }
     }
 
     override val library: LibraryGateway = object : LibraryGateway {
         override suspend fun views(): Outcome<List<LibraryView>> = authed { fake.views() }
         override suspend fun items(query: ItemQuery): Outcome<Page<MediaItem>> = authed {
             var list = fake.items.values.asSequence()
-            query.parentId?.let { pid ->
-                list = if (query.recursive) list.filter { ancestorOf(it, pid) } else list.filter { fake.parents[it.id] == pid }
-            }
+                .filter { if (query.isRecursive) ancestorOf(it, query.parentId) else fake.parents[it.id] == query.parentId }
             if (query.kinds.isNotEmpty()) list = list.filter { it.kind in query.kinds }
-            query.isFavorite?.let { fav -> list = list.filter { (it.userData?.isFavorite ?: false) == fav } }
-            query.isPlayed?.let { p -> list = list.filter { (it.userData?.played ?: false) == p } }
+            query.isFavorite?.let { fav -> list = list.filter { it.isFavorite == fav } }
+            query.isPlayed?.let { p -> list = list.filter { it.isPlayed == p } }
             val sorted = when (query.sort) {
                 LibrarySort.Name -> list.sortedBy { it.name }.toList()
                 // The fake holds its items oldest first.
@@ -168,12 +180,14 @@ class FakeServerConnection(
         override suspend fun item(id: ItemId): Outcome<MediaItem> = authed { fake.items[id] ?: fail(AppError.NotFound) }
         override suspend fun resume(limit: Int): Outcome<List<MediaItem>> = authed { fake.items.values.filter { it.userData?.resumePosition != null }.take(limit) }
         override suspend fun nextUp(limit: Int): Outcome<List<MediaItem>> = authed {
-            fake.items.values.filterIsInstance<Episode>().filter { it.userData?.played != true }.sortedBy { it.indexNumber }.take(1)
+            if (fake.isNextUpFailing) fail(AppError.Network("fake next up"))
+            fake.items.values.filterIsInstance<Episode>().filterNot { it.isPlayed }.sortedBy { it.indexNumber }.take(1)
         }
         override suspend fun latest(viewId: ItemId, limit: Int): Outcome<List<MediaItem>> = authed { fake.items.values.filter { fake.parents[it.id] == viewId }.take(limit) }
-        override suspend fun seasons(seriesId: ItemId): Outcome<List<MediaItem>> = authed { fake.items.values.filterIsInstance<Season>().filter { it.seriesId == seriesId } }
-        override suspend fun episodes(seriesId: ItemId, seasonId: ItemId?): Outcome<List<Episode>> = authed {
-            fake.items.values.filterIsInstance<Episode>().filter { it.seriesId == seriesId && (seasonId == null || it.seasonId == seasonId) }
+        override suspend fun seasons(seriesId: ItemId): Outcome<List<MediaItem>> = authed { fake.items.values.filterIsInstance<Season>().filter { fake.parents[it.id] == seriesId } }
+        override suspend fun episodes(seriesId: ItemId): Outcome<List<Episode>> = authed {
+            delay(fake.episodesDelay)
+            fake.items.values.filterIsInstance<Episode>().filter { it.seriesId == seriesId }
                 .sortedWith(compareBy({ it.parentIndexNumber }, { it.indexNumber }))
         }
         override suspend fun similar(itemId: ItemId, limit: Int): Outcome<List<MediaItem>> = authed { fake.items.values.filter { it.id != itemId && it.kind == ItemKind.Movie }.take(limit) }
@@ -186,7 +200,7 @@ class FakeServerConnection(
     override val userData: UserDataGateway = object : UserDataGateway {
         override suspend fun setFavorite(id: ItemId, favorite: Boolean): Outcome<UserData> = authed { fake.updateUserData(id) { it.copy(isFavorite = favorite) } }
         override suspend fun setPlayed(id: ItemId, played: Boolean): Outcome<UserData> = authed {
-            fake.updateUserData(id) { it.copy(played = played, resumePosition = null) }
+            fake.updateUserData(id) { it.copy(isPlayed = played, resumePosition = null) }
         }
     }
 
@@ -194,17 +208,13 @@ class FakeServerConnection(
         override suspend fun playbackInfo(request: PlaybackInfoRequest): Outcome<PlaybackInfoResult> = authed {
             delay(fake.playbackInfoDelay)
             fake.lastPlaybackInfo = request
-            val item = fake.items[request.itemId] ?: fail(AppError.NotFound)
-            PlaybackInfoResult.Playable(listOf(Fixtures.source(item, directPlay = fake.directPlay)), PlaySessionId("ps-${item.id.value}"))
+            fake.playbackInfo(fake.items[request.itemId] ?: fail(AppError.NotFound))
         }
         override fun directPlayUrl(itemId: ItemId, source: MediaSource): OpaqueUrl = OpaqueUrl("$baseUrl/Videos/${itemId.value}/stream?static=true&mediaSourceId=${source.id.value}&tag=${source.eTag}")
         override fun resolveServerUrl(url: OpaqueUrl): OpaqueUrl = OpaqueUrl(baseUrl + url.value)
         override suspend fun reportStart(report: PlaybackReport): Outcome<Unit> = authed { fake.reports += "start" to report }
         override suspend fun reportProgress(report: PlaybackReport): Outcome<Unit> = authed { fake.reports += "progress" to report }
-        override suspend fun reportStopped(report: PlaybackReport): Outcome<Unit> = authed {
-            fake.reports += "stopped" to report
-            fake.updateUserData(report.itemId) { it.copy(resumePosition = report.position) }   // the server owns resume bookkeeping
-        }
+        override suspend fun reportStopped(report: PlaybackReport): Outcome<Unit> = authed { fake.reports += "stopped" to report }
         override suspend fun ping(playSessionId: PlaySessionId): Outcome<Unit> = authed { fake.pings += playSessionId }
         override fun mediaRequestHeaders(): Map<String, String> = mapOf("Authorization" to "MediaBrowser Token=\"${session.accessToken}\"")
         override suspend fun timeline(itemId: ItemId, sourceId: MediaSourceId): Outcome<ItemTimeline> =

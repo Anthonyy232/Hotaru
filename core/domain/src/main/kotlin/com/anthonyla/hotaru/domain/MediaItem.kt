@@ -1,9 +1,12 @@
 package com.anthonyla.hotaru.domain
 
-import kotlinx.serialization.Serializable
-
 enum class ItemKind {
-    Movie, Series, Season, Episode, Video, BoxSet, Playlist, Folder, CollectionFolder, Unknown,
+    Movie, Series, Season, Episode, Video, BoxSet, Playlist, Folder, CollectionFolder, Unknown;
+
+    companion object {
+        val playableKinds: Set<ItemKind> = setOf(Movie, Episode, Video)
+        val searchKinds: Set<ItemKind> = playableKinds + setOf(Series, BoxSet)
+    }
 }
 
 enum class CollectionType {
@@ -25,18 +28,15 @@ data class LibraryView(
     val collectionType: CollectionType,
 )
 
-@Serializable
 data class Person(val name: String, val role: String?)
 
-@Serializable
 data class UserData(
-    val played: Boolean = false,
+    val isPlayed: Boolean = false,
     val isFavorite: Boolean = false,
     val resumePosition: Ticks? = null,
     val unplayedItemCount: Int? = null,
 )
 
-@Serializable
 sealed interface MediaItem {
     val id: ItemId
     val kind: ItemKind
@@ -52,10 +52,11 @@ sealed interface MediaItem {
     val people: List<Person>
     val isFolder: Boolean
 
-    val isPlayable: Boolean get() = !isFolder && (kind == ItemKind.Movie || kind == ItemKind.Episode || kind == ItemKind.Video)
+    val isPlayable: Boolean get() = !isFolder && kind in ItemKind.playableKinds
+    val isFavorite: Boolean get() = userData?.isFavorite == true
+    val isPlayed: Boolean get() = userData?.isPlayed == true
 }
 
-@Serializable
 data class Movie(
     override val id: ItemId,
     override val name: String,
@@ -75,7 +76,6 @@ data class Movie(
     override val isFolder: Boolean get() = false
 }
 
-@Serializable
 data class Series(
     override val id: ItemId,
     override val name: String,
@@ -93,7 +93,6 @@ data class Series(
     override val isFolder: Boolean get() = true
 }
 
-@Serializable
 data class Season(
     override val id: ItemId,
     override val name: String,
@@ -106,13 +105,11 @@ data class Season(
     override val officialRating: String? = null,
     override val genres: List<String> = emptyList(),
     override val people: List<Person> = emptyList(),
-    val seriesId: ItemId,
 ) : MediaItem {
     override val kind: ItemKind get() = ItemKind.Season
     override val isFolder: Boolean get() = true
 }
 
-@Serializable
 data class Episode(
     override val id: ItemId,
     override val name: String,
@@ -136,7 +133,6 @@ data class Episode(
     override val isFolder: Boolean get() = false
 }
 
-@Serializable
 data class GenericItem(
     override val id: ItemId,
     override val kind: ItemKind,
@@ -162,3 +158,9 @@ fun MediaItem.withUserData(data: UserData): MediaItem = when (this) {
 }
 
 fun <T : MediaItem> List<T>.itemAfter(id: ItemId): T? = zipWithNext().firstOrNull { (prev, _) -> prev.id == id }?.second
+
+/** The first unwatched episode, taking specials (season 0, which the server lists first) last; the first again once all are watched. */
+fun List<Episode>.nextUp(): Episode? {
+    val inOrder = sortedBy { it.parentIndexNumber == 0 }
+    return inOrder.firstOrNull { !it.isPlayed } ?: inOrder.firstOrNull()
+}

@@ -1,6 +1,7 @@
 package com.anthonyla.hotaru.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -41,7 +42,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Modifier
@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.DpSize
 import com.anthonyla.hotaru.presentation.CinemaOptions
+import com.anthonyla.hotaru.presentation.player.PlayAction
 import com.anthonyla.hotaru.presentation.player.PlayerIntent
 import com.anthonyla.hotaru.presentation.player.PlayerOptions
 import com.anthonyla.hotaru.presentation.player.PlayerUiState
@@ -62,7 +63,9 @@ import com.anthonyla.hotaru.ui.kit.ChoiceRow
 import com.anthonyla.hotaru.ui.kit.glass
 import com.anthonyla.hotaru.ui.kit.HotaruColors
 import com.anthonyla.hotaru.ui.kit.HotaruDimens
+import com.anthonyla.hotaru.ui.kit.HotaruMotion
 import com.anthonyla.hotaru.ui.kit.HotaruShapes
+import com.anthonyla.hotaru.ui.kit.IconAction
 import com.anthonyla.hotaru.ui.kit.ImageRegion
 import com.anthonyla.hotaru.ui.kit.PrimaryTarget
 import com.anthonyla.hotaru.ui.kit.SeekBar
@@ -72,7 +75,6 @@ import com.anthonyla.hotaru.ui.kit.ToggleIconButton
 import com.meta.spatial.uiset.button.PrimaryButton
 import com.meta.spatial.uiset.button.PrimaryCircleButton
 import com.meta.spatial.uiset.button.SecondaryButton
-import com.meta.spatial.uiset.button.SecondaryCircleButton
 import com.meta.spatial.uiset.slider.SpatialSliderMedium
 import com.meta.spatial.uiset.theme.icons.regular.CheckAlt
 import com.meta.spatial.uiset.theme.icons.regular.ClosedCaptioning
@@ -103,20 +105,20 @@ internal fun WindowPlayer(vm: PlayerViewModel, video: @Composable (Modifier) -> 
     var barHeight by remember { mutableIntStateOf(0) }
     val barInset = HotaruDimens.xl
     val barInsetPx = with(LocalDensity.current) { barInset.roundToPx() }
-    val covered = if (state.controlsVisible && pictureHeight > 0) (barHeight + barInsetPx - (windowHeight - pictureHeight) / 2f) / pictureHeight else 0f
-    val lift = covered.coerceIn(0f, MaxSubtitleLift)
+    val covered = if (state.showControls && pictureHeight > 0) (barHeight + barInsetPx - (windowHeight - pictureHeight) / 2f) / pictureHeight else 0f
+    val lift = covered.coerceIn(0f, MAX_SUBTITLE_LIFT)
     LaunchedEffect(lift) { vm.onIntent(PlayerIntent.LiftSubtitles(lift)) }
     DisposableEffect(Unit) { onDispose { vm.onIntent(PlayerIntent.LiftSubtitles(0f)) } }
     Box(Modifier.fillMaxSize().background(Color.Black).onSizeChanged { windowHeight = it.height }, contentAlignment = Alignment.Center) {
         video(Modifier.aspectRatio(state.stage.screen.aspectRatio).onSizeChanged { pictureHeight = it.height })
         ToggleControlsArea(vm)
-        if (state.isBuffering) Spinner(size = 56.dp)
+        if (state.isBuffering) Spinner(size = BufferingSpinnerSize)
         Column(Modifier.align(Alignment.BottomCenter).padding(barInset).widthIn(max = BarMaxWidth).keepTaps(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(HotaruDimens.md)) {
             state.skipSegmentLabel?.let { label -> SkipButton(label, vm) }
             AnimatedVisibility(
-                state.controlsVisible,
-                enter = fadeIn() + slideInVertically { it / 4 },
-                exit = fadeOut() + slideOutVertically { it / 4 },
+                state.showControls,
+                enter = controlsEnter(above = false),
+                exit = controlsExit(above = false),
             ) {
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(HotaruDimens.md)) {
                     if (state.showTrackPicker) TrackPicker(state, vm)
@@ -128,10 +130,24 @@ internal fun WindowPlayer(vm: PlayerViewModel, video: @Composable (Modifier) -> 
 }
 
 /** A bar taller than this covers the subtitles rather than push them up the picture. */
-private const val MaxSubtitleLift = 0.4f
+private const val MAX_SUBTITLE_LIFT = 0.4f
+
+private val BufferingSpinnerSize = 56.dp
+
+private fun controlsEnter(above: Boolean) =
+    fadeIn(tween(HotaruMotion.standardMs)) + slideInVertically(tween(HotaruMotion.standardMs)) { controlsSlide(it, above) }
+
+private fun controlsExit(above: Boolean) =
+    fadeOut(tween(HotaruMotion.quickMs)) + slideOutVertically(tween(HotaruMotion.quickMs)) { controlsSlide(it, above) }
+
+/** A quarter of the controls' height, towards the edge they hide behind. */
+private fun controlsSlide(height: Int, above: Boolean) = (if (above) -height else height) / 4
 
 /** The immersive controls panel: narrower than [RoomyBarWidth], so its bar shows icons only. */
 val CinemaControlsSize = DpSize(640.dp, 680.dp)
+
+/** The immersive status panel, centred on the screen: room for the buffering spinner. */
+val CinemaStatusSize = DpSize(120.dp, 120.dp)
 
 /**
  * The immersive controls panel, which the scene keeps just under the screen: the bar on top so it sits against the screen's
@@ -145,15 +161,15 @@ fun CinemaControls(vm: PlayerViewModel, onRecenter: () -> Unit) {
         ToggleControlsArea(vm)
         Column(Modifier.fillMaxSize().padding(HotaruDimens.md), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(HotaruDimens.md)) {
             AnimatedVisibility(
-                state.controlsVisible,
+                state.showControls,
                 Modifier.keepTaps(),
-                enter = fadeIn() + slideInVertically { -it / 4 },
-                exit = fadeOut() + slideOutVertically { -it / 4 },
+                enter = controlsEnter(above = true),
+                exit = controlsExit(above = true),
             ) {
                 ControlBar(state, vm)
             }
             state.skipSegmentLabel?.let { label -> Box(Modifier.keepTaps()) { SkipButton(label, vm) } }
-            AnimatedVisibility(state.controlsVisible, Modifier.weight(1f, fill = false).keepTaps(), enter = fadeIn(), exit = fadeOut()) {
+            AnimatedVisibility(state.showControls, Modifier.weight(1f, fill = false).keepTaps(), enter = fadeIn(tween(HotaruMotion.standardMs)), exit = fadeOut(tween(HotaruMotion.quickMs))) {
                 Column(horizontalAlignment = Alignment.End) {
                     if (state.showTrackPicker) TrackPicker(state, vm)
                     if (state.showCinemaSettings) CinemaSettings(state, vm, onRecenter)
@@ -168,7 +184,7 @@ fun CinemaStatus(vm: PlayerViewModel) {
     val state by vm.state.collectAsState()
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         ToggleControlsArea(vm)
-        if (state.isBuffering) Box(Modifier.glass(HotaruShapes.pill).padding(HotaruDimens.lg)) { Spinner(size = 56.dp) }
+        if (state.isBuffering) Box(Modifier.glass(HotaruShapes.pill).padding(HotaruDimens.lg)) { Spinner(size = BufferingSpinnerSize) }
     }
 }
 
@@ -197,7 +213,7 @@ private fun TitleRow(state: PlayerUiState, vm: PlayerViewModel) {
             Text(state.title, style = SpatialTheme.typography.headline3Strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
             state.subtitle?.let { Text(it, style = SpatialTheme.typography.body2, color = HotaruColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
-        state.error?.let { Text(it, style = SpatialTheme.typography.body2, color = SpatialTheme.colorScheme.negative, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)) }
+        state.error?.let { Text(it, style = SpatialTheme.typography.body2, color = HotaruColors.Red, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)) }
         if (state.isTranscoding) Tag("Transcoding")
     }
 }
@@ -210,6 +226,11 @@ private val RoomyBarWidth = 860.dp
 
 /** Low enough to stay inside the cinema's controls panel, where the bar is at the top. */
 private val ScrubPreviewHeight = 64.dp
+
+private val ReadoutWidth = 64.dp
+
+/** Wider than [ReadoutWidth] for a signed delay such as "+10.25 s". */
+private val DelayReadoutWidth = 88.dp
 
 /** visionOS's player ornament: one pane of glass with the title over the scrubber and the transport under it. */
 @Composable
@@ -225,7 +246,7 @@ private fun ControlBar(state: PlayerUiState, vm: PlayerViewModel) {
         ) {
             TitleRow(state, vm)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.md)) {
-                Text(state.positionText, style = SpatialTheme.typography.body1Strong, modifier = Modifier.widthIn(min = 64.dp))
+                Text(state.positionText, style = SpatialTheme.typography.body1Strong, modifier = Modifier.widthIn(min = ReadoutWidth))
                 SeekBar(
                     progress = state.progress, label = "Playback position", buffered = state.bufferedFraction,
                     chapterFractions = state.chapterFractions,
@@ -237,15 +258,15 @@ private fun ControlBar(state: PlayerUiState, vm: PlayerViewModel) {
                     onSeek = { vm.onIntent(PlayerIntent.SeekTo(it)) },
                     modifier = Modifier.weight(1f),
                 )
-                Text(state.remainingText, style = SpatialTheme.typography.body1Strong, color = HotaruColors.TextSecondary, textAlign = TextAlign.End, modifier = Modifier.widthIn(min = 64.dp))
+                Text(state.remainingText, style = SpatialTheme.typography.body1Strong, color = HotaruColors.TextSecondary, textAlign = TextAlign.End, modifier = Modifier.widthIn(min = ReadoutWidth))
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap)) {
-                val (playIcon, playLabel) = when {
-                    state.canRetry -> SpatialIcons.Regular.Refresh to "Retry"
-                    state.canPause -> SpatialIcons.Regular.Pause to "Pause"
-                    else -> SpatialIcons.Regular.Play to "Play"
+                val playIcon = when (state.playAction) {
+                    PlayAction.Retry -> SpatialIcons.Regular.Refresh
+                    PlayAction.Pause -> SpatialIcons.Regular.Pause
+                    PlayAction.Play -> SpatialIcons.Regular.Play
                 }
-                PrimaryTarget { PrimaryCircleButton({ Icon(playIcon, playLabel) }, { vm.onIntent(PlayerIntent.TogglePlayPause) }) }
+                PrimaryTarget { PrimaryCircleButton({ Icon(playIcon, state.playAction.label) }, { vm.onIntent(PlayerIntent.TogglePlayPause) }) }
                 IconAction(SpatialIcons.Regular.TenSecondsBackward, "Back 10 seconds") { vm.onIntent(PlayerIntent.SeekBy((-10).seconds)) }
                 IconAction(SpatialIcons.Regular.TenSecondsForward, "Forward 10 seconds") { vm.onIntent(PlayerIntent.SeekBy(10.seconds)) }
                 Spacer(Modifier.weight(1f))
@@ -263,11 +284,6 @@ private fun ControlBar(state: PlayerUiState, vm: PlayerViewModel) {
 }
 
 @Composable
-private fun IconAction(icon: ImageVector, label: String, onClick: () -> Unit) {
-    SecondaryCircleButton({ Icon(icon, label) }, onClick)
-}
-
-@Composable
 private fun ColumnScope.TrackPicker(state: PlayerUiState, vm: PlayerViewModel) {
     Column(Modifier.weight(1f, fill = false).widthIn(max = 760.dp).glass().padding(PopoverPadding)) {
         Row(Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(HotaruDimens.md)) {
@@ -279,7 +295,7 @@ private fun ColumnScope.TrackPicker(state: PlayerUiState, vm: PlayerViewModel) {
             Row(Modifier.padding(horizontal = HotaruDimens.lg, vertical = HotaruDimens.sm), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap)) {
                 Text("Subtitle delay", style = SpatialTheme.typography.body1, modifier = Modifier.weight(1f))
                 SecondaryButton("Earlier", { vm.onIntent(PlayerIntent.ShiftSubtitles(-PlayerOptions.subtitleDelayStep)) })
-                Text(state.subtitleDelayText, style = SpatialTheme.typography.body1Strong, color = HotaruColors.TextSecondary, textAlign = TextAlign.Center, modifier = Modifier.width(88.dp))
+                Text(state.subtitleDelayText, style = SpatialTheme.typography.body1Strong, color = HotaruColors.TextSecondary, textAlign = TextAlign.Center, modifier = Modifier.width(DelayReadoutWidth))
                 SecondaryButton("Later", { vm.onIntent(PlayerIntent.ShiftSubtitles(PlayerOptions.subtitleDelayStep)) })
             }
         }
@@ -297,11 +313,11 @@ private fun TrackColumn(title: String, options: List<TrackOption>, modifier: Mod
                         .fillMaxWidth()
                         .heightIn(min = HotaruDimens.hitTarget)
                         .clip(HotaruShapes.group)
-                        .selectable(t.selected, role = Role.RadioButton) { onIntent(t.intent) }
+                        .selectable(t.isSelected, role = Role.RadioButton) { onIntent(t.intent) }
                         .padding(horizontal = HotaruDimens.md),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.md),
                 ) {
-                    Icon(SpatialIcons.Regular.CheckAlt, null, tint = if (t.selected) SpatialTheme.colorScheme.active else Color.Transparent, modifier = Modifier.size(HotaruDimens.icon))
+                    Icon(SpatialIcons.Regular.CheckAlt, null, tint = if (t.isSelected) HotaruColors.Glow else Color.Transparent, modifier = Modifier.size(HotaruDimens.icon))
                     Text(t.label, style = SpatialTheme.typography.body1, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -323,7 +339,7 @@ private fun CinemaSettings(state: PlayerUiState, vm: PlayerViewModel, onRecenter
             Row(Modifier.padding(horizontal = HotaruDimens.lg), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.lg)) {
                 Text("Screen size", style = SpatialTheme.typography.body1, modifier = Modifier.width(140.dp))
                 SpatialSliderMedium(onChanged = { vm.onIntent(PlayerIntent.ResizeScreen(it)) }, modifier = Modifier.weight(1f), value = state.screenSizeFraction)
-                Text(state.screenWidthText, color = HotaruColors.TextSecondary, style = SpatialTheme.typography.body1Strong, modifier = Modifier.width(64.dp), textAlign = TextAlign.End)
+                Text(state.screenWidthText, color = HotaruColors.TextSecondary, style = SpatialTheme.typography.body1Strong, modifier = Modifier.width(ReadoutWidth), textAlign = TextAlign.End)
             }
         }
         ChoiceRow("Surroundings", CinemaOptions.environment, state.stage.environment) { vm.onIntent(PlayerIntent.SetEnvironment(it)) }

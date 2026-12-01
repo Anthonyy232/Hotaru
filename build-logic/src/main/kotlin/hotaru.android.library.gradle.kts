@@ -9,14 +9,14 @@ val libs = the<LibrariesForLibs>()
 
 android {
     namespace = project.hotaruNamespace
-    compileSdk = HotaruAndroid.COMPILE_SDK
+    compileSdk = HotaruBuild.COMPILE_SDK
     defaultConfig {
-        minSdk = HotaruAndroid.MIN_SDK
+        minSdk = HotaruBuild.MIN_SDK
     }
 }
 
 kotlin {
-    jvmToolchain(21)
+    jvmToolchain(HotaruBuild.JVM_TOOLCHAIN)
 }
 
 dependencies {

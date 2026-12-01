@@ -61,7 +61,7 @@ Playback pauses when you take the headset off and resumes when you put it back o
 
 ## Connecting
 
-Hotaru lists Jellyfin servers it finds on your network, and you can add one by address, such as `192.168.1.10:8096` or `https://jellyfin.example.com`. Servers you have used are remembered until you remove one with the bin on its row, which also removes the sign-ins saved for it.
+Hotaru lists Jellyfin servers it finds on your network, and you can add one by address, such as `192.168.1.10:8096` or `https://jellyfin.example.com`. Servers you have used are remembered until you remove one with the bin on its row, which also signs out every account saved for it, on the server too.
 
 Sign in by picking a user and entering the password, or with **Quick Connect**: Hotaru shows a code, and you enter it in Jellyfin on your phone or computer.
 
@@ -69,7 +69,7 @@ Plain `http` servers work, as do `https` servers with a certificate authority yo
 
 ## Settings
 
-- **Maximum quality**: 20, 40, 80 or 120 Mbps, or Original.
+- **Maximum quality**: 20, 40, 80, 120 or 200 Mbps.
 - **Audio**: downmix on the headset, or have the server send stereo AAC.
 - **Subtitle size**: Small, Medium, Large or Extra large.
 - **Force SDR output**: never ask the server for HDR.

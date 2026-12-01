@@ -1,6 +1,7 @@
 package com.anthonyla.hotaru.ui.kit
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -37,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -81,7 +84,7 @@ fun MediaCard(
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val focused by interaction.collectIsFocusedAsState()
-    val lift by animateFloatAsState(if (hovered || focused) 1f else 0f, label = "lift")
+    val lift by animateFloatAsState(if (hovered || focused) 1f else 0f, tween(HotaruMotion.quickMs), label = "lift")
     Column(modifier, verticalArrangement = Arrangement.spacedBy(HotaruDimens.sm)) {
         Box(
             Modifier
@@ -117,19 +120,20 @@ fun MediaStill(item: MediaItem, content: MediaCardContent) {
                 content.progress?.let { ProgressBar(it) }
             }
         }
-        Badges(item, Modifier.align(Alignment.TopEnd).padding(HotaruDimens.sm))
+        Badges(content, Modifier.align(Alignment.TopEnd).padding(HotaruDimens.sm))
     }
 }
 
+private val BadgeSize = 28.dp
+
 @Composable
-private fun Badges(item: MediaItem, modifier: Modifier = Modifier) {
-    val data = item.userData ?: return
+private fun Badges(content: MediaCardContent, modifier: Modifier) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.sm)) {
-        if (data.isFavorite) Badge(SpatialIcons.Regular.HeartOn, SpatialTheme.colorScheme.negative)
-        if (data.played) Badge(SpatialIcons.Regular.CheckAlt, SpatialTheme.colorScheme.positive)
-        data.unplayedItemCount?.takeIf { it > 0 }?.let { count ->
-            Box(Modifier.height(28.dp).glass(HotaruShapes.pill).padding(horizontal = HotaruDimens.md), contentAlignment = Alignment.Center) {
-                Text(count.toString(), style = SpatialTheme.typography.body2Strong)
+        if (content.isFavorite) Badge(SpatialIcons.Regular.HeartOn, HotaruColors.Red)
+        if (content.isPlayed) Badge(SpatialIcons.Regular.CheckAlt, HotaruColors.Glow)
+        content.unplayedCount?.let { count ->
+            Box(Modifier.height(BadgeSize).glass(HotaruShapes.pill).padding(horizontal = HotaruDimens.md), contentAlignment = Alignment.Center) {
+                Text(count, style = SpatialTheme.typography.body2Strong)
             }
         }
     }
@@ -137,16 +141,15 @@ private fun Badges(item: MediaItem, modifier: Modifier = Modifier) {
 
 @Composable
 private fun Badge(icon: ImageVector, tint: Color) {
-    Box(Modifier.size(28.dp).glass(HotaruShapes.pill), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(BadgeSize).glass(HotaruShapes.pill), contentAlignment = Alignment.Center) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
     }
 }
 
 @Composable
 private fun ProgressBar(fraction: Float) {
-    val colors = SpatialTheme.colorScheme
-    Box(Modifier.fillMaxWidth().height(4.dp).clip(HotaruShapes.pill).background(colors.progressBarOnMedia)) {
-        Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(colors.progressOnMedia))
+    Box(Modifier.fillMaxWidth().height(4.dp).clip(HotaruShapes.pill).background(HotaruColors.FillSelected)) {
+        Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(HotaruColors.Glow))
     }
 }
 
@@ -155,9 +158,10 @@ fun MediaRow(
     title: String,
     items: List<MediaItem>,
     onItemClick: (MediaItem) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val layout = LocalWindowLayout.current
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(HotaruDimens.lg)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(HotaruDimens.lg)) {
         Text(title, style = SpatialTheme.typography.headline3Strong, modifier = Modifier.padding(horizontal = HotaruDimens.gutter))
         LazyRow(contentPadding = PaddingValues(horizontal = HotaruDimens.gutter), horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap)) {
             items(items, key = { it.id.value }) { item ->
@@ -179,6 +183,13 @@ fun ToggleIconButton(icon: ImageVector, label: String, checked: Boolean, onClick
     if (checked) PrimaryCircleButton(iconContent, onClick, semantics) else SecondaryCircleButton(iconContent, onClick, semantics)
 }
 
+/** One of a group's options, filled while it is the chosen one. */
+fun Modifier.selectableFill(selected: Boolean, shape: Shape, role: Role, onClick: () -> Unit): Modifier =
+    filledWhen(selected, shape).selectable(selected, role = role, onClick = onClick)
+
+internal fun Modifier.filledWhen(selected: Boolean, shape: Shape): Modifier =
+    clip(shape).background(if (selected) HotaruColors.FillSelected else Color.Transparent)
+
 @Composable
 fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit, role: Role = Role.RadioButton) {
     val semantics = Modifier.semantics {
@@ -186,6 +197,12 @@ fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit, role: Role 
         if (role == Role.Checkbox) toggleableState = ToggleableState(selected) else this.selected = selected
     }
     if (selected) PrimaryButton(text, onClick, semantics) else SecondaryButton(text, onClick, semantics)
+}
+
+/** Between the rows of a group. */
+@Composable
+fun Separator() {
+    Box(Modifier.padding(horizontal = HotaruDimens.lg).fillMaxWidth().height(HotaruDimens.hairline).background(HotaruColors.Separator))
 }
 
 @Composable
@@ -201,7 +218,7 @@ fun CodeDisplay(code: String) {
 
 @Composable
 fun Tag(text: String) {
-    Box(Modifier.border(1.dp, HotaruColors.TextSecondary, HotaruShapes.tag).padding(horizontal = HotaruDimens.sm, vertical = 2.dp)) {
+    Box(Modifier.border(HotaruDimens.hairline, HotaruColors.TextSecondary, HotaruShapes.tag).padding(horizontal = HotaruDimens.sm, vertical = 2.dp)) {
         Text(text, style = SpatialTheme.typography.body2Strong, color = HotaruColors.TextSecondary)
     }
 }
@@ -227,7 +244,12 @@ fun ScreenHeader(title: String, onBack: (() -> Unit)?, trailing: (@Composable ()
 
 @Composable
 fun BackButton(onClick: () -> Unit, label: String = "Back") {
-    SecondaryCircleButton({ Icon(SpatialIcons.Regular.ChevronLeft, contentDescription = label) }, onClick)
+    IconAction(SpatialIcons.Regular.ChevronLeft, label, onClick)
+}
+
+@Composable
+fun IconAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+    SecondaryCircleButton({ Icon(icon, label) }, onClick)
 }
 
 /** [onRetry] offers to try again, for failures that may pass. */
@@ -238,7 +260,7 @@ fun ErrorLine(message: String, modifier: Modifier = Modifier, onRetry: (() -> Un
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap),
     ) {
-        Text(message, style = SpatialTheme.typography.body1, color = SpatialTheme.colorScheme.negative, modifier = Modifier.weight(1f, fill = false))
+        Text(message, style = SpatialTheme.typography.body1, color = HotaruColors.Red, modifier = Modifier.weight(1f, fill = false))
         if (onRetry != null) SecondaryButton("Retry", onRetry)
     }
 }
@@ -260,8 +282,8 @@ fun SettingRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
 }
 
 /**
- * Meta asks for 60 dp hit targets on primary controls, and the UI set draws them smaller, so Compose's touch slop around
- * [content] grows to 60 dp instead of its usual 48.
+ * Meta asks for bigger hit targets on primary controls than the UI set draws, so the minimum touch target around [content]
+ * grows to [HotaruDimens.hitTargetPrimary].
  */
 @Composable
 fun PrimaryTarget(content: @Composable () -> Unit) {

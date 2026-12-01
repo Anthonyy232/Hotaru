@@ -6,8 +6,10 @@ import android.media.MediaCodecList
 import android.media.MediaFormat
 import com.anthonyla.hotaru.application.ports.DeviceCapabilitiesProvider
 import com.anthonyla.hotaru.application.ports.Logger
+import com.anthonyla.hotaru.domain.AudioCodec
 import com.anthonyla.hotaru.domain.DeviceCapabilities
 import com.anthonyla.hotaru.domain.HdrFormat
+import com.anthonyla.hotaru.domain.VideoCodec
 import com.anthonyla.hotaru.domain.VideoCodecCapability
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
@@ -15,6 +17,28 @@ import jakarta.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.TreeMap
+
+/**
+ * MediaCodec level flags to the integers Jellyfin compares `VideoLevel` against: AVC uses
+ * level x10 (5.1 = 51), HEVC uses level x30 (5.1 = 153), AV1 uses seq_level_idx (5.1 = 13).
+ */
+private val JELLYFIN_LEVELS = mapOf(
+    MediaFormat.MIMETYPE_VIDEO_AVC to TreeMap(mapOf(
+        CodecProfileLevel.AVCLevel3 to 30, CodecProfileLevel.AVCLevel31 to 31, CodecProfileLevel.AVCLevel32 to 32,
+        CodecProfileLevel.AVCLevel4 to 40, CodecProfileLevel.AVCLevel41 to 41, CodecProfileLevel.AVCLevel42 to 42,
+        CodecProfileLevel.AVCLevel5 to 50, CodecProfileLevel.AVCLevel51 to 51, CodecProfileLevel.AVCLevel52 to 52,
+        CodecProfileLevel.AVCLevel6 to 60, CodecProfileLevel.AVCLevel61 to 61, CodecProfileLevel.AVCLevel62 to 62,
+    )),
+    MediaFormat.MIMETYPE_VIDEO_HEVC to TreeMap(mapOf(
+        CodecProfileLevel.HEVCMainTierLevel4 to 120, CodecProfileLevel.HEVCMainTierLevel41 to 123,
+        CodecProfileLevel.HEVCMainTierLevel5 to 150, CodecProfileLevel.HEVCMainTierLevel51 to 153, CodecProfileLevel.HEVCMainTierLevel52 to 156,
+        CodecProfileLevel.HEVCMainTierLevel6 to 180, CodecProfileLevel.HEVCMainTierLevel61 to 183, CodecProfileLevel.HEVCMainTierLevel62 to 186,
+    )),
+    MediaFormat.MIMETYPE_VIDEO_AV1 to TreeMap(mapOf(
+        CodecProfileLevel.AV1Level4 to 8, CodecProfileLevel.AV1Level41 to 9, CodecProfileLevel.AV1Level5 to 12, CodecProfileLevel.AV1Level51 to 13,
+        CodecProfileLevel.AV1Level52 to 14, CodecProfileLevel.AV1Level6 to 16, CodecProfileLevel.AV1Level61 to 17, CodecProfileLevel.AV1Level62 to 18,
+    )),
+)
 
 /**
  * Software video decoders are ignored so the server never direct-plays something the XR2 cannot decode in hardware.
@@ -30,20 +54,20 @@ class AndroidCapabilitiesProvider(private val logger: Logger) : DeviceCapabiliti
     private fun probe(): DeviceCapabilities {
         val list = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { !it.isEncoder }
         val video = listOf(
-            MediaFormat.MIMETYPE_VIDEO_AVC to "h264",
-            MediaFormat.MIMETYPE_VIDEO_HEVC to "hevc",
-            MediaFormat.MIMETYPE_VIDEO_AV1 to "av1",
-            MediaFormat.MIMETYPE_VIDEO_VP9 to "vp9",
-            MediaFormat.MIMETYPE_VIDEO_MPEG2 to "mpeg2video",
+            MediaFormat.MIMETYPE_VIDEO_AVC to VideoCodec.H264,
+            MediaFormat.MIMETYPE_VIDEO_HEVC to VideoCodec.HEVC,
+            MediaFormat.MIMETYPE_VIDEO_AV1 to VideoCodec.AV1,
+            MediaFormat.MIMETYPE_VIDEO_VP9 to VideoCodec.VP9,
+            MediaFormat.MIMETYPE_VIDEO_MPEG2 to VideoCodec.MPEG2,
         ).mapNotNull { (mime, codec) -> videoCapability(list, mime, codec) }
         val audio = listOf(
-            MediaFormat.MIMETYPE_AUDIO_AAC to "aac", MediaFormat.MIMETYPE_AUDIO_MPEG to "mp3", MediaFormat.MIMETYPE_AUDIO_FLAC to "flac",
-            MediaFormat.MIMETYPE_AUDIO_OPUS to "opus", MediaFormat.MIMETYPE_AUDIO_VORBIS to "vorbis",
-            MediaFormat.MIMETYPE_AUDIO_AC3 to "ac3", MediaFormat.MIMETYPE_AUDIO_EAC3 to "eac3", MediaFormat.MIMETYPE_AUDIO_AC4 to "ac4",
-            MediaFormat.MIMETYPE_AUDIO_DTS to "dts", MediaFormat.MIMETYPE_AUDIO_DOLBY_TRUEHD to "truehd",
+            MediaFormat.MIMETYPE_AUDIO_AAC to AudioCodec.AAC, MediaFormat.MIMETYPE_AUDIO_MPEG to AudioCodec.MP3, MediaFormat.MIMETYPE_AUDIO_FLAC to AudioCodec.FLAC,
+            MediaFormat.MIMETYPE_AUDIO_OPUS to AudioCodec.Opus, MediaFormat.MIMETYPE_AUDIO_VORBIS to AudioCodec.Vorbis,
+            MediaFormat.MIMETYPE_AUDIO_AC3 to AudioCodec.AC3, MediaFormat.MIMETYPE_AUDIO_EAC3 to AudioCodec.EAC3, MediaFormat.MIMETYPE_AUDIO_AC4 to AudioCodec.AC4,
+            MediaFormat.MIMETYPE_AUDIO_DTS to AudioCodec.DTS, MediaFormat.MIMETYPE_AUDIO_DOLBY_TRUEHD to AudioCodec.TrueHD,
         ).filter { (mime, _) -> list.any { it.supports(mime) } }.map { it.second }.toSet() +
             // Media3 plays raw PCM itself.
-            setOf("pcm_s16le", "pcm_s24le")
+            setOf(AudioCodec.PcmS16LE, AudioCodec.PcmS24LE)
 
         val caps = DeviceCapabilities(
             videoCodecs = video,
@@ -56,7 +80,7 @@ class AndroidCapabilitiesProvider(private val logger: Logger) : DeviceCapabiliti
         return caps
     }
 
-    private fun videoCapability(list: List<MediaCodecInfo>, mime: String, codec: String): VideoCodecCapability? {
+    private fun videoCapability(list: List<MediaCodecInfo>, mime: String, codec: VideoCodec): VideoCodecCapability? {
         val infos = list.filter { it.isHardwareAccelerated && it.supports(mime) }
         if (infos.isEmpty()) return null
         var maxW = 0; var maxH = 0; var maxLevel = 0; var bitDepth = 8
@@ -97,34 +121,10 @@ class AndroidCapabilitiesProvider(private val logger: Logger) : DeviceCapabiliti
         }
         // Dolby Vision is advertised via its own MIME; only claim it when a hardware decoder exists.
         if (mime == MediaFormat.MIMETYPE_VIDEO_HEVC && list.any { it.isHardwareAccelerated && it.supports(MediaFormat.MIMETYPE_VIDEO_DOLBY_VISION) }) hdr += HdrFormat.DolbyVision
-        return VideoCodecCapability(codec, profiles, jellyfinLevels[mime]?.floorEntry(maxLevel)?.value, maxW, maxH, bitDepth, hdr)
+        return VideoCodecCapability(codec, profiles, JELLYFIN_LEVELS[mime]?.floorEntry(maxLevel)?.value, maxW, maxH, bitDepth, hdr)
     }
 
     private fun MediaCodecInfo.supports(mime: String) = supportedTypes.any { it.equals(mime, ignoreCase = true) }
 
-    /**
-     * MediaCodec level flags to the integers Jellyfin compares `VideoLevel` against: AVC uses
-     * level x10 (5.1 = 51), HEVC uses level x30 (5.1 = 153), AV1 uses seq_level_idx (5.1 = 13).
-     */
-    private val jellyfinLevels = mapOf(
-        MediaFormat.MIMETYPE_VIDEO_AVC to TreeMap(mapOf(
-            CodecProfileLevel.AVCLevel3 to 30, CodecProfileLevel.AVCLevel31 to 31, CodecProfileLevel.AVCLevel32 to 32,
-            CodecProfileLevel.AVCLevel4 to 40, CodecProfileLevel.AVCLevel41 to 41, CodecProfileLevel.AVCLevel42 to 42,
-            CodecProfileLevel.AVCLevel5 to 50, CodecProfileLevel.AVCLevel51 to 51, CodecProfileLevel.AVCLevel52 to 52,
-            CodecProfileLevel.AVCLevel6 to 60, CodecProfileLevel.AVCLevel61 to 61, CodecProfileLevel.AVCLevel62 to 62,
-        )),
-        MediaFormat.MIMETYPE_VIDEO_HEVC to TreeMap(mapOf(
-            CodecProfileLevel.HEVCMainTierLevel4 to 120, CodecProfileLevel.HEVCMainTierLevel41 to 123,
-            CodecProfileLevel.HEVCMainTierLevel5 to 150, CodecProfileLevel.HEVCMainTierLevel51 to 153, CodecProfileLevel.HEVCMainTierLevel52 to 156,
-            CodecProfileLevel.HEVCMainTierLevel6 to 180, CodecProfileLevel.HEVCMainTierLevel61 to 183, CodecProfileLevel.HEVCMainTierLevel62 to 186,
-        )),
-        MediaFormat.MIMETYPE_VIDEO_AV1 to TreeMap(mapOf(
-            CodecProfileLevel.AV1Level4 to 8, CodecProfileLevel.AV1Level41 to 9, CodecProfileLevel.AV1Level5 to 12, CodecProfileLevel.AV1Level51 to 13,
-            CodecProfileLevel.AV1Level52 to 14, CodecProfileLevel.AV1Level6 to 16, CodecProfileLevel.AV1Level61 to 17, CodecProfileLevel.AV1Level62 to 18,
-        )),
-    )
-
-    companion object {
-        private const val TAG = "Capabilities"
-    }
+    companion object { private const val TAG = "Capabilities" }
 }

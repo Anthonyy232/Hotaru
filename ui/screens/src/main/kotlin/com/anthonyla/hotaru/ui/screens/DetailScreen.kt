@@ -75,20 +75,20 @@ internal fun DetailScreen(vm: DetailViewModel, onBack: () -> Unit) {
             if (item == null || summary == null) {
                 item {
                     Box(Modifier.padding(padding)) {
-                        if (state.loading) Loading()
+                        if (state.isLoading) Loading()
                         else state.error?.let { ErrorLine(it, Modifier.padding(horizontal = HotaruDimens.gutter), onRetry = { vm.onIntent(DetailIntent.Retry) }) }
                     }
                 }
                 return@LazyColumn
             }
-            item(key = "header") { DetailHeader(item, summary, state.playLabel, state.canPlay, state.canPlayFromStart, padding, vm::onIntent) }
+            item(key = "header") { DetailHeader(item, summary, state.playLabel, state.canPlay, state.canPlayFromStart, state.isFavorite, state.isPlayed, padding, vm::onIntent) }
             state.userDataError?.let { item(key = "userDataError") { ErrorLine(it, Modifier.padding(horizontal = HotaruDimens.gutter)) } }
             if (state.seasons.isNotEmpty()) {
                 item(key = "seasons") { SeasonTabs(state.seasons, state.selectedSeasonId) { vm.onIntent(DetailIntent.SelectSeason(it.id)) } }
             }
             items(state.listedEpisodes, key = { it.id.value }) { episode -> EpisodeRow(episode) { vm.onIntent(DetailIntent.OpenChild(episode)) } }
-            if (state.childCards.isNotEmpty()) item(key = "children") { Box(Modifier.padding(top = HotaruDimens.lg)) { MediaRow("Contents", state.childCards, onItemClick = { vm.onIntent(DetailIntent.OpenChild(it)) }) } }
-            if (state.similar.isNotEmpty()) item(key = "similar") { Box(Modifier.padding(top = HotaruDimens.lg)) { MediaRow("More like this", state.similar, onItemClick = { vm.onIntent(DetailIntent.OpenSimilar(it)) }) } }
+            if (state.childCards.isNotEmpty()) item(key = "children") { MediaRow("Contents", state.childCards, onItemClick = { vm.onIntent(DetailIntent.OpenChild(it)) }, modifier = Modifier.padding(top = HotaruDimens.lg)) }
+            if (state.similar.isNotEmpty()) item(key = "similar") { MediaRow("More like this", state.similar, onItemClick = { vm.onIntent(DetailIntent.OpenSimilar(it)) }, modifier = Modifier.padding(top = HotaruDimens.lg)) }
         }
     }
 }
@@ -100,13 +100,15 @@ private fun DetailHeader(
     playLabel: String,
     canPlay: Boolean,
     canPlayFromStart: Boolean,
+    isFavorite: Boolean,
+    isPlayed: Boolean,
     bar: PaddingValues,
     onIntent: (DetailIntent) -> Unit,
 ) {
     val layout = LocalWindowLayout.current
     HeroHeader(item) {
         Row(Modifier.padding(bar).padding(horizontal = HotaruDimens.gutter).padding(bottom = HotaruDimens.gutter), horizontalArrangement = Arrangement.spacedBy(HotaruDimens.gutter)) {
-            if (layout.wide && !item.hasLandscapeCard) {
+            if (layout.isWide && !item.hasLandscapeCard) {
                 ServerImage(item.images.primary, Modifier.width(layout.posterWidth).aspectRatio(cardAspectRatio(landscape = false)).clip(HotaruShapes.card), placeholderIcon = placeholderIcon(item.kind))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(HotaruDimens.lg)) {
@@ -119,8 +121,8 @@ private fun DetailHeader(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap), verticalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap)) {
                     PrimaryTarget { PrimaryButton(playLabel, { onIntent(DetailIntent.Play) }, isEnabled = canPlay, leading = { Icon(SpatialIcons.Regular.Play, null) }) }
                     if (canPlayFromStart) SecondaryButton("From start", { onIntent(DetailIntent.PlayFromStart) }, leading = { Icon(SpatialIcons.Regular.Replay, null) })
-                    ToggleIconButton(SpatialIcons.Regular.HeartOn, "Favorite", checked = item.userData?.isFavorite == true) { onIntent(DetailIntent.ToggleFavorite) }
-                    ToggleIconButton(SpatialIcons.Regular.CheckAlt, "Played", checked = item.userData?.played == true) { onIntent(DetailIntent.TogglePlayed) }
+                    ToggleIconButton(SpatialIcons.Regular.HeartOn, "Favorite", checked = isFavorite) { onIntent(DetailIntent.ToggleFavorite) }
+                    ToggleIconButton(SpatialIcons.Regular.CheckAlt, "Played", checked = isPlayed) { onIntent(DetailIntent.TogglePlayed) }
                 }
                 item.overview?.let { Text(it, style = SpatialTheme.typography.body1, modifier = Modifier.widthIn(max = HotaruDimens.readingWidth)) }
                 summary.cast?.let { Text(it, style = SpatialTheme.typography.body2, color = HotaruColors.TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis) }
@@ -153,8 +155,8 @@ private fun EpisodeRow(episode: Episode, onClick: () -> Unit) {
         Column(Modifier.weight(1f).padding(vertical = HotaruDimens.xs), verticalArrangement = Arrangement.spacedBy(HotaruDimens.xs)) {
             Text(content.title, style = SpatialTheme.typography.headline3Strong, maxLines = 2, overflow = TextOverflow.Ellipsis)
             content.runtime?.let { Text(it, style = SpatialTheme.typography.body2, color = HotaruColors.TextSecondary) }
-            content.overview?.let {
-                Text(it, style = SpatialTheme.typography.body2, color = HotaruColors.TextSecondary, maxLines = if (layout.wide) 3 else 2, overflow = TextOverflow.Ellipsis)
+            episode.overview?.let {
+                Text(it, style = SpatialTheme.typography.body2, color = HotaruColors.TextSecondary, maxLines = if (layout.isWide) 3 else 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }

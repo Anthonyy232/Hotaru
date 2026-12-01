@@ -28,22 +28,16 @@ import kotlin.time.Duration.Companion.seconds
 private val QUICK_CONNECT_POLL_INTERVAL = 5.seconds
 
 class SignInWithPassword @Inject constructor(private val sessions: SessionManager, private val connections: ServerConnectionFactory) {
-    suspend operator fun invoke(server: Server, username: String, password: String): Outcome<ActiveSession> {
-        if (username.isBlank()) return AppError.InvalidInput("Choose a user").failure()
-        return connections.publicServer(server.baseUrl).authenticateByName(username.trim(), password).map { sessions.activate(server, it) }
-    }
+    suspend operator fun invoke(server: Server, username: String, password: String): Outcome<ActiveSession> =
+        connections.publicServer(server.baseUrl).authenticateByName(username.trim(), password).map { sessions.activate(server, it) }
 }
 
 /**
  * Polls until the code is approved on another device or the server expires it
- * ([AppError.QuickConnectExpired]), treating network failures as still pending; cancel the coroutine running [await] to abort.
+ * ([AppError.QuickConnectExpired]), treating network failures as still pending; cancel the coroutine running [invoke] to abort.
  */
-class QuickConnect @Inject constructor(private val sessions: SessionManager, private val connections: ServerConnectionFactory) {
-    suspend fun enabled(server: Server): Outcome<Boolean> = connections.publicServer(server.baseUrl).quickConnectEnabled()
-
-    suspend fun start(server: Server): Outcome<QuickConnectCode> = connections.publicServer(server.baseUrl).quickConnectInitiate()
-
-    suspend fun await(server: Server, code: QuickConnectCode): Outcome<ActiveSession> {
+class SignInWithQuickConnect @Inject constructor(private val sessions: SessionManager, private val connections: ServerConnectionFactory) {
+    suspend operator fun invoke(server: Server, code: QuickConnectCode): Outcome<ActiveSession> {
         val publicServer = connections.publicServer(server.baseUrl)
         while (true) {
             when (val state = publicServer.quickConnectState(code.secret)) {
@@ -72,7 +66,7 @@ class RestoreSession @Inject constructor(
 
     private suspend fun restore(stored: Account?): Outcome<ActiveSession> {
         stored ?: return AppError.Unauthorized.failure()
-        val server = checkNotNull(servers.get(stored.serverId))
+        val server = servers.get(stored.serverId) ?: return AppError.Unauthorized.failure()
         return sessions.restore(server, stored).flatMap { active ->
             // Activating replaces the screen that asked, which cancels its scope; the check must still finish.
             withContext(NonCancellable) {
@@ -81,18 +75,6 @@ class RestoreSession @Inject constructor(
                 // app recovers without a new sign-in once the server is back.
                 if (me is Outcome.Failure && me.error is AppError.Unauthorized) me.error.failure() else active.success()
             }
-        }
-    }
-}
-
-class SignOut @Inject constructor(private val sessions: SessionManager) {
-    suspend operator fun invoke(forgetAccount: Boolean) {
-        val active = checkNotNull(sessions.active.value)
-        // Signing out removes the initiating screen; its cancellation must not interrupt token cleanup or revocation.
-        withContext(NonCancellable) {
-            sessions.signOut(active, forgetAccount)
-            // Switching user keeps the token for picking this account again; only forgetting it ends the server session.
-            if (forgetAccount) active.connection.account.logout()
         }
     }
 }

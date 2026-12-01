@@ -30,10 +30,13 @@ import androidx.compose.ui.unit.dp
 import com.anthonyla.hotaru.domain.ServerId
 import com.anthonyla.hotaru.presentation.connect.ServerPickerIntent
 import com.anthonyla.hotaru.presentation.connect.ServerPickerViewModel
+import com.anthonyla.hotaru.presentation.connect.removeLabel
+import com.anthonyla.hotaru.presentation.connect.removePrompt
 import com.anthonyla.hotaru.ui.kit.ErrorLine
 import com.anthonyla.hotaru.ui.kit.HotaruColors
 import com.anthonyla.hotaru.ui.kit.HotaruDimens
 import com.anthonyla.hotaru.ui.kit.HotaruShapes
+import com.anthonyla.hotaru.ui.kit.IconAction
 import com.anthonyla.hotaru.ui.kit.PrimaryTarget
 import com.anthonyla.hotaru.ui.kit.Spinner
 import com.anthonyla.hotaru.ui.kit.TextInput
@@ -41,7 +44,6 @@ import com.anthonyla.hotaru.ui.kit.Wordmark
 import com.meta.spatial.uiset.button.DestructiveButton
 import com.meta.spatial.uiset.button.PrimaryButton
 import com.meta.spatial.uiset.button.SecondaryButton
-import com.meta.spatial.uiset.button.SecondaryCircleButton
 import com.meta.spatial.uiset.theme.icons.regular.Computer
 import com.meta.spatial.uiset.theme.icons.regular.Trash
 import com.meta.spatial.uiset.theme.icons.regular.WifiOn
@@ -52,7 +54,7 @@ import com.meta.spatial.uiset.theme.SpatialTheme
 internal fun ServerPickerScreen(vm: ServerPickerViewModel) {
     val state by vm.state.collectAsState()
     var removing by remember { mutableStateOf<ServerId?>(null) }
-    CenteredPane(maxWidth = 760) {
+    CenteredPane(maxWidth = 760.dp) {
         Column(verticalArrangement = Arrangement.spacedBy(HotaruDimens.sm)) {
             Wordmark()
             Text("Connect to your Jellyfin server", style = SpatialTheme.typography.body1, color = HotaruColors.TextSecondary)
@@ -63,11 +65,11 @@ internal fun ServerPickerScreen(vm: ServerPickerViewModel) {
                 LazyColumn(Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(HotaruDimens.sm)) {
                     items(state.servers, key = { it.id.value }) { server ->
                         if (removing == server.id) {
-                            ConfirmRemoveTile(server.name, onRemove = { vm.onIntent(ServerPickerIntent.Remove(server)) }, onCancel = { removing = null })
+                            ConfirmRemoveTile(server.removePrompt(), onRemove = { vm.onIntent(ServerPickerIntent.Remove(server)) }, onCancel = { removing = null })
                         } else {
-                            ListTile(SpatialIcons.Regular.Computer, server.name, server.baseUrl, onClick = { vm.onIntent(ServerPickerIntent.Pick(server)) }) {
+                            ListTile(SpatialIcons.Regular.Computer, server.name, server.baseUrl, enabled = !state.isBusy, onClick = { vm.onIntent(ServerPickerIntent.Pick(server)) }) {
                                 state.lastAccountFor(server)?.let { Text(it.name, style = SpatialTheme.typography.body2, color = HotaruColors.TextSecondary) }
-                                SecondaryCircleButton({ Icon(SpatialIcons.Regular.Trash, contentDescription = "Remove ${server.name}") }, { removing = server.id })
+                                IconAction(SpatialIcons.Regular.Trash, server.removeLabel()) { removing = server.id }
                             }
                         }
                     }
@@ -78,7 +80,7 @@ internal fun ServerPickerScreen(vm: ServerPickerViewModel) {
         if (state.discovered.isNotEmpty()) {
             Section("Found on your network") {
                 Column(verticalArrangement = Arrangement.spacedBy(HotaruDimens.sm)) {
-                    state.discovered.forEach { d -> ListTile(icon = SpatialIcons.Regular.WifiOn, title = d.name, subtitle = d.address, onClick = { vm.onIntent(ServerPickerIntent.ConnectDiscovered(d)) }) }
+                    state.discovered.forEach { d -> ListTile(icon = SpatialIcons.Regular.WifiOn, title = d.name, subtitle = d.address, enabled = !state.isBusy, onClick = { vm.onIntent(ServerPickerIntent.ConnectDiscovered(d)) }) }
                 }
             }
         }
@@ -93,16 +95,16 @@ internal fun ServerPickerScreen(vm: ServerPickerViewModel) {
                 placeholder = "192.168.1.10:8096 or https://jellyfin.example.com",
                 keyboardType = KeyboardType.Uri,
             )
-            if (state.busy) Spinner()
-            else PrimaryTarget { PrimaryButton("Connect", { vm.onIntent(ServerPickerIntent.Connect) }, isEnabled = state.address.isNotBlank()) }
+            if (state.isBusy) Spinner()
+            else PrimaryTarget { PrimaryButton("Connect", { vm.onIntent(ServerPickerIntent.Connect) }, isEnabled = state.canConnect) }
         }
         state.error?.let { ErrorLine(it) }
     }
 }
 
 @Composable
-private fun ListTile(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit, trailing: @Composable RowScope.() -> Unit = {}) {
-    Tile(Modifier.clickable(onClick = onClick)) {
+private fun ListTile(icon: ImageVector, title: String, subtitle: String, enabled: Boolean, onClick: () -> Unit, trailing: @Composable RowScope.() -> Unit = {}) {
+    Tile(Modifier.clickable(enabled = enabled, onClick = onClick)) {
         Icon(icon, null, modifier = Modifier.size(HotaruDimens.icon))
         TileText(title, subtitle)
         trailing()
@@ -111,9 +113,9 @@ private fun ListTile(icon: ImageVector, title: String, subtitle: String, onClick
 
 /** Cancel sits where the tile's remove button was, so a second tap in the same place removes nothing. */
 @Composable
-private fun ConfirmRemoveTile(name: String, onRemove: () -> Unit, onCancel: () -> Unit) {
+private fun ConfirmRemoveTile(prompt: String, onRemove: () -> Unit, onCancel: () -> Unit) {
     Tile {
-        TileText("Remove $name?", "Its saved sign-ins are removed from this headset too.")
+        TileText(prompt, "Its saved accounts are signed out, here and on the server.")
         DestructiveButton("Remove", onRemove)
         SecondaryButton("Cancel", onCancel)
     }
@@ -129,7 +131,7 @@ private fun Tile(modifier: Modifier = Modifier, content: @Composable RowScope.()
             .background(HotaruColors.Fill)
             .then(modifier)
             .padding(horizontal = HotaruDimens.lg, vertical = HotaruDimens.sm),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.lg), content = content,
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap), content = content,
     )
 }
 

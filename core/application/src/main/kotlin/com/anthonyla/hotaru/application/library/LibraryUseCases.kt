@@ -4,7 +4,6 @@ import com.anthonyla.hotaru.application.flatMap
 import com.anthonyla.hotaru.application.map
 import com.anthonyla.hotaru.application.onSuccess
 import com.anthonyla.hotaru.application.Outcome
-import com.anthonyla.hotaru.application.ports.ItemCache
 import com.anthonyla.hotaru.application.ports.ItemQuery
 import com.anthonyla.hotaru.application.ports.LibrarySort
 import com.anthonyla.hotaru.application.ports.Page
@@ -20,8 +19,6 @@ import jakarta.inject.Inject
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.minutes
 
 sealed interface HomeRow {
     val items: List<MediaItem>
@@ -31,19 +28,17 @@ sealed interface HomeRow {
     data class Latest(val view: LibraryView, override val items: List<MediaItem>) : HomeRow
 }
 
-data class HomeContent(val rows: List<HomeRow>) {
-    val hero: MediaItem? get() = rows.asSequence().flatMap { it.items.asSequence() }.firstOrNull { it.images.backdrop != null }
-}
-
 private const val HOME_ROW_LIMIT = 20
 private const val LATEST_ROW_LIMIT = 16
 private const val SIMILAR_LIMIT = 12
 private const val SEARCH_LIMIT = 40
 private const val FOLDER_CHILDREN_LIMIT = 500
+private const val PAGE_SIZE = 60
+private const val MIN_SEARCH_LENGTH = 2
 
 /** Rows are best effort, but when every row request fails Home has nothing to show and fails with the first error. */
 class LoadHome @Inject constructor(private val sessions: SessionManager) {
-    suspend operator fun invoke(): Outcome<HomeContent> = sessions.withSession { active ->
+    suspend operator fun invoke(): Outcome<List<HomeRow>> = sessions.withSession { active ->
         val library = active.connection.library
         library.views().flatMap { views ->
             coroutineScope {
@@ -55,44 +50,32 @@ class LoadHome @Inject constructor(private val sessions: SessionManager) {
                 val rows = (listOf(resume, nextUp) + latest).awaitAll()
                 val failures = rows.filterIsInstance<Outcome.Failure>()
                 if (failures.size == rows.size) failures.first()
-                else HomeContent(rows.mapNotNull { it.getOrNull() }.filter { it.items.isNotEmpty() }).success()
+                else rows.mapNotNull { it.getOrNull() }.filter { it.items.isNotEmpty() }.success()
             }
         }
     }
-}
-
-class LoadViews @Inject constructor(private val sessions: SessionManager) {
-    suspend operator fun invoke(): Outcome<List<LibraryView>> = sessions.withSession { it.connection.library.views() }
 }
 
 class BrowseView @Inject constructor(private val sessions: SessionManager) {
     suspend operator fun invoke(view: LibraryView, sort: LibrarySort, unplayedOnly: Boolean, favoritesOnly: Boolean, startIndex: Int): Outcome<Page<MediaItem>> {
         val kinds = view.collectionType.browseKinds
         val query = ItemQuery(
-            parentId = view.id, kinds = kinds, recursive = kinds.isNotEmpty(),
+            parentId = view.id, kinds = kinds, isRecursive = kinds.isNotEmpty(),
             isPlayed = if (unplayedOnly) false else null,
             isFavorite = if (favoritesOnly) true else null,
             sort = sort, startIndex = startIndex, limit = PAGE_SIZE,
         )
         return sessions.withSession { it.connection.library.items(query) }
     }
-
-    private companion object {
-        const val PAGE_SIZE = 60
-    }
 }
 
 /** Only this full fetch fills the cache: list endpoints return partial items (no people, at most overview and genres). */
-class GetItemDetail @Inject constructor(private val sessions: SessionManager, private val cache: ItemCache, private val clock: Clock) {
-    private val freshness = 10.minutes
-
+class GetItem @Inject constructor(private val sessions: SessionManager, private val cache: ItemCache) {
     suspend operator fun invoke(id: ItemId): Outcome<MediaItem> = sessions.withSession { active ->
         val serverId = active.server.id
         val userId = active.account.userId
-        cache.get(serverId, userId, id)?.let { cached ->
-            if (clock.now() - cached.fetchedAt < freshness) return cached.item.success()
-        }
-        active.connection.library.item(id).onSuccess { cache.put(serverId, userId, it, clock.now()) }
+        cache.get(serverId, userId, id)?.let { return it.success() }
+        active.connection.library.item(id).onSuccess { cache.put(serverId, userId, it) }
     }
 }
 
@@ -106,7 +89,7 @@ data class ItemDetail(
 )
 
 /** Everything a detail page shows; children, episodes and similar items are best effort. */
-class LoadItemDetail @Inject constructor(private val sessions: SessionManager, private val getItem: GetItemDetail) {
+class LoadItemDetail @Inject constructor(private val sessions: SessionManager, private val getItem: GetItem) {
     suspend operator fun invoke(id: ItemId): Outcome<ItemDetail> = getItem(id).flatMap { item ->
         sessions.withSession { active ->
             val library = active.connection.library
@@ -115,10 +98,10 @@ class LoadItemDetail @Inject constructor(private val sessions: SessionManager, p
                     when {
                         !item.isFolder -> emptyList()
                         item is Series -> library.seasons(item.id).getOrNull().orEmpty()
-                        else -> library.items(ItemQuery(parentId = item.id, recursive = false, limit = FOLDER_CHILDREN_LIMIT)).getOrNull()?.items.orEmpty()
+                        else -> library.items(ItemQuery(parentId = item.id, isRecursive = false, limit = FOLDER_CHILDREN_LIMIT)).getOrNull()?.items.orEmpty()
                     }
                 }
-                val episodes = async { if (item is Series) library.episodes(item.id, null).getOrNull().orEmpty() else emptyList() }
+                val episodes = async { if (item is Series) library.episodes(item.id).getOrNull().orEmpty() else emptyList() }
                 val similar = async {
                     if (item.kind == ItemKind.Movie || item.kind == ItemKind.Series) library.similar(item.id, SIMILAR_LIMIT).getOrNull().orEmpty() else emptyList()
                 }
@@ -139,6 +122,6 @@ class Search @Inject constructor(private val sessions: SessionManager) {
 
     companion object {
         /** The term to search for [query]; null when it is too short to search. */
-        fun term(query: String): String? = query.trim().takeIf { it.length >= 2 }
+        fun term(query: String): String? = query.trim().takeIf { it.length >= MIN_SEARCH_LENGTH }
     }
 }

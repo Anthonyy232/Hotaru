@@ -18,8 +18,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import com.anthonyla.hotaru.presentation.library.LibraryViewIntent
 import com.anthonyla.hotaru.presentation.library.LibraryViewViewModel
-import com.anthonyla.hotaru.presentation.library.ViewIntent
 import com.anthonyla.hotaru.ui.kit.ChoiceChip
 import com.anthonyla.hotaru.ui.kit.ErrorLine
 import com.anthonyla.hotaru.ui.kit.FloatingBarScreen
@@ -38,33 +38,33 @@ internal fun LibraryViewScreen(vm: LibraryViewViewModel) {
     val layout = LocalWindowLayout.current
     val grid = rememberLazyGridState()
     LaunchedEffect(grid) {
-        snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.distinctUntilChanged().collect { vm.onIntent(ViewIntent.Scrolled(it)) }
+        snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.distinctUntilChanged().collect { vm.onIntent(LibraryViewIntent.Scrolled(it)) }
     }
     FloatingBarScreen(
         bar = {
             ScreenHeader(state.view.name, onBack = null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap)) {
-                    SecondaryButton(state.sortLabel, { vm.onIntent(ViewIntent.NextSort) }, leading = { Icon(SpatialIcons.Regular.ArrowsUpDown, null) })
-                    ChoiceChip("Unplayed", selected = state.unplayedOnly, role = Role.Checkbox, onClick = { vm.onIntent(ViewIntent.ToggleUnplayed) })
-                    ChoiceChip("Favorites", selected = state.favoritesOnly, role = Role.Checkbox, onClick = { vm.onIntent(ViewIntent.ToggleFavorites) })
+                    SecondaryButton(state.sortLabel, { vm.onIntent(LibraryViewIntent.NextSort) }, leading = { Icon(SpatialIcons.Regular.ArrowsUpDown, null) })
+                    ChoiceChip("Unplayed", selected = state.isUnplayedOnly, role = Role.Checkbox, onClick = { vm.onIntent(LibraryViewIntent.ToggleUnplayed) })
+                    ChoiceChip("Favorites", selected = state.isFavoritesOnly, role = Role.Checkbox, onClick = { vm.onIntent(LibraryViewIntent.ToggleFavorites) })
                 }
             }
         },
     ) { padding ->
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(layout.cardWidth(state.landscape)),
+            columns = GridCells.Adaptive(layout.cardWidth(state.isLandscape)),
             state = grid,
             contentPadding = padding.plus(PaddingValues(start = HotaruDimens.gutter, end = HotaruDimens.gutter, top = HotaruDimens.sm, bottom = HotaruDimens.section)),
             horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap),
             verticalArrangement = Arrangement.spacedBy(HotaruDimens.xl),
             modifier = Modifier.fillMaxSize(),
         ) {
-            if (state.loading) item(span = { GridItemSpan(maxLineSpan) }) { Loading() }
-            state.error?.let { item(span = { GridItemSpan(maxLineSpan) }) { ErrorLine(it, onRetry = { vm.onIntent(ViewIntent.Retry) }) } }
+            if (state.isLoading) item(span = { GridItemSpan(maxLineSpan) }) { Loading() }
+            state.error?.let { item(span = { GridItemSpan(maxLineSpan) }) { ErrorLine(it, onRetry = { vm.onIntent(LibraryViewIntent.Retry) }) } }
             if (state.showEmpty) item(span = { GridItemSpan(maxLineSpan) }) { EmptyState("Nothing here yet", state.emptyMessage) }
-            items(state.items, key = { it.id.value }) { item -> MediaCard(item, onClick = { vm.onIntent(ViewIntent.Open(item)) }, landscape = state.landscape) }
-            if (state.loadingMore) item(span = { GridItemSpan(maxLineSpan) }) { Loading() }
-            state.nextPageError?.let { item(span = { GridItemSpan(maxLineSpan) }) { ErrorLine(it, onRetry = { vm.onIntent(ViewIntent.Retry) }) } }
+            items(state.items, key = { it.id.value }) { item -> MediaCard(item, onClick = { vm.onIntent(LibraryViewIntent.Open(item)) }, landscape = state.isLandscape) }
+            if (state.isLoadingMore) item(span = { GridItemSpan(maxLineSpan) }) { Loading() }
+            state.nextPageError?.let { item(span = { GridItemSpan(maxLineSpan) }) { ErrorLine(it, onRetry = { vm.onIntent(LibraryViewIntent.Retry) }) } }
         }
     }
 }

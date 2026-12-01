@@ -8,7 +8,6 @@ import com.anthonyla.hotaru.application.ports.AudioMode
 import com.anthonyla.hotaru.application.ports.DeviceCapabilitiesProvider
 import com.anthonyla.hotaru.application.ports.PlaybackInfoRequest
 import com.anthonyla.hotaru.application.ports.PlaybackInfoResult
-import com.anthonyla.hotaru.application.ports.PlaybackRefusal
 import com.anthonyla.hotaru.application.ports.SettingsStore
 import com.anthonyla.hotaru.application.session.ActiveSession
 import com.anthonyla.hotaru.application.success
@@ -37,11 +36,11 @@ class PreparePlayback @Inject constructor(
 ) {
     suspend operator fun invoke(session: ActiveSession, request: PlaybackRequest): Outcome<PlaybackPlan> {
         val item = request.item
-        if (!item.isPlayable) return AppError.InvalidInput("${item.name} cannot be played").failure()
+        if (!item.isPlayable) return AppError.PlaybackUnsupported.NotPlayable(item.name).failure()
 
         val prefs = settings.settings.value
         val caps = capabilitiesProvider.capabilities()
-            .let { if (prefs.forceSdr) it.withoutHdr() else it }
+            .let { if (prefs.isSdrForced) it.withoutHdr() else it }
             // The server transcodes multichannel audio to stereo instead of the device downmixing it.
             .let { if (prefs.audioMode == AudioMode.ServerStereoAac) it.copy(maxAudioChannels = 2) else it }
         val startAt = request.startAt ?: ResumePolicy.resumePoint(item) ?: Ticks.ZERO
@@ -56,17 +55,11 @@ class PreparePlayback @Inject constructor(
         val gateway = session.connection.playback
         return gateway.playbackInfo(playbackRequest).flatMap { result ->
             val info = when (result) {
-                is PlaybackInfoResult.Refused -> return@flatMap AppError.PlaybackUnsupported(
-                    when (result.reason) {
-                        PlaybackRefusal.NotAllowed -> "This account isn't allowed to play this"
-                        PlaybackRefusal.NoCompatibleStream -> "The server has no stream this headset can play"
-                        PlaybackRefusal.RateLimitExceeded -> "The server is at its stream limit"
-                    },
-                ).failure()
+                is PlaybackInfoResult.Refused -> return@flatMap AppError.PlaybackUnsupported.Refused(result.reason).failure()
                 is PlaybackInfoResult.Playable -> result
             }
             val source = info.sources.filter { it.isLocalFile }.ifEmpty { info.sources }.firstOrNull()
-                ?: return@flatMap AppError.PlaybackUnsupported("No playable media source").failure()
+                ?: return@flatMap AppError.PlaybackUnsupported.NoSource.failure()
 
             val transcodingUrl = source.transcodingUrl
             val method: PlayMethod
@@ -74,7 +67,7 @@ class PreparePlayback @Inject constructor(
                 source.supportsDirectPlay -> { method = PlayMethod.DirectPlay; gateway.directPlayUrl(item.id, source) }
                 source.supportsDirectStream && transcodingUrl != null -> { method = PlayMethod.DirectStream; gateway.resolveServerUrl(transcodingUrl) }
                 source.supportsTranscoding && transcodingUrl != null -> { method = PlayMethod.Transcode; gateway.resolveServerUrl(transcodingUrl) }
-                else -> return@flatMap AppError.PlaybackUnsupported("Server offered no way to play this").failure()
+                else -> return@flatMap AppError.PlaybackUnsupported.NoWayToPlay.failure()
             }
             val subtitleIndex = when (val subtitles = request.subtitles) {
                 SubtitleChoice.Default -> source.defaultSubtitleStreamIndex

@@ -10,6 +10,7 @@ import com.anthonyla.hotaru.domain.DisplayTitles
 import com.anthonyla.hotaru.domain.Episode
 import com.anthonyla.hotaru.domain.ItemId
 import com.anthonyla.hotaru.domain.MediaItem
+import com.anthonyla.hotaru.domain.nextUp
 import com.anthonyla.hotaru.domain.ResumePolicy
 import com.anthonyla.hotaru.domain.Season
 import com.anthonyla.hotaru.domain.Series
@@ -30,7 +31,7 @@ data class DetailState(
     val episodes: List<Episode> = emptyList(),
     val similar: List<MediaItem> = emptyList(),
     val selectedSeasonId: ItemId? = null,
-    val loading: Boolean = true,
+    val isLoading: Boolean = true,
     val error: String? = null,
     /** A favorite or played change failed. */
     val userDataError: String? = null,
@@ -41,12 +42,10 @@ data class DetailState(
 
     val childCards: List<MediaItem> get() = if (item is Series) emptyList() else children
 
-    /** The first unwatched episode, taking specials (season 0, which the server lists first) last. */
-    val nextUp: Episode? get() {
-        val inOrder = episodes.sortedBy { it.parentIndexNumber == 0 }
-        return inOrder.firstOrNull { it.userData?.played != true } ?: inOrder.firstOrNull()
-    }
+    val nextUp: Episode? get() = episodes.nextUp()
     val summary: ItemSummary? get() = item?.let(ItemSummary::of)
+    val isFavorite: Boolean get() = item?.isFavorite == true
+    val isPlayed: Boolean get() = item?.isPlayed == true
     val playTarget: MediaItem? get() {
         val item = item ?: return null
         return if (item.isPlayable) item else nextUp ?: children.firstOrNull { it.isPlayable }
@@ -99,9 +98,9 @@ class DetailViewModel(
                 update { st ->
                     st.copy(
                         item = st.item?.withUserData(id, data),
-                        children = st.children.map { it.withUserData(id, data) },
-                        episodes = st.episodes.map { if (it.id == id) it.copy(userData = data) else it },
-                        similar = st.similar.map { it.withUserData(id, data) },
+                        children = st.children.withUserData(id, data),
+                        episodes = st.episodes.withUserData(id, data),
+                        similar = st.similar.withUserData(id, data),
                     )
                 }
             }
@@ -113,8 +112,8 @@ class DetailViewModel(
         when (intent) {
             DetailIntent.Play -> current.playTarget?.let { play(it, fromStart = false) }
             DetailIntent.PlayFromStart -> current.playTarget?.let { play(it, fromStart = true) }
-            DetailIntent.ToggleFavorite -> item?.let { i -> changeUserData { setFavorite(i.id, i.userData?.isFavorite != true) } }
-            DetailIntent.TogglePlayed -> item?.let { i -> changeUserData { setPlayed(i.id, i.userData?.played != true) } }
+            DetailIntent.ToggleFavorite -> item?.let { i -> val favorite = !current.isFavorite; changeUserData { setFavorite(i.id, favorite) } }
+            DetailIntent.TogglePlayed -> item?.let { i -> val played = !current.isPlayed; changeUserData { setPlayed(i.id, played) } }
             is DetailIntent.OpenChild -> if (intent.item.isPlayable) play(intent.item, fromStart = false) else emit(ScreenEffect.OpenItem(intent.item.id))
             is DetailIntent.SelectSeason -> update { it.copy(selectedSeasonId = intent.seasonId) }
             is DetailIntent.OpenSimilar -> emit(ScreenEffect.OpenItem(intent.item.id))
@@ -137,17 +136,17 @@ class DetailViewModel(
     }
 
     private fun refresh() {
-        update { it.copy(loading = true, error = null) }
+        update { it.copy(isLoading = true, error = null) }
         launch {
             when (val r = loadDetail(current.itemId)) {
                 is Outcome.Success -> {
                     val d = r.value
                     update { st ->
-                        val loaded = st.copy(item = d.item, children = d.children, episodes = d.episodes, similar = d.similar, loading = false)
+                        val loaded = st.copy(item = d.item, children = d.children, episodes = d.episodes, similar = d.similar, isLoading = false)
                         loaded.copy(selectedSeasonId = loaded.nextUp?.seasonId ?: d.children.firstOrNull { it is Season }?.id)
                     }
                 }
-                is Outcome.Failure -> update { it.copy(loading = false, error = r.error.userMessage()) }
+                is Outcome.Failure -> update { it.copy(isLoading = false, error = r.error.userMessage()) }
             }
         }
     }

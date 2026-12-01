@@ -54,9 +54,9 @@ interface AccountGateway {
 enum class LibrarySort { Name, DateAdded, ReleaseDate }
 
 data class ItemQuery(
-    val parentId: ItemId? = null,
+    val parentId: ItemId,
     val kinds: Set<ItemKind> = emptySet(),
-    val recursive: Boolean = true,
+    val isRecursive: Boolean,
     val isPlayed: Boolean? = null,
     val isFavorite: Boolean? = null,
     val sort: LibrarySort = LibrarySort.Name,
@@ -74,7 +74,7 @@ interface LibraryGateway {
     suspend fun nextUp(limit: Int): Outcome<List<MediaItem>>
     suspend fun latest(viewId: ItemId, limit: Int): Outcome<List<MediaItem>>
     suspend fun seasons(seriesId: ItemId): Outcome<List<MediaItem>>
-    suspend fun episodes(seriesId: ItemId, seasonId: ItemId?): Outcome<List<Episode>>
+    suspend fun episodes(seriesId: ItemId): Outcome<List<Episode>>
     suspend fun similar(itemId: ItemId, limit: Int): Outcome<List<MediaItem>>
     suspend fun search(term: String, limit: Int): Outcome<List<MediaItem>>
 }
@@ -157,7 +157,7 @@ sealed interface ServerEvent {
     data class Volume(val command: VolumeCommand) : ServerEvent
     /** Restarting or shutting down. */
     data object ServerStopping : ServerEvent
-    data class Connection(val connected: Boolean) : ServerEvent
+    data class Connection(val isConnected: Boolean) : ServerEvent
 }
 
 interface RealtimeGateway {
@@ -181,4 +181,10 @@ interface ServerConnectionFactory {
     fun addressCandidates(input: String): List<String>
     fun publicServer(baseUrl: String): PublicServer
     fun connect(baseUrl: String, session: Session): ServerConnection
+}
+
+data class DiscoveredServer(val id: String, val name: String, val address: String)
+
+fun interface NetworkDiscovery {
+    fun discover(): Flow<DiscoveredServer>
 }

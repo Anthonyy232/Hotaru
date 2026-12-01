@@ -1,8 +1,5 @@
 package com.anthonyla.hotaru.domain
 
-/** Browse and Window are the panel window (browsing, or playing in it); Immersive is the Spatial SDK cinema. */
-enum class StageMode { Browse, Window, Immersive }
-
 data class ScreenGeometry(
     val widthMeters: Float,
     val aspectRatio: Float,
@@ -23,10 +20,15 @@ data class ScreenGeometry(
 
 enum class Environment { Passthrough, Dimmed, Dark }
 
+/** Plays in the Spatial SDK cinema when [isImmersive], else in the panel window. */
+data class Playing(val plan: PlaybackPlan, val isImmersive: Boolean)
+
 data class StageState(
-    val mode: StageMode,
-    /** What is playing; null while browsing. */
-    val plan: PlaybackPlan?,
+    /** Null while browsing. */
+    val playing: Playing?,
     val screen: ScreenGeometry,
     val environment: Environment,
-)
+) {
+    val isImmersive: Boolean get() = playing?.isImmersive == true
+    val isInWindow: Boolean get() = playing?.isImmersive == false
+}

@@ -5,7 +5,6 @@ import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Log
-import com.anthonyla.hotaru.application.ports.ClientInfo
 import com.anthonyla.hotaru.application.ports.DeviceIdentity
 import com.anthonyla.hotaru.application.ports.Logger
 import com.anthonyla.hotaru.application.ports.SecureStore
@@ -24,22 +23,29 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+private const val TAG_PREFIX = "Hotaru/"   // one logcat filter covers the app
+
+@Singleton
 @ContributesBinding(AppScope::class)
 class AndroidLogger : Logger {
-    override fun info(tag: String, message: () -> String) { Log.i("Hotaru/$tag", message()) }
-    override fun warn(tag: String, message: () -> String, error: Throwable?) { Log.w("Hotaru/$tag", message(), error) }
-    override fun error(tag: String, message: () -> String, error: Throwable?) { Log.e("Hotaru/$tag", message(), error) }
+    override fun info(tag: String, message: () -> String) { Log.i(TAG_PREFIX + tag, message()) }
+    override fun warn(tag: String, message: () -> String, error: Throwable?) { Log.w(TAG_PREFIX + tag, message(), error) }
+    override fun error(tag: String, message: () -> String, error: Throwable?) { Log.e(TAG_PREFIX + tag, message(), error) }
 }
 
 @Singleton
 @ContributesBinding(AppScope::class)
-class AndroidDeviceIdentity(context: Context, override val client: ClientInfo) : DeviceIdentity {
+class AndroidDeviceIdentity(context: Context) : DeviceIdentity {
     private val prefs = context.getSharedPreferences("hotaru-device", Context.MODE_PRIVATE)
     override val baseDeviceId: DeviceId = DeviceId(
         prefs.getString("id", null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("id", it).apply() },
     )
     override val deviceName: String = "${Build.MANUFACTURER} ${Build.MODEL}"
 }
+
+private const val ALIAS = "hotaru-tokens"
+private const val TRANSFORMATION = "AES/GCM/NoPadding"
+private const val IV_SIZE = 12      // Keystore's GCM IV length
 
 /** AES-GCM under an Android Keystore key; ciphertext (IV first) in SharedPreferences. Tokens never sit in plain text. */
 @Singleton
@@ -72,10 +78,4 @@ class KeystoreSecureStore(context: Context) : SecureStore {
     }
 
     override suspend fun delete(key: String) = withContext(Dispatchers.IO) { prefs.edit().remove(key).apply() }
-
-    companion object {
-        private const val ALIAS = "hotaru-tokens"
-        private const val TRANSFORMATION = "AES/GCM/NoPadding"
-        private const val IV_SIZE = 12      // Keystore's GCM IV length
-    }
 }

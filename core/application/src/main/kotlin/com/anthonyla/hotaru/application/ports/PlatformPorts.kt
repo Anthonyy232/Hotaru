@@ -4,8 +4,6 @@ import com.anthonyla.hotaru.domain.Account
 import com.anthonyla.hotaru.domain.DeviceCapabilities
 import com.anthonyla.hotaru.domain.DeviceId
 import com.anthonyla.hotaru.domain.Environment
-import com.anthonyla.hotaru.domain.ItemId
-import com.anthonyla.hotaru.domain.MediaItem
 import com.anthonyla.hotaru.domain.PlaybackPlan
 import com.anthonyla.hotaru.domain.Server
 import com.anthonyla.hotaru.domain.ServerId
@@ -33,17 +31,6 @@ interface AccountStore {
     suspend fun lastUsed(): Account?
 }
 
-/** Per user: an item carries its user's favourite, played state and resume point. */
-interface ItemCache {
-    suspend fun get(serverId: ServerId, userId: UserId, id: ItemId): CachedItem?
-    suspend fun put(serverId: ServerId, userId: UserId, item: MediaItem, now: Instant)
-    /** Drops [ids] for every user of the server. */
-    suspend fun invalidate(serverId: ServerId, ids: Set<ItemId>)
-    suspend fun forget(serverId: ServerId, userId: UserId)
-}
-
-data class CachedItem(val item: MediaItem, val fetchedAt: Instant)
-
 interface SettingsStore {
     val settings: StateFlow<Settings>
     suspend fun update(transform: (Settings) -> Settings)
@@ -58,11 +45,11 @@ enum class SubtitleSize(val scale: Float) { Small(0.75f), Medium(1f), Large(1.4f
 data class Settings(
     val maxStreamingBitrate: Int = 120_000_000,
     val audioMode: AudioMode = AudioMode.DownmixStereo,
-    val forceSdr: Boolean = false,
+    val isSdrForced: Boolean = false,
     val introAction: SegmentAction = SegmentAction.Prompt,
     val outroAction: SegmentAction = SegmentAction.Prompt,
     val recapAction: SegmentAction = SegmentAction.Prompt,
-    val autoplayNext: Boolean = true,
+    val isAutoplayEnabled: Boolean = true,
     val subtitleSize: SubtitleSize = SubtitleSize.Medium,
     val librarySort: LibrarySort = LibrarySort.Name,
     val cinemaScreenWidthMeters: Float = 4.0f,
@@ -80,17 +67,10 @@ data class ClientInfo(val name: String, val version: String)
 interface DeviceIdentity {
     val baseDeviceId: DeviceId
     val deviceName: String
-    val client: ClientInfo
 }
 
 fun interface DeviceCapabilitiesProvider {
     suspend fun capabilities(): DeviceCapabilities
-}
-
-data class DiscoveredServer(val id: String, val name: String, val address: String)
-
-fun interface NetworkDiscovery {
-    fun discover(): Flow<DiscoveredServer>
 }
 
 interface Logger {
@@ -112,8 +92,10 @@ sealed interface PlayerState {
 /** Why the player stopped: the stream from the server broke off, the media can't be read or decoded, or anything else. */
 enum class PlaybackFailure { Network, Unplayable, Other }
 
-data class PlayerTrack(val id: String, val label: String, val selected: Boolean, val serverStreamIndex: Int)
+/** [id] selects the track; [isSupported] is false when this device can't play it. */
+data class PlayerTrack(val id: String, val isSupported: Boolean)
 
+/** Each type's tracks in the player's own order. */
 data class PlayerTracks(val audio: List<PlayerTrack> = emptyList(), val subtitles: List<PlayerTrack> = emptyList())
 
 /** Where frames go, [width] by [height] pixels. The surface is platform-typed (android.view.Surface on Quest). */
@@ -125,7 +107,6 @@ interface MediaPlayer {
     val duration: StateFlow<Ticks?>
     val buffered: StateFlow<Ticks>
     val tracks: StateFlow<PlayerTracks>
-    val volume: StateFlow<Float>
 
     /** null while no surface exists: playback (and audio) continues without a picture. */
     fun renderTo(target: VideoRenderTarget?)
@@ -146,6 +127,6 @@ interface MediaPlayer {
 }
 
 fun interface PlayerFactory {
-    /** Prepares the plan at [PlaybackPlan.startAt]; the player owns the start offset. */
-    fun create(plan: PlaybackPlan, headers: Map<String, String>): MediaPlayer
+    /** Prepares the plan at [PlaybackPlan.startAt]; the player owns the start offset. [subtitleScale] sizes the subtitles it draws. */
+    fun create(plan: PlaybackPlan, headers: Map<String, String>, subtitleScale: Float): MediaPlayer
 }

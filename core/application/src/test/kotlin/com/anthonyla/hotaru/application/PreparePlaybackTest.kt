@@ -1,0 +1,131 @@
+package com.anthonyla.hotaru.application
+
+import com.anthonyla.hotaru.application.playback.PlaybackRequest
+import com.anthonyla.hotaru.application.ports.AudioMode
+import com.anthonyla.hotaru.application.ports.PlaybackInfoResult
+import com.anthonyla.hotaru.application.ports.PlaybackRefusal
+import com.anthonyla.hotaru.domain.MediaSource
+import com.anthonyla.hotaru.domain.MediaSourceId
+import com.anthonyla.hotaru.domain.PlayMethod
+import com.anthonyla.hotaru.domain.PlaybackPlan
+import com.anthonyla.hotaru.domain.PlaySessionId
+import com.anthonyla.hotaru.domain.StereoLayout
+import com.anthonyla.hotaru.domain.Ticks
+import com.anthonyla.hotaru.domain.ticks
+import com.anthonyla.hotaru.testing.ApplicationHarness
+import com.anthonyla.hotaru.testing.Fixtures
+import com.anthonyla.hotaru.testing.getOrThrow
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
+
+class PreparePlaybackTest {
+    private val streamed = Fixtures.source(Fixtures.auroraDrift, directPlay = false)
+
+    private suspend fun ApplicationHarness.prepareWith(vararg sources: MediaSource): Outcome<PlaybackPlan> {
+        fake.playbackInfo = { PlaybackInfoResult.Playable(sources.toList(), PlaySessionId("ps")) }
+        return prepare(active, PlaybackRequest(Fixtures.auroraDrift))
+    }
+
+    private fun Outcome<*>.error(): AppError = assertIs<Outcome.Failure>(this).error
+
+    @Test
+    fun `direct play plan resumes, maps 3d and side-loads external subtitles`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val plan = h.prepare(h.active, PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        assertEquals(PlayMethod.DirectPlay, plan.method)
+        assertEquals(40.minutes.ticks, plan.startAt)
+        assertEquals(1, plan.audioStreamIndex)
+        assertNull(plan.subtitleStreamIndex)
+        assertEquals(1, plan.externalSubtitles.size)
+        assertTrue(plan.externalSubtitles.single().url.value.startsWith("http://fake/"))
+
+        val plan3d = h.prepare(h.active, PlaybackRequest(Fixtures.glassOrbit3D)).getOrThrow()
+        assertEquals(StereoLayout.SideBySide, plan3d.stereo)
+        assertEquals(Ticks.ZERO, plan3d.startAt)
+    }
+
+    @Test
+    fun `audio mode decides channels and only server stereo asks for a downmix`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.prepare(h.active, PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        var seen = assertNotNull(h.fake.lastPlaybackInfo)
+        assertEquals(8, seen.capabilities.maxAudioChannels)
+
+        h.settings.update { it.copy(audioMode = AudioMode.ServerStereoAac, isSdrForced = true) }
+        h.prepare(h.active, PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        seen = assertNotNull(h.fake.lastPlaybackInfo)
+        assertEquals(2, seen.capabilities.maxAudioChannels)
+        assertTrue(seen.capabilities.videoCodecs.all { it.hdr.isEmpty() })
+    }
+
+    @Test
+    fun `a server stream plays the opaque TranscodingUrl over HLS`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.fake.supportsDirectPlay = false
+        val plan = h.prepare(h.active, PlaybackRequest(Fixtures.neonTide)).getOrThrow()
+        assertEquals(PlayMethod.DirectStream, plan.method)
+        assertEquals("http://fake/videos/movie-neon/master.m3u8?PlaySessionId=ps1&TranscodeReasons=AudioCodecNotSupported", plan.streamUrl.value)
+        assertTrue(plan.isHls)
+    }
+
+    @Test
+    fun `a folder can't be played and asks the server nothing`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        assertEquals(AppError.PlaybackUnsupported.NotPlayable(Fixtures.signalLost.name), h.prepare(h.active, PlaybackRequest(Fixtures.signalLost)).error())
+        assertNull(h.fake.lastPlaybackInfo)
+    }
+
+    @Test
+    fun `a refusal keeps the server's why`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        for (reason in PlaybackRefusal.entries) {
+            h.fake.playbackInfo = { PlaybackInfoResult.Refused(reason) }
+            assertEquals(AppError.PlaybackUnsupported.Refused(reason), h.prepare(h.active, PlaybackRequest(Fixtures.auroraDrift)).error())
+        }
+    }
+
+    @Test
+    fun `a source plays directly if it can, and transcodes only when it can't stream`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val gateway = h.active.connection.playback
+        val directSource = streamed.copy(supportsDirectPlay = true)
+        val direct = h.prepareWith(directSource).getOrThrow()
+        assertEquals(PlayMethod.DirectPlay, direct.method)
+        assertEquals(gateway.directPlayUrl(Fixtures.auroraDrift.id, directSource), direct.streamUrl)
+
+        val transcode = h.prepareWith(streamed.copy(supportsDirectStream = false)).getOrThrow()
+        assertEquals(PlayMethod.Transcode, transcode.method)
+        assertEquals(gateway.resolveServerUrl(assertNotNull(streamed.transcodingUrl)), transcode.streamUrl)
+    }
+
+    @Test
+    fun `a source with no way to play, or no source, fails`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        assertEquals(AppError.PlaybackUnsupported.NoWayToPlay, h.prepareWith(streamed.copy(transcodingUrl = null)).error())
+        assertEquals(AppError.PlaybackUnsupported.NoWayToPlay, h.prepareWith(streamed.copy(supportsDirectStream = false, supportsTranscoding = false)).error())
+        assertEquals(AppError.PlaybackUnsupported.NoSource, h.prepareWith().error())
+    }
+
+    @Test
+    fun `a local file plays before a remote source`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val remote = streamed.copy(id = MediaSourceId("remote"), isLocalFile = false)
+
+        assertEquals(streamed.id, h.prepareWith(remote, streamed).getOrThrow().source.id)
+        assertEquals(remote.id, h.prepareWith(remote).getOrThrow().source.id)
+    }
+}

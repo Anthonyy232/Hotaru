@@ -2,7 +2,7 @@ package com.anthonyla.hotaru.application.userdata
 
 import com.anthonyla.hotaru.application.onSuccess
 import com.anthonyla.hotaru.application.Outcome
-import com.anthonyla.hotaru.application.ports.ItemCache
+import com.anthonyla.hotaru.application.library.ItemCache
 import com.anthonyla.hotaru.application.ports.UserDataGateway
 import com.anthonyla.hotaru.application.session.SessionManager
 import com.anthonyla.hotaru.domain.ItemId
@@ -21,8 +21,9 @@ class UserDataEvents @Inject constructor(private val cache: ItemCache) {
     val changes: SharedFlow<Pair<ItemId, UserData>> = _changes.asSharedFlow()
 
     suspend fun publish(serverId: ServerId, changes: Map<ItemId, UserData>) {
-        changes.forEach { (id, data) -> _changes.tryEmit(id to data) }
+        // Before emitting: a full buffer suspends here while screens already react to the first changes.
         cache.invalidate(serverId, changes.keys)
+        changes.forEach { (id, data) -> _changes.emit(id to data) }
     }
 }
 

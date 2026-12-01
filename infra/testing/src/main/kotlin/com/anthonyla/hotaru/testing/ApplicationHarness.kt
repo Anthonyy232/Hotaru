@@ -1,12 +1,12 @@
 package com.anthonyla.hotaru.testing
 
-import com.anthonyla.hotaru.application.auth.QuickConnect
 import com.anthonyla.hotaru.application.auth.RestoreSession
 import com.anthonyla.hotaru.application.auth.SignInWithPassword
-import com.anthonyla.hotaru.application.library.GetItemDetail
+import com.anthonyla.hotaru.application.auth.SignInWithQuickConnect
+import com.anthonyla.hotaru.application.library.GetItem
+import com.anthonyla.hotaru.application.library.ItemCache
 import com.anthonyla.hotaru.application.library.LoadHome
 import com.anthonyla.hotaru.application.library.LoadItemDetail
-import com.anthonyla.hotaru.application.library.LoadViews
 import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.playback.PlaybackCoordinator
 import com.anthonyla.hotaru.application.playback.PreparePlayback
@@ -27,9 +27,9 @@ class ApplicationHarness(scope: CoroutineScope) {
     val servers = InMemoryServerStore()
     val accounts = InMemoryAccountStore()
     val secure = InMemorySecureStore()
-    val cache = InMemoryItemCache()
     val settings = InMemorySettingsStore()
     val clock = FakeClock()
+    val cache = ItemCache(clock)
     private val capabilities = FakeCapabilitiesProvider()
     val players = FakePlayerFactory()
     val stage = Stage(settings, scope)
@@ -38,21 +38,22 @@ class ApplicationHarness(scope: CoroutineScope) {
     val sessions = SessionManager(connections, servers, accounts, secure, cache, clock, NoopLogger)
     val addServer = AddServer(connections, servers, clock)
     val signIn = SignInWithPassword(sessions, connections)
-    val quickConnect = QuickConnect(sessions, connections)
+    val quickConnect = SignInWithQuickConnect(sessions, connections)
     val restoreSession = RestoreSession(sessions, servers, accounts, clock)
     val loadHome = LoadHome(sessions)
-    val loadViews = LoadViews(sessions)
-    val itemDetail = GetItemDetail(sessions, cache, clock)
-    val loadItemDetail = LoadItemDetail(sessions, itemDetail)
+    val getItem = GetItem(sessions, cache)
+    val loadItemDetail = LoadItemDetail(sessions, getItem)
     val setFavorite = SetFavorite(sessions, userDataEvents)
     val setPlayed = SetPlayed(sessions, userDataEvents)
     val prepare = PreparePlayback(capabilities, settings)
     val playback = PlaybackCoordinator(sessions, prepare, players, stage, settings, scope, NoopLogger)
-    val realtime = RealtimeCoordinator(sessions, playback, itemDetail, cache, userDataEvents, scope, NoopLogger)
+    val realtime = RealtimeCoordinator(sessions, playback, getItem, cache, userDataEvents, scope, NoopLogger)
 
     val active: ActiveSession get() = checkNotNull(sessions.active.value)
 
     suspend fun server(): Server = addServer("http://fake").getOrThrow()
+
+    suspend fun signOut(forgetAccount: Boolean) = sessions.signOut(active, forgetAccount)
 
     suspend fun signedIn(): Server = server().also { signIn(it, "Quest", "quest").getOrThrow() }
 }

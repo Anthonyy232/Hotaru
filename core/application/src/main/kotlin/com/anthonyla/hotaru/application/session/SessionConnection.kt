@@ -34,7 +34,7 @@ internal class SessionConnection(
         override suspend fun nextUp(limit: Int) = request { connection.library.nextUp(limit) }
         override suspend fun latest(viewId: ItemId, limit: Int) = request { connection.library.latest(viewId, limit) }
         override suspend fun seasons(seriesId: ItemId) = request { connection.library.seasons(seriesId) }
-        override suspend fun episodes(seriesId: ItemId, seasonId: ItemId?) = request { connection.library.episodes(seriesId, seasonId) }
+        override suspend fun episodes(seriesId: ItemId) = request { connection.library.episodes(seriesId) }
         override suspend fun similar(itemId: ItemId, limit: Int) = request { connection.library.similar(itemId, limit) }
         override suspend fun search(term: String, limit: Int) = request { connection.library.search(term, limit) }
     }

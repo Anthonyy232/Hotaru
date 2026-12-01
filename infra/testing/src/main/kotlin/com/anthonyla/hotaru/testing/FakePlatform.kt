@@ -1,11 +1,8 @@
 package com.anthonyla.hotaru.testing
 
 import com.anthonyla.hotaru.application.ports.AccountStore
-import com.anthonyla.hotaru.application.ports.CachedItem
-import com.anthonyla.hotaru.application.ports.ClientInfo
 import com.anthonyla.hotaru.application.ports.DeviceCapabilitiesProvider
 import com.anthonyla.hotaru.application.ports.DeviceIdentity
-import com.anthonyla.hotaru.application.ports.ItemCache
 import com.anthonyla.hotaru.application.ports.Logger
 import com.anthonyla.hotaru.application.ports.MediaPlayer
 import com.anthonyla.hotaru.application.ports.PlayerFactory
@@ -18,16 +15,16 @@ import com.anthonyla.hotaru.application.ports.Settings
 import com.anthonyla.hotaru.application.ports.SettingsStore
 import com.anthonyla.hotaru.application.ports.VideoRenderTarget
 import com.anthonyla.hotaru.domain.Account
+import com.anthonyla.hotaru.domain.AudioCodec
 import com.anthonyla.hotaru.domain.DeviceCapabilities
 import com.anthonyla.hotaru.domain.DeviceId
 import com.anthonyla.hotaru.domain.HdrFormat
-import com.anthonyla.hotaru.domain.ItemId
-import com.anthonyla.hotaru.domain.MediaItem
 import com.anthonyla.hotaru.domain.PlaybackPlan
 import com.anthonyla.hotaru.domain.Server
 import com.anthonyla.hotaru.domain.ServerId
 import com.anthonyla.hotaru.domain.Ticks
 import com.anthonyla.hotaru.domain.UserId
+import com.anthonyla.hotaru.domain.VideoCodec
 import com.anthonyla.hotaru.domain.VideoCodecCapability
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -68,14 +65,6 @@ class InMemoryAccountStore : AccountStore {
     val size: Int get() = state.value.size
 }
 
-class InMemoryItemCache : ItemCache {
-    private val map = mutableMapOf<Triple<ServerId, UserId, ItemId>, CachedItem>()
-    override suspend fun get(serverId: ServerId, userId: UserId, id: ItemId): CachedItem? = map[Triple(serverId, userId, id)]
-    override suspend fun put(serverId: ServerId, userId: UserId, item: MediaItem, now: Instant) { map[Triple(serverId, userId, item.id)] = CachedItem(item, now) }
-    override suspend fun invalidate(serverId: ServerId, ids: Set<ItemId>) { map.keys.removeAll { (server, _, id) -> server == serverId && id in ids } }
-    override suspend fun forget(serverId: ServerId, userId: UserId) { map.keys.removeAll { (server, user, _) -> server == serverId && user == userId } }
-}
-
 class InMemorySettingsStore : SettingsStore {
     private val state = MutableStateFlow(Settings())
     override val settings: StateFlow<Settings> = state
@@ -92,7 +81,6 @@ class InMemorySecureStore : SecureStore {
 class FakeDeviceIdentity : DeviceIdentity {
     override val baseDeviceId: DeviceId = DeviceId("fake-device")
     override val deviceName: String = "Fake Quest 3"
-    override val client: ClientInfo = ClientInfo("Hotaru", "0.1-fake")
 }
 
 class FakeCapabilitiesProvider : DeviceCapabilitiesProvider {
@@ -101,34 +89,32 @@ class FakeCapabilitiesProvider : DeviceCapabilitiesProvider {
     companion object {
         fun quest3Like() = DeviceCapabilities(
             videoCodecs = listOf(
-                VideoCodecCapability("h264", setOf("baseline", "main", "high"), 52, 4096, 2304, 8, emptySet()),
-                VideoCodecCapability("hevc", setOf("main", "main 10"), 183, 8192, 4352, 10, setOf(HdrFormat.HDR10)),
-                VideoCodecCapability("av1", setOf("main"), 15, 8192, 4352, 10, setOf(HdrFormat.HDR10)),
-                VideoCodecCapability("vp9", setOf("profile 0"), null, 4096, 2304, 8, emptySet()),
+                VideoCodecCapability(VideoCodec.H264, setOf("baseline", "main", "high"), 52, 4096, 2304, 8, emptySet()),
+                VideoCodecCapability(VideoCodec.HEVC, setOf("main", "main 10"), 183, 8192, 4352, 10, setOf(HdrFormat.HDR10)),
+                VideoCodecCapability(VideoCodec.AV1, setOf("main"), 15, 8192, 4352, 10, setOf(HdrFormat.HDR10)),
+                VideoCodecCapability(VideoCodec.VP9, setOf("profile 0"), null, 4096, 2304, 8, emptySet()),
+                VideoCodecCapability(VideoCodec.MPEG2, emptySet(), null, 1920, 1088, 8, emptySet()),
             ),
-            audioCodecs = setOf("aac", "ac3", "eac3", "opus", "flac", "mp3", "vorbis", "dts", "truehd"),
+            audioCodecs = setOf(
+                AudioCodec.AAC, AudioCodec.AC3, AudioCodec.EAC3, AudioCodec.AC4, AudioCodec.Opus, AudioCodec.FLAC,
+                AudioCodec.MP3, AudioCodec.Vorbis, AudioCodec.DTS, AudioCodec.TrueHD, AudioCodec.PcmS16LE, AudioCodec.PcmS24LE,
+            ),
             containers = setOf("mp4", "m4v", "mkv", "webm", "mov", "ts"),
             maxAudioChannels = 8,
         )
     }
 }
 
-/** A scripted player: tests drive state transitions explicitly. */
+/** A scripted player: play and pause take effect at once, and tests drive every other state explicitly. */
 class FakeMediaPlayer(val plan: PlaybackPlan, val headers: Map<String, String>) : MediaPlayer {
     override val state = MutableStateFlow<PlayerState>(PlayerState.Loading)
     override val position = MutableStateFlow(plan.startAt)
     override val duration = MutableStateFlow(plan.runtime)
     override val buffered = MutableStateFlow(Ticks.ZERO)
-    override val tracks = MutableStateFlow(
-        PlayerTracks(
-            audio = plan.deliveredAudio.map { PlayerTrack("a${it.index}", it.displayTitle ?: "Audio ${it.index}", false, it.index) },
-            subtitles = (plan.streamSubtitles + plan.externalSubtitles.map { it.stream }).map { PlayerTrack("s${it.index}", it.displayTitle ?: "Sub ${it.index}", false, it.index) },
-        ),
-    )
-    override val volume = MutableStateFlow(1f)
+    override val tracks = MutableStateFlow(PlayerTracks())
 
     var target: VideoRenderTarget? = null
-    var released = false
+    var isReleased = false
     var selectedAudio: String? = null
     var selectedSubtitle: String? = null
     var subtitleDelay = Duration.ZERO
@@ -137,24 +123,34 @@ class FakeMediaPlayer(val plan: PlaybackPlan, val headers: Map<String, String>) 
         private set
     var speed = 1f
         private set
+    var volume = 1f
+        private set
 
     override fun renderTo(target: VideoRenderTarget?) { this.target = target }
-    override fun play() { if (!released) state.value = PlayerState.Playing }
-    override fun pause() { if (state.value is PlayerState.Playing) state.value = PlayerState.Paused }
+    override fun play() { if (!isReleased) state.value = PlayerState.Playing }
+    override fun pause() { if (state.value.let { it is PlayerState.Playing || it is PlayerState.Buffering || it is PlayerState.Loading }) state.value = PlayerState.Paused }
     override fun seekTo(position: Ticks) { this.position.value = position }
     override fun selectAudio(trackId: String) { selectedAudio = trackId }
     override fun selectSubtitle(trackId: String?) { selectedSubtitle = trackId }
     override fun setSubtitleDelay(delay: Duration) { subtitleDelay = delay }
     override fun setSubtitleLift(fraction: Float) { subtitleLift = fraction }
     override fun setSpeed(speed: Float) { this.speed = speed }
-    override fun setVolume(volume: Float) { this.volume.value = volume }
-    override fun release() { released = true; state.value = PlayerState.Idle }
+    override fun setVolume(volume: Float) { this.volume = volume }
+    override fun release() { isReleased = true; state.value = PlayerState.Idle }
 
     fun advance(by: Duration) { position.value = position.value + by }
+
+    /** What the real player does once it has read the media; by default a playable track for each stream the plan lists. */
+    fun listTracks(
+        audio: List<PlayerTrack> = List(plan.deliveredAudio.size) { PlayerTrack("a$it", isSupported = true) },
+        subtitles: List<PlayerTrack> = List(plan.playerSubtitles.size) { PlayerTrack("s$it", isSupported = true) },
+    ) {
+        tracks.value = PlayerTracks(audio, subtitles)
+    }
 }
 
 class FakePlayerFactory : PlayerFactory {
     lateinit var last: FakeMediaPlayer
         private set
-    override fun create(plan: PlaybackPlan, headers: Map<String, String>): MediaPlayer = FakeMediaPlayer(plan, headers).also { last = it }
+    override fun create(plan: PlaybackPlan, headers: Map<String, String>, subtitleScale: Float): MediaPlayer = FakeMediaPlayer(plan, headers).also { last = it }
 }
