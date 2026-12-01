@@ -24,7 +24,7 @@ class AddServer @Inject constructor(private val connections: ServerConnectionFac
                 is Outcome.Success -> {
                     val info = result.value
                     if (info.version < ServerVersion.MINIMUM_SUPPORTED) return AppError.ServerIncompatible(info.version, ServerVersion.MINIMUM_SUPPORTED).failure()
-                    val server = Server(id = info.id, name = info.name, baseUrl = candidate.trimEnd('/'), version = info.version, lastSeen = clock.now())
+                    val server = Server(id = info.id, name = info.name, baseUrl = candidate.trimEnd('/'), lastSeen = clock.now())
                     servers.upsert(server)
                     return server.success()
                 }

@@ -1,14 +1,18 @@
 package com.anthonyla.hotaru.infra.persistence
 
+import androidx.room3.AutoMigration
 import androidx.room3.ConstructedBy
 import androidx.room3.Dao
 import androidx.room3.Database
+import androidx.room3.DeleteColumn
+import androidx.room3.DeleteTable
 import androidx.room3.Entity
 import androidx.room3.PrimaryKey
 import androidx.room3.Query
 import androidx.room3.RoomDatabase
 import androidx.room3.RoomDatabaseConstructor
 import androidx.room3.Upsert
+import androidx.room3.migration.AutoMigrationSpec
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import kotlinx.coroutines.flow.Flow
 
@@ -17,7 +21,6 @@ data class ServerEntity(
     @PrimaryKey val id: String,
     val name: String,
     val baseUrl: String,
-    val version: String,
     val lastSeenEpochMs: Long,
 )
 
@@ -28,15 +31,6 @@ data class AccountEntity(
     val name: String,
     val deviceId: String,
     val lastUsedEpochMs: Long,
-)
-
-@Entity(tableName = "item_cache", primaryKeys = ["serverId", "userId", "itemId"])
-data class ItemCacheEntity(
-    val serverId: String,
-    val userId: String,
-    val itemId: String,
-    val payload: String,
-    val fetchedAtEpochMs: Long,
 )
 
 @Entity(tableName = "preference")
@@ -60,25 +54,25 @@ interface AccountDao {
 }
 
 @Dao
-interface ItemCacheDao {
-    @Query("SELECT * FROM item_cache WHERE serverId = :serverId AND userId = :userId AND itemId = :itemId") suspend fun get(serverId: String, userId: String, itemId: String): ItemCacheEntity?
-    @Upsert suspend fun upsert(item: ItemCacheEntity)
-    @Query("DELETE FROM item_cache WHERE serverId = :serverId AND itemId IN (:ids)") suspend fun delete(serverId: String, ids: List<String>)
-    @Query("DELETE FROM item_cache WHERE serverId = :serverId AND userId = :userId") suspend fun deleteUser(serverId: String, userId: String)
-}
-
-@Dao
 interface PreferenceDao {
     @Query("SELECT json FROM preference WHERE `key` = :key") suspend fun get(key: String): String?
     @Upsert suspend fun put(entity: PreferenceEntity)
 }
 
-@Database(entities = [ServerEntity::class, AccountEntity::class, ItemCacheEntity::class, PreferenceEntity::class], version = 14, exportSchema = true)
+@DeleteTable(tableName = "item_cache")
+@DeleteColumn(tableName = "server", columnName = "version")
+class DropItemCacheAndServerVersion : AutoMigrationSpec
+
+@Database(
+    entities = [ServerEntity::class, AccountEntity::class, PreferenceEntity::class],
+    version = 15,
+    exportSchema = true,
+    autoMigrations = [AutoMigration(from = 14, to = 15, spec = DropItemCacheAndServerVersion::class)],
+)
 @ConstructedBy(HotaruDatabaseConstructor::class)
 abstract class HotaruDatabase : RoomDatabase() {
     abstract fun servers(): ServerDao
     abstract fun accounts(): AccountDao
-    abstract fun itemCache(): ItemCacheDao
     abstract fun preferences(): PreferenceDao
 }
 
@@ -90,5 +84,4 @@ expect object HotaruDatabaseConstructor : RoomDatabaseConstructor<HotaruDatabase
 fun openDatabase(builder: RoomDatabase.Builder<HotaruDatabase>): HotaruDatabase =
     builder
         .setDriver(BundledSQLiteDriver())
-        .fallbackToDestructiveMigration(dropAllTables = true)   // pre-1.0: no migrations yet
         .build()

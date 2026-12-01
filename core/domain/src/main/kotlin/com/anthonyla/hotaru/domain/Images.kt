@@ -1,11 +1,8 @@
 package com.anthonyla.hotaru.domain
 
-import kotlinx.serialization.Serializable
-
 enum class ImageType { Primary, Backdrop, Thumb }
 
 /** The tag is part of the cache key: a new tag means new bytes. */
-@Serializable
 data class ImageRef(
     val itemId: ItemId,
     val type: ImageType,
@@ -13,7 +10,6 @@ data class ImageRef(
     val index: Int = 0,
 )
 
-@Serializable
 data class ImageSet(
     val primary: ImageRef? = null,
     val backdrops: List<ImageRef> = emptyList(),

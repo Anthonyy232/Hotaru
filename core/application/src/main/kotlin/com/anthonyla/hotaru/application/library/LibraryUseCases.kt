@@ -4,7 +4,6 @@ import com.anthonyla.hotaru.application.flatMap
 import com.anthonyla.hotaru.application.map
 import com.anthonyla.hotaru.application.onSuccess
 import com.anthonyla.hotaru.application.Outcome
-import com.anthonyla.hotaru.application.ports.ItemCache
 import com.anthonyla.hotaru.application.ports.ItemQuery
 import com.anthonyla.hotaru.application.ports.LibrarySort
 import com.anthonyla.hotaru.application.ports.Page
@@ -20,8 +19,6 @@ import jakarta.inject.Inject
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.minutes
 
 sealed interface HomeRow {
     val items: List<MediaItem>
@@ -83,16 +80,12 @@ class BrowseView @Inject constructor(private val sessions: SessionManager) {
 }
 
 /** Only this full fetch fills the cache: list endpoints return partial items (no people, at most overview and genres). */
-class GetItemDetail @Inject constructor(private val sessions: SessionManager, private val cache: ItemCache, private val clock: Clock) {
-    private val freshness = 10.minutes
-
+class GetItemDetail @Inject constructor(private val sessions: SessionManager, private val cache: ItemCache) {
     suspend operator fun invoke(id: ItemId): Outcome<MediaItem> = sessions.withSession { active ->
         val serverId = active.server.id
         val userId = active.account.userId
-        cache.get(serverId, userId, id)?.let { cached ->
-            if (clock.now() - cached.fetchedAt < freshness) return cached.item.success()
-        }
-        active.connection.library.item(id).onSuccess { cache.put(serverId, userId, it, clock.now()) }
+        cache.get(serverId, userId, id)?.let { return it.success() }
+        active.connection.library.item(id).onSuccess { cache.put(serverId, userId, it) }
     }
 }
 

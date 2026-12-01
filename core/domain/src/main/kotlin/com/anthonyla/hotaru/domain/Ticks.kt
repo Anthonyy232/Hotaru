@@ -1,6 +1,5 @@
 package com.anthonyla.hotaru.domain
 
-import kotlinx.serialization.Serializable
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
 
@@ -8,7 +7,6 @@ private const val NANOS_PER_TICK: Long = 100L
 
 /** Jellyfin time unit: 1 tick = 100 ns. All tick conversions live here. */
 @JvmInline
-@Serializable
 value class Ticks(val value: Long) : Comparable<Ticks> {
 
     fun toDuration(): Duration = (value * NANOS_PER_TICK).nanoseconds

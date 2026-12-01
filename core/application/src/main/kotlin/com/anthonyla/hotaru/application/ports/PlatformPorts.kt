@@ -4,8 +4,6 @@ import com.anthonyla.hotaru.domain.Account
 import com.anthonyla.hotaru.domain.DeviceCapabilities
 import com.anthonyla.hotaru.domain.DeviceId
 import com.anthonyla.hotaru.domain.Environment
-import com.anthonyla.hotaru.domain.ItemId
-import com.anthonyla.hotaru.domain.MediaItem
 import com.anthonyla.hotaru.domain.PlaybackPlan
 import com.anthonyla.hotaru.domain.Server
 import com.anthonyla.hotaru.domain.ServerId
@@ -32,17 +30,6 @@ interface AccountStore {
     suspend fun remove(serverId: ServerId, userId: UserId)
     suspend fun lastUsed(): Account?
 }
-
-/** Per user: an item carries its user's favourite, played state and resume point. */
-interface ItemCache {
-    suspend fun get(serverId: ServerId, userId: UserId, id: ItemId): CachedItem?
-    suspend fun put(serverId: ServerId, userId: UserId, item: MediaItem, now: Instant)
-    /** Drops [ids] for every user of the server. */
-    suspend fun invalidate(serverId: ServerId, ids: Set<ItemId>)
-    suspend fun forget(serverId: ServerId, userId: UserId)
-}
-
-data class CachedItem(val item: MediaItem, val fetchedAt: Instant)
 
 interface SettingsStore {
     val settings: StateFlow<Settings>

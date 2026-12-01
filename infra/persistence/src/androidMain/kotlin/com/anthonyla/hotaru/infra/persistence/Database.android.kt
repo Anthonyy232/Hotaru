@@ -17,6 +17,5 @@ object DatabaseBindings {
 
     @Provides fun servers(db: HotaruDatabase): ServerDao = db.servers()
     @Provides fun accounts(db: HotaruDatabase): AccountDao = db.accounts()
-    @Provides fun itemCache(db: HotaruDatabase): ItemCacheDao = db.itemCache()
     @Provides fun preferences(db: HotaruDatabase): PreferenceDao = db.preferences()
 }

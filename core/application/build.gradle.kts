@@ -8,5 +8,6 @@ description = "Use cases, ports (interfaces) and application policies. Depends o
 
 dependencies {
     api(projects.core.domain)
+    api(libs.kotlinx.serialization.core)
     testImplementation(projects.infra.testing)
 }

@@ -1,18 +1,13 @@
 package com.anthonyla.hotaru.infra.persistence
 
 import com.anthonyla.hotaru.application.ports.AccountStore
-import com.anthonyla.hotaru.application.ports.CachedItem
-import com.anthonyla.hotaru.application.ports.ItemCache
 import com.anthonyla.hotaru.application.ports.ServerStore
 import com.anthonyla.hotaru.application.ports.Settings
 import com.anthonyla.hotaru.application.ports.SettingsStore
 import com.anthonyla.hotaru.domain.Account
 import com.anthonyla.hotaru.domain.DeviceId
-import com.anthonyla.hotaru.domain.ItemId
-import com.anthonyla.hotaru.domain.MediaItem
 import com.anthonyla.hotaru.domain.Server
 import com.anthonyla.hotaru.domain.ServerId
-import com.anthonyla.hotaru.domain.ServerVersion
 import com.anthonyla.hotaru.domain.UserId
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
@@ -34,13 +29,11 @@ class RoomServerStore(private val dao: ServerDao) : ServerStore {
     override fun observeAll(): Flow<List<Server>> = dao.observeAll().map { list -> list.map(::toDomain) }
     override suspend fun get(id: ServerId): Server? = dao.get(id.value)?.let(::toDomain)
     override suspend fun upsert(server: Server) = dao.upsert(
-        ServerEntity(server.id.value, server.name, server.baseUrl, server.version.toString(), server.lastSeen.toEpochMilliseconds()),
+        ServerEntity(server.id.value, server.name, server.baseUrl, server.lastSeen.toEpochMilliseconds()),
     )
     override suspend fun remove(id: ServerId) = dao.delete(id.value)
 
-    private fun toDomain(e: ServerEntity) = Server(
-        ServerId(e.id), e.name, e.baseUrl, checkNotNull(ServerVersion.parse(e.version)) { "stored server version ${e.version}" }, Instant.fromEpochMilliseconds(e.lastSeenEpochMs),
-    )
+    private fun toDomain(e: ServerEntity) = Server(ServerId(e.id), e.name, e.baseUrl, Instant.fromEpochMilliseconds(e.lastSeenEpochMs))
 }
 
 @ContributesBinding(AppScope::class)
@@ -59,25 +52,11 @@ class RoomAccountStore(private val dao: AccountDao) : AccountStore {
     )
 }
 
-/** Payloads are decoded strictly: only this cache writes them, so changing a serialized domain type means bumping the database version. */
-@ContributesBinding(AppScope::class)
-class RoomItemCache(private val dao: ItemCacheDao) : ItemCache {
-    override suspend fun get(serverId: ServerId, userId: UserId, id: ItemId): CachedItem? = dao.get(serverId.value, userId.value, id.value)?.let { e ->
-        CachedItem(Json.decodeFromString(MediaItem.serializer(), e.payload), Instant.fromEpochMilliseconds(e.fetchedAtEpochMs))
-    }
-    override suspend fun put(serverId: ServerId, userId: UserId, item: MediaItem, now: Instant) =
-        dao.upsert(ItemCacheEntity(serverId.value, userId.value, item.id.value, Json.encodeToString(MediaItem.serializer(), item), now.toEpochMilliseconds()))
-    override suspend fun invalidate(serverId: ServerId, ids: Set<ItemId>) = dao.delete(serverId.value, ids.map { it.value })
-    override suspend fun forget(serverId: ServerId, userId: UserId) = dao.deleteUser(serverId.value, userId.value)
-}
-
-/**
- * Decoding is strict: only this store writes the row, so removing or renaming a [Settings] field means bumping the database version.
- */
 @Singleton
 @ContributesBinding(AppScope::class)
 class RoomSettingsStore(private val dao: PreferenceDao) : SettingsStore {
-    private val json = Json { encodeDefaults = true }
+    // Another build's row: unknown keys ignored; missing fields and unknown enum values take defaults.
+    private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true; coerceInputValues = true }
     private val mutex = Mutex()
     private val state = MutableStateFlow(runBlocking { load() })
     override val settings: StateFlow<Settings> = state.asStateFlow()

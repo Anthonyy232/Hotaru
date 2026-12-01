@@ -131,7 +131,7 @@ class AuthAndServersTest {
         val h = ApplicationHarness(backgroundScope)
         val server = h.signedIn()
         val account = checkNotNull(h.sessions.active.value).account
-        h.cache.put(server.id, account.userId, Fixtures.auroraDrift, h.clock.now())
+        h.cache.put(server.id, account.userId, Fixtures.auroraDrift)
         h.fake.failNetwork = true
         SignOut(h.sessions)(forgetAccount = true)
         assertNull(h.sessions.active.value)
@@ -169,8 +169,8 @@ class AuthAndServersTest {
         val kept = Account(other.id, UserId("user-quest"), "Quest", DeviceId("device"))
         h.sessions.activate(other, Session(kept, "kept-token"))
         val item = Fixtures.auroraDrift
-        h.cache.put(server.id, gone.userId, item, h.clock.now())
-        h.cache.put(other.id, kept.userId, item, h.clock.now())
+        h.cache.put(server.id, gone.userId, item)
+        h.cache.put(other.id, kept.userId, item)
 
         h.sessions.removeServer(server)
 

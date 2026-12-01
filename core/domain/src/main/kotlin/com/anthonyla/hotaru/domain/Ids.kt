@@ -1,6 +1,5 @@
 package com.anthonyla.hotaru.domain
 
-import kotlinx.serialization.Serializable
 import java.util.UUID
 
 @JvmInline
@@ -16,7 +15,6 @@ value class UserId(val value: String) {
 }
 
 @JvmInline
-@Serializable
 value class ItemId(val value: String) {
     init { require(value.isNotBlank()) { "ItemId must not be blank" } }
     override fun toString(): String = value

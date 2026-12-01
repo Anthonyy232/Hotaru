@@ -5,7 +5,7 @@ plugins {
     alias(libs.plugins.room)
 }
 
-description = "Room 3 (KMP) stores for servers, accounts, the item cache and settings (JSON blob in a preference table)."
+description = "Room 3 (KMP) stores for servers, accounts and settings (JSON blob in a preference table)."
 
 kotlin {
     sourceSets {
@@ -16,7 +16,7 @@ kotlin {
             implementation(libs.kotlinx.serialization.json)
         }
         jvmTest.dependencies {
-            implementation(projects.infra.testing)
+            implementation(libs.room.testing)
         }
     }
 }
