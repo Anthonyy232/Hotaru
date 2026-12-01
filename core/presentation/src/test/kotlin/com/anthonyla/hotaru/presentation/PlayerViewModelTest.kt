@@ -303,7 +303,7 @@ class PlayerViewModelTest {
         h.fake.failNetwork = true
         vm.onIntent(PlayerIntent.SelectAudio(2))
         runCurrent()
-        assertEquals("Can't reach the server: fake offline", vm.state.value.error)
+        assertEquals(OFFLINE_MESSAGE, vm.state.value.error)
 
         h.fake.failNetwork = false
         vm.onIntent(PlayerIntent.SelectAudio(2))

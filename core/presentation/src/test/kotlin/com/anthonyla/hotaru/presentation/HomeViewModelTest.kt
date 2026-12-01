@@ -2,7 +2,6 @@ package com.anthonyla.hotaru.presentation
 
 import com.anthonyla.hotaru.application.ports.ServerEvent
 import com.anthonyla.hotaru.presentation.library.HomeIntent
-import com.anthonyla.hotaru.presentation.library.HomeViewModel
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -24,7 +23,7 @@ class HomeViewModelTest {
         runCurrent()
         var cancelled = false
         h.fake.views = { try { awaitCancellation() } finally { cancelled = true } }
-        val vm = HomeViewModel(backgroundScope, h.loadHome, h.userDataEvents, h.realtime, h.playback)
+        val vm = homeViewModel(h)
         runCurrent()
 
         h.fake.views = { Fixtures.views }
@@ -42,9 +41,9 @@ class HomeViewModelTest {
         h.signedIn()
         // The server drops right after listing the libraries.
         h.fake.views = { Fixtures.views.also { h.fake.failNetwork = true } }
-        val vm = HomeViewModel(backgroundScope, h.loadHome, h.userDataEvents, h.realtime, h.playback)
+        val vm = homeViewModel(h)
         runCurrent()
-        assertEquals("Can't reach the server: fake offline", vm.state.value.error)
+        assertEquals(OFFLINE_MESSAGE, vm.state.value.error)
         assertFalse(vm.state.value.showEmpty)
 
         h.fake.views = { Fixtures.views }
@@ -59,7 +58,7 @@ class HomeViewModelTest {
     fun `home loads rows and the hero`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        val vm = HomeViewModel(backgroundScope, h.loadHome, h.userDataEvents, h.realtime, h.playback)
+        val vm = homeViewModel(h)
         runCurrent()
         val state = vm.state.value
         assertFalse(state.loading)
@@ -72,7 +71,7 @@ class HomeViewModelTest {
     fun `the spinner shows only while there are no rows`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        val vm = HomeViewModel(backgroundScope, h.loadHome, h.userDataEvents, h.realtime, h.playback)
+        val vm = homeViewModel(h)
         assertTrue(vm.state.value.showLoading)
         runCurrent()
         vm.onIntent(HomeIntent.Retry)

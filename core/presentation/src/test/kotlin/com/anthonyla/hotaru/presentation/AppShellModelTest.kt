@@ -1,6 +1,5 @@
 package com.anthonyla.hotaru.presentation
 
-import com.anthonyla.hotaru.application.auth.SignOut
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.ports.PlayerState
 import com.anthonyla.hotaru.application.ports.ServerEvent
@@ -33,7 +32,7 @@ class AppShellModelTest {
         val server = h.signedIn()
         runCurrent()
 
-        SignOut(h.sessions)(forgetAccount = false)
+        h.signOut(forgetAccount = false)
         runCurrent()
         assertTrue(cancelled)
         assertTrue(shell.state.value.views.isEmpty())
@@ -68,12 +67,12 @@ class AppShellModelTest {
         shell.start()
         val server = h.signedIn()
         runCurrent()
-        SignOut(h.sessions)(forgetAccount = false)
+        h.signOut(forgetAccount = false)
         runCurrent()
         assertEquals(listOf(Route.ServerPicker, Route.SignIn(server)), shell.backStack.stack.value.map { it.route })
 
         h.restoreSession().getOrThrow()
-        SignOut(h.sessions)(forgetAccount = true)
+        h.signOut(forgetAccount = true)
         runCurrent()
         assertEquals(listOf<Route>(Route.ServerPicker), shell.backStack.stack.value.map { it.route })
     }

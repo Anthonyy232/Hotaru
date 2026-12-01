@@ -1,10 +1,8 @@
 package com.anthonyla.hotaru.presentation
 
-import com.anthonyla.hotaru.application.auth.SignOut
 import com.anthonyla.hotaru.application.ports.QuickConnectState
 import com.anthonyla.hotaru.application.success
 import com.anthonyla.hotaru.presentation.connect.SignInIntent
-import com.anthonyla.hotaru.presentation.connect.SignInViewModel
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
@@ -23,7 +21,7 @@ class SignInViewModelTest {
     fun `sign in view model starts quick connect and signs in on approval`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val server = h.server()
-        val vm = SignInViewModel(backgroundScope, server, h.connections, h.quickConnect, h.signIn, h.restoreSession)
+        val vm = signInViewModel(h, server)
         runCurrent()
         val s = vm.state.value
         assertEquals("123456", s.quickConnectCode?.code)
@@ -37,8 +35,8 @@ class SignInViewModelTest {
     fun `a saved user resumes with one tap, another goes to the password until tapped again`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val server = h.signedIn()
-        SignOut(h.sessions)(forgetAccount = false)
-        val vm = SignInViewModel(backgroundScope, server, h.connections, h.quickConnect, h.signIn, h.restoreSession)
+        h.signOut(forgetAccount = false)
+        val vm = signInViewModel(h, server)
         runCurrent()
         val (quest, guest) = vm.state.value.users
 
@@ -59,12 +57,12 @@ class SignInViewModelTest {
     fun `a quick connect code that can't be fetched shows why and can be asked for again`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val server = h.server()
-        val vm = SignInViewModel(backgroundScope, server, h.connections, h.quickConnect, h.signIn, h.restoreSession)
+        val vm = signInViewModel(h, server)
         runCurrent()
         h.fake.failNetwork = true
         vm.onIntent(SignInIntent.UseQuickConnect)
         runCurrent()
-        assertEquals("Can't reach the server: fake offline", vm.state.value.error)
+        assertEquals(OFFLINE_MESSAGE, vm.state.value.error)
         assertTrue(vm.state.value.canUseQuickConnect)
 
         h.fake.failNetwork = false
@@ -78,7 +76,7 @@ class SignInViewModelTest {
     fun `password path replaces quick connect`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val server = h.server()
-        val vm = SignInViewModel(backgroundScope, server, h.connections, h.quickConnect, h.signIn, h.restoreSession)
+        val vm = signInViewModel(h, server)
         runCurrent()
         vm.onIntent(SignInIntent.SelectUser(vm.state.value.users.first()))
         assertNull(vm.state.value.shownQuickConnectCode)
@@ -100,7 +98,7 @@ class SignInViewModelTest {
     @Test
     fun `done with no username does nothing`() = runTest {
         val h = ApplicationHarness(backgroundScope)
-        val vm = SignInViewModel(backgroundScope, h.server(), h.connections, h.quickConnect, h.signIn, h.restoreSession)
+        val vm = signInViewModel(h, h.server())
         runCurrent()
         vm.onIntent(SignInIntent.UsernameChanged(" "))
         vm.onIntent(SignInIntent.Submit)

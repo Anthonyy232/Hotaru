@@ -4,7 +4,6 @@ import com.anthonyla.hotaru.domain.Episode
 import com.anthonyla.hotaru.domain.ItemId
 import com.anthonyla.hotaru.domain.Season
 import com.anthonyla.hotaru.presentation.library.DetailIntent
-import com.anthonyla.hotaru.presentation.library.DetailViewModel
 import com.anthonyla.hotaru.presentation.library.EpisodeRowContent
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
@@ -26,7 +25,7 @@ class DetailViewModelTest {
     fun `series detail plays the first unwatched episode and queues the rest`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        val vm = DetailViewModel(backgroundScope, Fixtures.signalLost.id, h.loadItemDetail, h.setFavorite, h.setPlayed, h.userDataEvents)
+        val vm = detailViewModel(h, Fixtures.signalLost.id)
         runCurrent()
         val state = vm.state.value
         assertEquals(1, state.children.size)
@@ -49,9 +48,9 @@ class DetailViewModelTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         h.fake.failNetwork = true
-        val vm = DetailViewModel(backgroundScope, Fixtures.auroraDrift.id, h.loadItemDetail, h.setFavorite, h.setPlayed, h.userDataEvents)
+        val vm = detailViewModel(h, Fixtures.auroraDrift.id)
         runCurrent()
-        assertEquals("Can't reach the server: fake offline", vm.state.value.error)
+        assertEquals(OFFLINE_MESSAGE, vm.state.value.error)
 
         h.fake.failNetwork = false
         vm.onIntent(DetailIntent.Retry)
@@ -62,7 +61,7 @@ class DetailViewModelTest {
         h.fake.failNetwork = true
         vm.onIntent(DetailIntent.ToggleFavorite)
         runCurrent()
-        assertEquals("Can't reach the server: fake offline", vm.state.value.userDataError)
+        assertEquals(OFFLINE_MESSAGE, vm.state.value.userDataError)
         h.fake.failNetwork = false
         vm.onIntent(DetailIntent.ToggleFavorite)
         runCurrent()
@@ -82,7 +81,7 @@ class DetailViewModelTest {
         listOf(season2, echo).forEach { h.fake.items[it.id] = it }
         h.fake.parents[season2.id] = series.id
         h.signedIn()
-        val vm = DetailViewModel(backgroundScope, series.id, h.loadItemDetail, h.setFavorite, h.setPlayed, h.userDataEvents)
+        val vm = detailViewModel(h, series.id)
         runCurrent()
         assertEquals(listOf(Fixtures.season1.id, season2.id), vm.state.value.seasons.map { it.id })
         assertTrue(vm.state.value.childCards.isEmpty())
