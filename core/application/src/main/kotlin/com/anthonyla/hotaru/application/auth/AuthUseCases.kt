@@ -80,9 +80,3 @@ class RestoreSession @Inject constructor(
         }
     }
 }
-
-class SignOut @Inject constructor(private val sessions: SessionManager) {
-    suspend operator fun invoke(forgetAccount: Boolean) {
-        sessions.signOut(checkNotNull(sessions.active.value), forgetAccount)
-    }
-}

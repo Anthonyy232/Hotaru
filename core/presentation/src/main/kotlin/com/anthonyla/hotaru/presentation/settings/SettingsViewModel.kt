@@ -1,6 +1,5 @@
 package com.anthonyla.hotaru.presentation.settings
 
-import com.anthonyla.hotaru.application.auth.SignOut
 import com.anthonyla.hotaru.application.ports.AudioMode
 import com.anthonyla.hotaru.application.ports.ClientInfo
 import com.anthonyla.hotaru.application.ports.SegmentAction
@@ -44,8 +43,7 @@ sealed interface SettingsIntent {
 class SettingsViewModel(
     @Assisted scope: CoroutineScope,
     private val store: SettingsStore,
-    sessions: SessionManager,
-    private val signOut: SignOut,
+    private val sessions: SessionManager,
     client: ClientInfo,
 ) : ViewModel<SettingsState, SettingsIntent>(SettingsState(appVersion = client.version), scope) {
 
@@ -64,7 +62,7 @@ class SettingsViewModel(
     override fun onIntent(intent: SettingsIntent) {
         when (intent) {
             is SettingsIntent.Update -> launch { store.update(intent.transform) }
-            is SettingsIntent.SignOut -> signOutJob = signOutJob?.takeIf { it.isActive } ?: launch { signOut(intent.forget) }
+            is SettingsIntent.SignOut -> signOutJob = signOutJob?.takeIf { it.isActive } ?: launch { sessions.active.value?.let { sessions.signOut(it, intent.forget) } }
         }
     }
 }
