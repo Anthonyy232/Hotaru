@@ -4,6 +4,7 @@ import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.ports.PlayerState
 import com.anthonyla.hotaru.application.ports.ServerEvent
 import com.anthonyla.hotaru.domain.StageMode
+import com.anthonyla.hotaru.presentation.connect.ServerPickerIntent
 import com.anthonyla.hotaru.presentation.player.PlayerIntent
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
@@ -118,6 +119,24 @@ class AppShellModelTest {
         assertEquals(listOf(messages.last()), notices())
         advanceTimeBy(3.seconds); runCurrent()
         assertTrue(notices().isEmpty())
+    }
+
+    @Test
+    fun `a screen's effects reach the shell with no window showing, until its entry leaves the stack`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val shell = shell(h)
+        fun routes() = shell.backStack.stack.value.map { it.route }
+        val picker = shell.viewModel(shell.backStack.stack.value.single()) { serverPickerViewModel(h) }
+        picker.onIntent(ServerPickerIntent.AddressChanged("fake"))
+        picker.onIntent(ServerPickerIntent.Connect)
+        runCurrent()
+        val server = picker.state.value.servers.single()
+        assertEquals(listOf(Route.ServerPicker, Route.SignIn(server)), routes())
+
+        shell.backStack.replaceAll(Route.Home)
+        picker.onIntent(ServerPickerIntent.Pick(server))
+        runCurrent()
+        assertEquals(listOf<Route>(Route.Home), routes())
     }
 
     @Test

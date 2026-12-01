@@ -65,7 +65,6 @@ import com.anthonyla.hotaru.presentation.settings.SettingsViewModel
 import com.anthonyla.hotaru.presentation.ShellNotice
 import com.anthonyla.hotaru.presentation.showsTabBar
 import com.anthonyla.hotaru.presentation.tabSelection
-import com.anthonyla.hotaru.presentation.ViewModel
 import com.anthonyla.hotaru.ui.kit.glass
 import com.anthonyla.hotaru.ui.kit.HotaruColors
 import com.anthonyla.hotaru.ui.kit.HotaruDimens
@@ -80,7 +79,6 @@ import com.meta.spatial.uiset.theme.icons.regular.Settings
 import com.meta.spatial.uiset.theme.icons.SpatialIcons
 import com.meta.spatial.uiset.theme.SpatialTheme
 import kotlin.time.Duration.Companion.milliseconds
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 
 /** The screens' view model factories, implemented by the app graph. */
@@ -92,14 +90,6 @@ interface ScreenViewModels {
     val detail: DetailViewModel.Factory
     val search: SearchViewModel.Factory
     val settings: SettingsViewModel.Factory
-}
-
-/** The entry keeps its view model while it is on the back stack; the shell takes its effects while it shows. */
-@Composable
-private fun <VM : ViewModel<*, *>> AppShellModel.screenViewModel(entry: BackStackEntry, create: (CoroutineScope) -> VM): VM {
-    val vm = entry.viewModel(create)
-    LaunchedEffect(vm) { vm.effects.collect(::handle) }
-    return vm
 }
 
 /**
@@ -152,13 +142,13 @@ private fun SavedUi(entry: BackStackEntry, content: @Composable () -> Unit) {
 @Composable
 private fun Screen(shell: AppShellModel, viewModels: ScreenViewModels, entry: BackStackEntry) {
     when (val route = entry.route) {
-        Route.ServerPicker -> ServerPickerScreen(shell.screenViewModel(entry) { viewModels.serverPicker.create(it) })
-        is Route.SignIn -> SignInScreen(shell.screenViewModel(entry) { viewModels.signIn.create(it, route.server) }, onBack = shell::back)
-        Route.Home -> HomeScreen(shell.screenViewModel(entry) { viewModels.home.create(it) })
-        is Route.View -> LibraryViewScreen(shell.screenViewModel(entry) { viewModels.libraryView.create(it, route.view) })
-        is Route.Item -> DetailScreen(shell.screenViewModel(entry) { viewModels.detail.create(it, route.itemId) }, onBack = shell::back)
-        Route.Search -> SearchScreen(shell.screenViewModel(entry) { viewModels.search.create(it) })
-        Route.Settings -> SettingsScreen(shell.screenViewModel(entry) { viewModels.settings.create(it) })
+        Route.ServerPicker -> ServerPickerScreen(shell.viewModel(entry) { viewModels.serverPicker.create(it) })
+        is Route.SignIn -> SignInScreen(shell.viewModel(entry) { viewModels.signIn.create(it, route.server) }, onBack = shell::back)
+        Route.Home -> HomeScreen(shell.viewModel(entry) { viewModels.home.create(it) })
+        is Route.View -> LibraryViewScreen(shell.viewModel(entry) { viewModels.libraryView.create(it, route.view) })
+        is Route.Item -> DetailScreen(shell.viewModel(entry) { viewModels.detail.create(it, route.itemId) }, onBack = shell::back)
+        Route.Search -> SearchScreen(shell.viewModel(entry) { viewModels.search.create(it) })
+        Route.Settings -> SettingsScreen(shell.viewModel(entry) { viewModels.settings.create(it) })
     }
 }
 
