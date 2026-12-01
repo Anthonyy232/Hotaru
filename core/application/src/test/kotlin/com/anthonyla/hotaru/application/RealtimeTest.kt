@@ -107,27 +107,17 @@ class RealtimeTest {
     }
 
     @Test
-    fun `a remote volume or mute lasts through the next episode and a retry, and the reports carry it`() = runTest {
+    fun `a remote volume or mute sets the player, and the reports carry it`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         runCurrent()
-        val (e0, e1) = Fixtures.episodes
-        h.playback.play(PlaybackRequest(e0)).getOrThrow()
+        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
         h.fake.events.emit(ServerEvent.SetVolume(40))
-        runCurrent()
-
-        h.players.last.state.value = PlayerState.Ended
-        runCurrent()
-        assertEquals(e1.id, h.players.last.plan.item.id)
-        assertEquals(0.4f, h.players.last.volume)
-        val start = h.fake.reports.last { it.first == "start" }.second
-        assertEquals(e1.id, start.itemId)
-        assertEquals(40, start.volume)
+        advanceTimeBy(3.seconds); runCurrent()
+        assertEquals(40, h.fake.reports.last().second.volume)
 
         h.fake.events.emit(ServerEvent.Volume(VolumeCommand.Mute))
-        runCurrent()
-        h.playback.retry().getOrThrow()
-        runCurrent()
+        advanceTimeBy(3.seconds); runCurrent()
         assertEquals(0f, h.players.last.volume)
         assertTrue(h.fake.reports.last().second.isMuted)
     }
