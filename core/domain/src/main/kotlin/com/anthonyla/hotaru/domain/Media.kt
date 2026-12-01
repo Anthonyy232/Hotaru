@@ -95,8 +95,9 @@ data class PlaybackPlan(
     val isHls: Boolean get() = isServerStream && source.transcodingProtocol == TranscodingProtocol.Hls
     /** The audio the delivered media carries, in its order: a server stream carries only the plan's. */
     val deliveredAudio: List<AudioStream> get() = if (isServerStream) source.audioStreams.filter { it.index == audioStreamIndex } else source.audioStreams
-    /** The subtitles inside the delivered media, in its order; [externalSubtitles] are side-loaded after them. */
-    val streamSubtitles: List<SubtitleStream> get() = source.subtitleStreams.filter { it.delivery == SubtitleDelivery.Embed || it.delivery == SubtitleDelivery.Hls }
+    /** The subtitles the player lists, in its order: the delivered media's, then the side-loaded [externalSubtitles]. */
+    val playerSubtitles: List<SubtitleStream> get() =
+        source.subtitleStreams.filter { it.delivery == SubtitleDelivery.Embed || it.delivery == SubtitleDelivery.Hls } + externalSubtitles.map { it.stream }
     /** A screen in front of the viewer; 180 and 360 video surround them instead. */
     val isFlat: Boolean get() = projection == Projection.Rectilinear
     /** Stereo and 180/360 video only look right in the immersive cinema; flat 2D also plays in the window. */

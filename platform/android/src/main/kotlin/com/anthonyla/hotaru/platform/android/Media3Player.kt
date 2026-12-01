@@ -76,14 +76,13 @@ internal class Media3Player(
     override val tracks = MutableStateFlow(PlayerTracks())
 
     private val dataSource = DefaultDataSource.Factory(context, OkHttpDataSource.Factory(okHttp).setDefaultRequestProperties(headers))
-    private val subtitleStreams = plan.streamSubtitles + plan.externalSubtitles.map { it.stream }
     // In this mode the library only loads a styled track and its fonts into libass, for the overlay to draw from; its cue
     // mode draws each line once, so nothing animates.
     private val ass = AssHandler(AssRenderType.OVERLAY_CANVAS)
     private val assParsers = AssSubtitleParserFactory(ass)
     private val subtitleDelayUs = AtomicLong()
     // The effect costs every frame a pass through Media3's GL pipeline.
-    private val subtitleOverlay = if (subtitleStreams.isEmpty()) null else SubtitleOverlay(context, plan.stereo, plan.projection, plan.perEyeAspect, subtitleScale, ass, subtitleDelayUs)
+    private val subtitleOverlay = if (plan.playerSubtitles.isEmpty()) null else SubtitleOverlay(context, plan.stereo, plan.projection, plan.perEyeAspect, subtitleScale, ass, subtitleDelayUs)
     private val scope = CoroutineScope(Dispatchers.Main.immediate)
 
     private val player: ExoPlayer = ExoPlayer.Builder(context)
@@ -150,8 +149,8 @@ internal class Media3Player(
 
     private fun publishTracks(t: Tracks) {
         tracks.value = PlayerTracks(
-            audio = playerTracks(t, C.TRACK_TYPE_AUDIO, plan.deliveredAudio.map { it.index to it.displayTitle }, "Audio"),
-            subtitles = playerTracks(t, C.TRACK_TYPE_TEXT, subtitleStreams.map { it.index to it.displayTitle }, "Subtitle"),
+            audio = playerTracks(t, C.TRACK_TYPE_AUDIO, plan.deliveredAudio.map { it.index to it.displayTitle }),
+            subtitles = playerTracks(t, C.TRACK_TYPE_TEXT, plan.playerSubtitles.map { it.index to it.displayTitle }),
         )
     }
 
@@ -159,7 +158,7 @@ internal class Media3Player(
      * Supported tracks of [type] that pair with a server stream. Every track, supported or not, pairs in order with one of
      * [streams]; tracks past them (captions inside the video) have no server index to select them by.
      */
-    private fun playerTracks(t: Tracks, type: Int, streams: List<Pair<Int, String?>>, fallbackLabel: String): List<PlayerTrack> {
+    private fun playerTracks(t: Tracks, type: Int, streams: List<Pair<Int, String?>>): List<PlayerTrack> {
         val result = mutableListOf<PlayerTrack>()
         var paired = 0
         t.groups.forEachIndexed { gi, group ->
@@ -168,7 +167,7 @@ internal class Media3Player(
                 val (index, title) = streams.getOrNull(paired++) ?: break
                 if (!group.isTrackSupported(i)) continue
                 val f = group.getTrackFormat(i)
-                result += PlayerTrack("$gi:$i", title ?: f.label ?: f.language ?: "$fallbackLabel ${result.size + 1}", group.isTrackSelected(i), index)
+                result += PlayerTrack("$gi:$i", title ?: f.label ?: f.language, index)
             }
         }
         return result

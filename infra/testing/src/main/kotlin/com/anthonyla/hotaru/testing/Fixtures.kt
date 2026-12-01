@@ -95,7 +95,8 @@ object Fixtures {
                 index = 3, language = "eng", delivery = SubtitleDelivery.External, displayTitle = "English",
                 deliveryUrl = OpaqueUrl("/Videos/${item.id.value}/src-${item.id.value}/Subtitles/3/0/Stream.srt"), deliveryFormat = TextSubtitleFormat.SubRip,
             ),
-            SubtitleStream(index = 4, language = "eng", delivery = SubtitleDelivery.Embed, displayTitle = "English (PGS)"),
+            // A server stream burns picture subtitles in.
+            SubtitleStream(index = 4, language = "eng", delivery = if (directPlay) SubtitleDelivery.Embed else SubtitleDelivery.Encode, displayTitle = "English (PGS)"),
         ),
         defaultAudioStreamIndex = 1,
         defaultSubtitleStreamIndex = null,

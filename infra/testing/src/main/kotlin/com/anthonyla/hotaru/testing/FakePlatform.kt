@@ -107,12 +107,7 @@ class FakeMediaPlayer(val plan: PlaybackPlan, val headers: Map<String, String>) 
     override val position = MutableStateFlow(plan.startAt)
     override val duration = MutableStateFlow(plan.runtime)
     override val buffered = MutableStateFlow(Ticks.ZERO)
-    override val tracks = MutableStateFlow(
-        PlayerTracks(
-            audio = plan.deliveredAudio.map { PlayerTrack("a${it.index}", it.displayTitle ?: "Audio ${it.index}", false, it.index) },
-            subtitles = (plan.streamSubtitles + plan.externalSubtitles.map { it.stream }).map { PlayerTrack("s${it.index}", it.displayTitle ?: "Sub ${it.index}", false, it.index) },
-        ),
-    )
+    override val tracks = MutableStateFlow(PlayerTracks())
 
     var target: VideoRenderTarget? = null
     var released = false
@@ -129,7 +124,7 @@ class FakeMediaPlayer(val plan: PlaybackPlan, val headers: Map<String, String>) 
 
     override fun renderTo(target: VideoRenderTarget?) { this.target = target }
     override fun play() { if (!released) state.value = PlayerState.Playing }
-    override fun pause() { if (state.value is PlayerState.Playing) state.value = PlayerState.Paused }
+    override fun pause() { if (state.value.let { it is PlayerState.Playing || it is PlayerState.Buffering || it is PlayerState.Loading }) state.value = PlayerState.Paused }
     override fun seekTo(position: Ticks) { this.position.value = position }
     override fun selectAudio(trackId: String) { selectedAudio = trackId }
     override fun selectSubtitle(trackId: String?) { selectedSubtitle = trackId }
@@ -140,6 +135,14 @@ class FakeMediaPlayer(val plan: PlaybackPlan, val headers: Map<String, String>) 
     override fun release() { released = true; state.value = PlayerState.Idle }
 
     fun advance(by: Duration) { position.value = position.value + by }
+
+    /** What the real player does once it has read the media: lists the plan's tracks. */
+    fun listTracks() {
+        tracks.value = PlayerTracks(
+            audio = plan.deliveredAudio.map { PlayerTrack("a${it.index}", it.displayTitle, it.index) },
+            subtitles = plan.playerSubtitles.map { PlayerTrack("s${it.index}", it.displayTitle, it.index) },
+        )
+    }
 }
 
 class FakePlayerFactory : PlayerFactory {

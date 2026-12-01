@@ -5,6 +5,7 @@ import com.anthonyla.hotaru.application.onFailure
 import com.anthonyla.hotaru.application.playback.PlaybackCoordinator
 import com.anthonyla.hotaru.application.playback.PlaybackExtras
 import com.anthonyla.hotaru.application.playback.PlaySession
+import com.anthonyla.hotaru.application.playback.TrackSelection
 import com.anthonyla.hotaru.application.playback.seekBy
 import com.anthonyla.hotaru.application.playback.togglePlayPause
 import com.anthonyla.hotaru.application.ports.PlaybackFailure
@@ -31,6 +32,7 @@ import jakarta.inject.Inject
 import jakarta.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -54,6 +56,7 @@ data class PlayerUiState(
     val duration: Ticks? = null,
     val buffered: Ticks = Ticks.ZERO,
     val tracks: PlayerTracks = PlayerTracks(),
+    val selectedTracks: TrackSelection? = null,
     val controlsVisible: Boolean = true,
     val extras: PlaybackExtras = PlaybackExtras(),
     val activeSegment: MediaSegment? = null,
@@ -92,15 +95,21 @@ data class PlayerUiState(
     /** A server stream carries only the tracks chosen for it, so it offers all of its source's and restarts to switch. */
     private val serverStream: PlaybackPlan? get() = plan?.takeIf { it.isServerStream }
 
-    val audioOptions: List<TrackOption> get() = serverStream?.let { p ->
-        p.source.audioStreams.mapIndexed { i, s -> TrackOption(s.displayTitle ?: "Audio ${i + 1}", s.index == p.audioStreamIndex, PlayerIntent.SelectAudio(s.index)) }
-    } ?: tracks.audio.map { TrackOption(it.label, it.selected, PlayerIntent.SelectAudio(it.serverStreamIndex)) }
+    // Nothing to pick until the session knows what plays: a pick before then would be dropped.
+    val audioOptions: List<TrackOption> get() {
+        val selected = selectedTracks ?: return emptyList()
+        return trackOptions(
+            serverStream?.source?.audioStreams?.map { it.index to it.displayTitle } ?: tracks.audio.map { it.serverStreamIndex to it.title },
+            "Audio", selected.audio, PlayerIntent::SelectAudio,
+        )
+    }
 
     val subtitleOptions: List<TrackOption> get() {
-        val subtitles = serverStream?.let { p ->
-            p.source.subtitleStreams.mapIndexed { i, s -> TrackOption(s.displayTitle ?: "Subtitle ${i + 1}", s.index == p.subtitleStreamIndex, PlayerIntent.SelectSubtitle(s.index)) }
-        } ?: tracks.subtitles.map { TrackOption(it.label, it.selected, PlayerIntent.SelectSubtitle(it.serverStreamIndex)) }
-        return listOf(TrackOption("Off", subtitles.none { it.selected }, PlayerIntent.SelectSubtitle(null))) + subtitles
+        val selected = selectedTracks ?: return emptyList()
+        return listOf(TrackOption("Off", selected.subtitle == null, PlayerIntent.SelectSubtitle(null))) + trackOptions(
+            serverStream?.source?.subtitleStreams?.map { it.index to it.displayTitle } ?: tracks.subtitles.map { it.serverStreamIndex to it.title },
+            "Subtitle", selected.subtitle, PlayerIntent::SelectSubtitle,
+        )
     }
 
     val canWatchInImmersive: Boolean get() = stage.mode == StageMode.Window
@@ -113,7 +122,7 @@ data class PlayerUiState(
     val isTranscoding: Boolean get() = plan?.method == PlayMethod.Transcode
 
     /** Only subtitles the player draws can move; ones the server put in the picture cannot. */
-    val canDelaySubtitles: Boolean get() = tracks.subtitles.any { it.selected }
+    val canDelaySubtitles: Boolean get() = tracks.subtitles.any { it.serverStreamIndex == selectedTracks?.subtitle }
     val subtitleDelayText: String get() = "%+.2f s".format(Locale.ROOT, subtitleDelay.toDouble(DurationUnit.SECONDS))
 
     /** Screen width as a 0..1 position between [ScreenGeometry.MIN_WIDTH_METERS] and [ScreenGeometry.MAX_WIDTH_METERS]. */
@@ -124,6 +133,10 @@ data class PlayerUiState(
 }
 
 private const val SCREEN_WIDTH_SPAN = ScreenGeometry.MAX_WIDTH_METERS - ScreenGeometry.MIN_WIDTH_METERS
+
+/** Server streams by index and title; an untitled one is numbered by its place in [streams]. */
+private fun trackOptions(streams: List<Pair<Int, String?>>, kind: String, selected: Int?, intent: (Int) -> PlayerIntent) =
+    streams.mapIndexed { i, (index, title) -> TrackOption(title ?: "$kind ${i + 1}", index == selected, intent(index)) }
 
 private fun failureMessage(failure: PlaybackFailure): String = when (failure) {
     PlaybackFailure.Network -> "Lost the connection to the server."
@@ -235,16 +248,15 @@ class PlayerViewModel @Inject constructor(
         restartHideWait()
         val p = session.player
         val snapshots = combine(p.state, p.position, p.duration, p.buffered, p.tracks, ::Snapshot)
-        combine(snapshots, session.extras, session.activeSegment, ::Triple)
-            .collectLatest { (snap, extras, seg) ->
-                update {
-                    val failed = snap.state is PlayerState.Error && it.playerState !is PlayerState.Error
-                    it.copy(
-                        playerState = snap.state, position = snap.position, duration = snap.duration, buffered = snap.buffered, tracks = snap.tracks,
-                        extras = extras, activeSegment = seg, controlsVisible = it.controlsVisible || failed,
-                    )
-                }
+        combine(snapshots, session.extras, session.activeSegment, session.selection) { snap, extras, seg, selection ->
+            update {
+                val failed = snap.state is PlayerState.Error && it.playerState !is PlayerState.Error
+                it.copy(
+                    playerState = snap.state, position = snap.position, duration = snap.duration, buffered = snap.buffered, tracks = snap.tracks,
+                    selectedTracks = selection, extras = extras, activeSegment = seg, controlsVisible = it.controlsVisible || failed,
+                )
             }
+        }.collect()
     }
 
     private data class Snapshot(val state: PlayerState, val position: Ticks, val duration: Ticks?, val buffered: Ticks, val tracks: PlayerTracks)
