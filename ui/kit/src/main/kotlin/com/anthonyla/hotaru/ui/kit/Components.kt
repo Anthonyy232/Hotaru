@@ -185,7 +185,10 @@ fun ToggleIconButton(icon: ImageVector, label: String, checked: Boolean, onClick
 
 /** One of a group's options, filled while it is the chosen one. */
 fun Modifier.selectableFill(selected: Boolean, shape: Shape, role: Role, onClick: () -> Unit): Modifier =
-    clip(shape).background(if (selected) HotaruColors.FillSelected else Color.Transparent).selectable(selected, role = role, onClick = onClick)
+    filledWhen(selected, shape).selectable(selected, role = role, onClick = onClick)
+
+internal fun Modifier.filledWhen(selected: Boolean, shape: Shape): Modifier =
+    clip(shape).background(if (selected) HotaruColors.FillSelected else Color.Transparent)
 
 @Composable
 fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit, role: Role = Role.RadioButton) {
