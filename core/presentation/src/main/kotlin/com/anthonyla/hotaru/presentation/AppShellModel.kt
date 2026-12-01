@@ -74,7 +74,7 @@ class AppShellModel @Inject constructor(
             realtime.notices.collect { n ->
                 when (n) {
                     is RealtimeNotice.Message -> notice(n.header, n.text)
-                    RealtimeNotice.ServerRestarting -> notice(null, "Server is restarting")
+                    RealtimeNotice.ServerRestarting -> notice(null, "The server is restarting.")
                     RealtimeNotice.LibraryChanged -> refreshViews()
                     RealtimeNotice.Connected -> if (_state.value.views.isEmpty()) refreshViews()
                 }

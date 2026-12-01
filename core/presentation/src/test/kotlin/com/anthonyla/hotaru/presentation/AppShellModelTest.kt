@@ -104,7 +104,7 @@ class AppShellModelTest {
         fun notices() = shell.state.value.notices
         h.fake.events.emit(ServerEvent.ServerStopping)
         runCurrent()
-        assertEquals(listOf(ShellNotice(null, "Server is restarting")), notices())
+        assertEquals(listOf(ShellNotice(null, "The server is restarting.")), notices())
 
         val messages = (1..5).map { ShellNotice("Admin", "Message $it") }
         fun send(message: ShellNotice) = h.fake.events.tryEmit(ServerEvent.DisplayMessage(message.header, message.text))
