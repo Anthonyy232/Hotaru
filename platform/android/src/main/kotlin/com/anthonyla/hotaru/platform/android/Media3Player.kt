@@ -167,7 +167,7 @@ internal class Media3Player(
                 val (index, title) = streams.getOrNull(paired++) ?: break
                 if (!group.isTrackSupported(i)) continue
                 val f = group.getTrackFormat(i)
-                result += PlayerTrack("$gi:$i", title ?: f.label ?: f.language ?: "$fallbackLabel ${result.size + 1}", group.isTrackSelected(i), index)
+                result += PlayerTrack("$gi:$i", title ?: f.label ?: f.language ?: "$fallbackLabel ${result.size + 1}", index)
             }
         }
         return result

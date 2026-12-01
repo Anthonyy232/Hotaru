@@ -139,8 +139,8 @@ class FakeMediaPlayer(val plan: PlaybackPlan, val headers: Map<String, String>) 
     /** What the real player does once it has read the media: lists the plan's tracks. */
     fun listTracks() {
         tracks.value = PlayerTracks(
-            audio = plan.deliveredAudio.map { PlayerTrack("a${it.index}", it.displayTitle ?: "Audio ${it.index}", false, it.index) },
-            subtitles = plan.playerSubtitles.map { PlayerTrack("s${it.index}", it.displayTitle ?: "Sub ${it.index}", false, it.index) },
+            audio = plan.deliveredAudio.map { PlayerTrack("a${it.index}", it.displayTitle ?: "Audio ${it.index}", it.index) },
+            subtitles = plan.playerSubtitles.map { PlayerTrack("s${it.index}", it.displayTitle ?: "Sub ${it.index}", it.index) },
         )
     }
 }

@@ -10,6 +10,7 @@ import com.anthonyla.hotaru.domain.SubtitleChoice
 import com.anthonyla.hotaru.domain.ticks
 import com.anthonyla.hotaru.presentation.player.PlayerIntent
 import com.anthonyla.hotaru.presentation.player.PlayerUiState
+import com.anthonyla.hotaru.presentation.player.TrackOption
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
 import com.anthonyla.hotaru.testing.getOrThrow
@@ -39,6 +40,7 @@ class PlayerViewModelTest {
         val vm = playerViewModel(h)
         h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
         val player = h.players.last
+        player.listTracks()
         player.duration.value = 100.minutes.ticks
         runCurrent()
         assertEquals(listOf(0f, 0.2f, 0.4f, 0.6f, 0.8f), vm.state.value.chapterFractions)
@@ -158,15 +160,48 @@ class PlayerViewModelTest {
         h.fake.directPlay = false
         val vm = playerViewModel(h)
         h.playback.play(PlaybackRequest(Fixtures.neonTide, subtitles = SubtitleChoice.Stream(4))).getOrThrow()
+        h.players.last.listTracks()
         runCurrent()
         assertEquals(listOf("English - EAC3 5.1", "French - AAC"), vm.state.value.audioOptions.map { it.label })
         assertEquals("English (PGS)", vm.state.value.subtitleOptions.single { it.selected }.label)
+        assertEquals("a1", h.players.last.selectedAudio)
+        assertNull(h.players.last.selectedSubtitle, "the server put these subtitles in the picture")
+        assertFalse(vm.state.value.canDelaySubtitles)
 
         vm.onIntent(vm.state.value.audioOptions.last().intent)
         runCurrent()
         assertEquals(2, h.players.last.plan.audioStreamIndex)
         assertEquals("French - AAC", vm.state.value.audioOptions.single { it.selected }.label)
         assertEquals("English (PGS)", vm.state.value.subtitleOptions.single { it.selected }.label)
+    }
+
+    @Test
+    fun `direct play offers tracks once the player lists them, marks the ones it plays, and only subtitles it draws can be delayed`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val vm = playerViewModel(h)
+        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        runCurrent()
+        assertTrue(vm.state.value.audioOptions.isEmpty())
+        assertTrue(vm.state.value.subtitleOptions.isEmpty(), "no Off to tap before the player has tracks")
+        h.players.last.listTracks()
+        runCurrent()
+        fun selected(options: List<TrackOption>) = options.single { it.selected }.label
+        assertEquals("English - EAC3 5.1", selected(vm.state.value.audioOptions))
+        assertEquals("Off", selected(vm.state.value.subtitleOptions))
+        assertFalse(vm.state.value.canDelaySubtitles)
+
+        vm.onIntent(PlayerIntent.SelectSubtitle(3))
+        vm.onIntent(PlayerIntent.SelectAudio(2))
+        runCurrent()
+        assertEquals("French - AAC", selected(vm.state.value.audioOptions))
+        assertEquals("English", selected(vm.state.value.subtitleOptions))
+        assertTrue(vm.state.value.canDelaySubtitles)
+
+        vm.onIntent(PlayerIntent.SelectSubtitle(null))
+        runCurrent()
+        assertEquals("Off", selected(vm.state.value.subtitleOptions))
+        assertFalse(vm.state.value.canDelaySubtitles)
     }
 
     @Test
