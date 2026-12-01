@@ -34,14 +34,12 @@ data class EpisodeRowContent(
     val card: MediaCardContent,
     val title: String,
     val runtime: String?,
-    val overview: String?,
 ) {
     companion object {
         fun of(episode: Episode): EpisodeRowContent = EpisodeRowContent(
             card = MediaCardContent.of(episode).copy(overlayCode = null),
             title = episode.indexNumber?.let { "$it. ${episode.name}" } ?: episode.name,
             runtime = DisplayTitles.runtime(episode.runtime),
-            overview = episode.overview,
         )
     }
 }

@@ -155,7 +155,7 @@ private fun EpisodeRow(episode: Episode, onClick: () -> Unit) {
         Column(Modifier.weight(1f).padding(vertical = HotaruDimens.xs), verticalArrangement = Arrangement.spacedBy(HotaruDimens.xs)) {
             Text(content.title, style = SpatialTheme.typography.headline3Strong, maxLines = 2, overflow = TextOverflow.Ellipsis)
             content.runtime?.let { Text(it, style = SpatialTheme.typography.body2, color = HotaruColors.TextSecondary) }
-            content.overview?.let {
+            episode.overview?.let {
                 Text(it, style = SpatialTheme.typography.body2, color = HotaruColors.TextSecondary, maxLines = if (layout.wide) 3 else 2, overflow = TextOverflow.Ellipsis)
             }
         }
