@@ -23,11 +23,13 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+private const val TAG_PREFIX = "Hotaru/"   // one logcat filter covers the app
+
 @ContributesBinding(AppScope::class)
 class AndroidLogger : Logger {
-    override fun info(tag: String, message: () -> String) { Log.i("Hotaru/$tag", message()) }
-    override fun warn(tag: String, message: () -> String, error: Throwable?) { Log.w("Hotaru/$tag", message(), error) }
-    override fun error(tag: String, message: () -> String, error: Throwable?) { Log.e("Hotaru/$tag", message(), error) }
+    override fun info(tag: String, message: () -> String) { Log.i(TAG_PREFIX + tag, message()) }
+    override fun warn(tag: String, message: () -> String, error: Throwable?) { Log.w(TAG_PREFIX + tag, message(), error) }
+    override fun error(tag: String, message: () -> String, error: Throwable?) { Log.e(TAG_PREFIX + tag, message(), error) }
 }
 
 @Singleton
