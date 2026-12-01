@@ -28,8 +28,8 @@ data class MediaCardContent(
                 progress = ResumePolicy.progressFraction(item),
                 overlayCode = episode?.takeIf { landscape }?.let(DisplayTitles::episodeCode),
                 subtitle = if (episode != null) DisplayTitles.episodeContext(episode) else item.productionYear?.toString(),
-                isFavorite = item.userData?.isFavorite == true,
-                isPlayed = item.userData?.isPlayed == true,
+                isFavorite = item.isFavorite,
+                isPlayed = item.isPlayed,
                 unplayedCount = item.userData?.unplayedItemCount?.takeIf { it > 0 }?.toString(),
             )
         }

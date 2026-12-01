@@ -44,8 +44,8 @@ data class DetailState(
 
     val nextUp: Episode? get() = episodes.nextUp()
     val summary: ItemSummary? get() = item?.let(ItemSummary::of)
-    val isFavorite: Boolean get() = item?.userData?.isFavorite == true
-    val isPlayed: Boolean get() = item?.userData?.isPlayed == true
+    val isFavorite: Boolean get() = item?.isFavorite == true
+    val isPlayed: Boolean get() = item?.isPlayed == true
     val playTarget: MediaItem? get() {
         val item = item ?: return null
         return if (item.isPlayable) item else nextUp ?: children.firstOrNull { it.isPlayable }
