@@ -240,6 +240,8 @@ class PlaybackTest {
         session.skipActiveSegment()
         assertEquals(90.seconds.ticks, player.position.value)
         assertNull(session.activeSegment.value)
+        player.position.value = 50.seconds.ticks; runCurrent()
+        assertNull(session.activeSegment.value, "seeking back into a skipped intro doesn't prompt again")
         h.playback.stop()
 
         h.settings.update { it.copy(introAction = SegmentAction.Skip) }
@@ -249,6 +251,17 @@ class PlaybackTest {
         player.position.value = 45.seconds.ticks; runCurrent()
         assertNull(session.activeSegment.value)
         assertEquals(90.seconds.ticks, player.position.value)
+        player.position.value = 50.seconds.ticks; runCurrent()
+        assertEquals(50.seconds.ticks, player.position.value, "seeking back into a skipped intro doesn't skip it again")
+        h.playback.stop()
+
+        h.settings.update { it.copy(introAction = SegmentAction.Ignore) }
+        session = h.playback.play(PlaybackRequest(episode)).getOrThrow()
+        player = h.players.last
+        runCurrent()
+        player.position.value = 45.seconds.ticks; runCurrent()
+        assertNull(session.activeSegment.value)
+        assertEquals(45.seconds.ticks, player.position.value)
     }
 
     @Test
