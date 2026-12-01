@@ -301,4 +301,12 @@ class AuthAndServersTest {
         assertEquals(SessionEvent.SignedOut(server, forgotAccount = true), h.sessions.events.value)
         assertIs<AppError.Unauthorized>(assertIs<Outcome.Failure>(h.restoreSession()).error)
     }
+
+    @Test
+    fun `an account stored without its server leaves nothing to restore`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.accounts.upsert(Account(ServerId("gone"), UserId("user-quest"), "Quest", DeviceId("device")), h.clock.now())
+
+        assertIs<AppError.Unauthorized>(assertIs<Outcome.Failure>(h.restoreSession()).error)
+    }
 }
