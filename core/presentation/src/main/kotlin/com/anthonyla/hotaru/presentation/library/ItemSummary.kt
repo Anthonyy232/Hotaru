@@ -6,6 +6,9 @@ import com.anthonyla.hotaru.domain.MediaItem
 import com.anthonyla.hotaru.domain.Movie
 import java.util.Locale
 
+private const val MAX_GENRES = 3
+private const val MAX_CAST = 6
+
 data class ItemSummary(
     val title: String,
     val episodeTitle: String?,
@@ -32,8 +35,8 @@ data class ItemSummary(
                 officialRating = item.officialRating,
                 communityRating = item.communityRating?.let { "★ %.1f".format(Locale.ROOT, it) },
                 is3D = (item as? Movie)?.video3DFormat != null,
-                genres = item.genres.take(3).joinToString(" · ").ifEmpty { null },
-                cast = item.people.take(6).joinToString("  ·  ") { p -> p.role?.let { "${p.name} as $it" } ?: p.name }.ifEmpty { null },
+                genres = item.genres.take(MAX_GENRES).joinToString(" · ").ifEmpty { null },
+                cast = item.people.take(MAX_CAST).joinToString("  ·  ") { p -> p.role?.let { "${p.name} as $it" } ?: p.name }.ifEmpty { null },
             )
         }
     }

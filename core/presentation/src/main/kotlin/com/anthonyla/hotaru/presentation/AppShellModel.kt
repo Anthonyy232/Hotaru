@@ -28,6 +28,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.seconds
 
+private const val MAX_NOTICES = 3
+private val NOTICE_LIFETIME = 6.seconds
+
 data class ShellNotice(val header: String?, val text: String)
 
 /** [views] are the signed-in user's libraries for the tab bar; empty while offline. */
@@ -125,9 +128,9 @@ class AppShellModel @Inject constructor(
 
     private fun notice(header: String?, text: String) {
         val n = ShellNotice(header, text)
-        _state.update { it.copy(notices = (it.notices + n).takeLast(3)) }
+        _state.update { it.copy(notices = (it.notices + n).takeLast(MAX_NOTICES)) }
         scope.launch {
-            delay(6.seconds)
+            delay(NOTICE_LIFETIME)
             _state.update { st -> st.copy(notices = st.notices - n) }
         }
     }

@@ -75,7 +75,9 @@ class JellyfinConnectionFactory(
     override fun discover(): Flow<DiscoveredServer> =
         jellyfin.discovery.discoverLocalServers()
             .map { DiscoveredServer(id = it.id, name = it.name, address = it.address) }
-            .catch { e -> logger.warn("Discovery", { "local discovery failed: ${e.message}" }, e) }
+            .catch { e -> logger.warn(TAG, { "local discovery failed: ${e.message}" }, e) }
+
+    companion object { private const val TAG = "Discovery" }
 }
 
 internal class JellyfinServerConnection(
