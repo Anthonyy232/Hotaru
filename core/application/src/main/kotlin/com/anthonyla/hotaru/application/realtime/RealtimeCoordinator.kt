@@ -26,6 +26,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.seconds
 
+private val REWIND_STEP = 10.seconds
+private val FAST_FORWARD_STEP = 30.seconds
+
 sealed interface RealtimeNotice {
     data class Message(val header: String?, val text: String) : RealtimeNotice
     data object LibraryChanged : RealtimeNotice
@@ -110,8 +113,8 @@ class RealtimeCoordinator @Inject constructor(
             PlaystateCommand.Unpause -> player?.play()
             PlaystateCommand.PlayPause -> player?.togglePlayPause()
             PlaystateCommand.Seek -> event.seekTo?.let { player?.seekTo(it) }
-            PlaystateCommand.Rewind -> player?.seekBy((-10).seconds)
-            PlaystateCommand.FastForward -> player?.seekBy(30.seconds)
+            PlaystateCommand.Rewind -> player?.seekBy(-REWIND_STEP)
+            PlaystateCommand.FastForward -> player?.seekBy(FAST_FORWARD_STEP)
             PlaystateCommand.NextTrack -> playback.next()
             PlaystateCommand.PreviousTrack -> player?.seekTo(Ticks.ZERO)
         }
