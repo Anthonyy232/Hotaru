@@ -19,6 +19,7 @@ import com.anthonyla.hotaru.presentation.player.PlayerViewModel
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.asStateFlow
@@ -93,6 +94,12 @@ class AppShellModel @Inject constructor(
             }
         }
     }
+
+    /** [entry]'s view model; the shell takes its effects for as long as the entry is on the stack, shown or not. */
+    fun <VM : ViewModel<*, *>> viewModel(entry: BackStackEntry, create: (CoroutineScope) -> VM): VM =
+        entry.viewModel { entryScope ->
+            create(entryScope).also { vm -> entryScope.launch(start = CoroutineStart.UNDISPATCHED) { vm.effects.collect(::handle) } }
+        }
 
     /** Controller B / system Back: the player while something plays, else the back stack; it never leaves the app. */
     fun back() {

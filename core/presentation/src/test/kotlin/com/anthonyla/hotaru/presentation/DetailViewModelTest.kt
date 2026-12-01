@@ -69,16 +69,14 @@ class DetailViewModelTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         val shell = shell(h)
-        val vm = detailViewModel(h, Fixtures.auroraDrift.id)
-        val effects = effectsOf(vm)
+        shell.backStack.push(Route.Item(Fixtures.auroraDrift.id))
+        val vm = shell.viewModel(shell.backStack.stack.value.last()) { detailViewModel(h, Fixtures.auroraDrift.id) }
         runCurrent()
         vm.onIntent(DetailIntent.Play)
-        shell.handle(effects.last())
         runCurrent()
         assertEquals(Fixtures.auroraDrift.userData?.resumePosition, h.playback.current.value?.plan?.startAt)
 
         vm.onIntent(DetailIntent.PlayFromStart)
-        shell.handle(effects.last())
         runCurrent()
         assertEquals(Ticks.ZERO, h.playback.current.value?.plan?.startAt)
     }
