@@ -76,6 +76,7 @@ class FakeServer {
         PlaybackInfoResult.Playable(listOf(Fixtures.source(item, directPlay = directPlay)), PlaySessionId("ps-${item.id.value}"))
     }
     var failNetwork = false
+    var failNextUp = false
     var lastPlaybackInfo: PlaybackInfoRequest? = null
     var views: suspend () -> List<LibraryView> = { Fixtures.views }
     var playbackInfoDelay = Duration.ZERO
@@ -181,6 +182,7 @@ private class FakeServerConnection(
         override suspend fun item(id: ItemId): Outcome<MediaItem> = authed { fake.items[id] ?: fail(AppError.NotFound) }
         override suspend fun resume(limit: Int): Outcome<List<MediaItem>> = authed { fake.items.values.filter { it.userData?.resumePosition != null }.take(limit) }
         override suspend fun nextUp(limit: Int): Outcome<List<MediaItem>> = authed {
+            if (fake.failNextUp) fail(AppError.Network("fake next up"))
             fake.items.values.filterIsInstance<Episode>().filterNot { it.isPlayed }.sortedBy { it.indexNumber }.take(1)
         }
         override suspend fun latest(viewId: ItemId, limit: Int): Outcome<List<MediaItem>> = authed { fake.items.values.filter { fake.parents[it.id] == viewId }.take(limit) }

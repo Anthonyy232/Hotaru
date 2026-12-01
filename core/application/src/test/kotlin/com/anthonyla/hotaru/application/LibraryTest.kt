@@ -1,5 +1,6 @@
 package com.anthonyla.hotaru.application
 
+import com.anthonyla.hotaru.application.library.HomeRow
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
 import com.anthonyla.hotaru.testing.getOrThrow
@@ -32,5 +33,15 @@ class LibraryTest {
         h.signIn(server, "Guest", "guest").getOrThrow()
         h.fake.failNetwork = true
         assertIs<Outcome.Failure>(h.getItem(Fixtures.auroraDrift.id))
+    }
+
+    @Test
+    fun `home keeps the rows that loaded when another row fails`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.fake.failNextUp = true
+        val rows = h.loadHome().getOrThrow()
+        assertTrue(rows.none { it is HomeRow.NextUp })
+        assertTrue(rows.any { it is HomeRow.Resume })
     }
 }
