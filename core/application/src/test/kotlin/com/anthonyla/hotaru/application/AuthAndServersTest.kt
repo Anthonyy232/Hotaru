@@ -20,6 +20,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
@@ -65,6 +66,21 @@ class AuthAndServersTest {
         h.restoreSession().getOrThrow()
         SignOut(h.sessions)(forgetAccount = true)
         assertTrue(h.fake.validTokens.isEmpty())
+    }
+
+    @Test
+    fun `picking a user of a server restores that user's own token`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.signedIn()
+        val quest = h.active.account
+        val questToken = h.secure.map.values.single()
+        h.signIn(server, "Guest", "guest").getOrThrow()
+        SignOut(h.sessions)(forgetAccount = false)
+
+        h.restoreSession(server.id, quest.userId).getOrThrow()
+
+        assertEquals(quest, h.active.account)
+        assertContains(h.active.connection.playback.mediaRequestHeaders().getValue("Authorization"), questToken)
     }
 
     @Test
