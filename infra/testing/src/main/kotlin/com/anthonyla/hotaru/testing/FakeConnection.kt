@@ -148,10 +148,13 @@ private class FakeServerConnection(
         block()
     }
 
+    // Both suspend like a real request, so a cancelled caller is observable.
     override val account: AccountGateway = object : AccountGateway {
-        override suspend fun currentUser(): Outcome<Account> = authed { session.account }
+        override suspend fun currentUser(): Outcome<Account> {
+            yield()
+            return authed { session.account }
+        }
         override suspend fun logout(): Outcome<Unit> {
-            // Suspends like a real request, so a cancelled caller is observable.
             yield()
             return fake.call { fake.validTokens -= session.accessToken }
         }

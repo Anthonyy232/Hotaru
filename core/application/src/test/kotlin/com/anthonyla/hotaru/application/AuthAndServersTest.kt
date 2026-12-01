@@ -190,6 +190,28 @@ class AuthAndServersTest {
     }
 
     @Test
+    fun `a restore whose screen is cancelled on activation still records the account as used last`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.signedIn()
+        val quest = h.active.account
+        h.clock.advance(1.minutes)
+        h.signIn(server, "Guest", "guest").getOrThrow()
+        h.signOut(forgetAccount = false)
+        h.clock.advance(1.minutes)
+        val restore = launch(start = CoroutineStart.LAZY) { h.restoreSession(server.id, quest.userId) }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            h.sessions.events.first { it is SessionEvent.SignedIn }
+            restore.cancel()
+        }
+
+        restore.start()
+        runCurrent()
+
+        assertTrue(restore.isCancelled)
+        assertEquals(quest, h.accounts.lastUsed())
+    }
+
+    @Test
     fun `a 401 mid-session ends it, but not a newer session that replaced it`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val server = h.signedIn()
