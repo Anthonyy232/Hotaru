@@ -239,7 +239,6 @@ internal class JellyfinPlaybackGateway(private val api: ApiClient, private val s
                 deviceProfile = JellyfinDeviceProfile.build(request.capabilities, api.clientInfo.name),
             ),
         ).content
-        // The server opens a play session whenever it answers without an ErrorCode.
         response.errorCode?.let {
             PlaybackInfoResult.Refused(
                 when (it) {
@@ -252,8 +251,7 @@ internal class JellyfinPlaybackGateway(private val api: ApiClient, private val s
             ?: PlaybackInfoResult.Playable(response.mediaSources.map(Mappers::source), PlaySessionId(checkNotNull(response.playSessionId) { "playback info without PlaySessionId" }))
     }
 
-    // Media URLs carry no credentials: the player sends mediaRequestHeaders() on every request
-    // (manifest, segments, side-loaded subtitles) through its shared OkHttp data source.
+    // The player sends mediaRequestHeaders() to the stream's origin through its shared OkHttp data source.
     override fun directPlayUrl(itemId: ItemId, source: MediaSource): OpaqueUrl = OpaqueUrl(
         api.videoApi.getVideoStreamUrl(itemId = itemId.uuid(), static = true, mediaSourceId = source.id.value, tag = source.eTag),
     )
