@@ -129,7 +129,7 @@ class FakeMediaPlayer(val plan: PlaybackPlan, val headers: Map<String, String>) 
 
     override fun renderTo(target: VideoRenderTarget?) { this.target = target }
     override fun play() { if (!released) state.value = PlayerState.Playing }
-    override fun pause() { if (state.value is PlayerState.Playing) state.value = PlayerState.Paused }
+    override fun pause() { if (state.value.let { it is PlayerState.Playing || it is PlayerState.Buffering || it is PlayerState.Loading }) state.value = PlayerState.Paused }
     override fun seekTo(position: Ticks) { this.position.value = position }
     override fun selectAudio(trackId: String) { selectedAudio = trackId }
     override fun selectSubtitle(trackId: String?) { selectedSubtitle = trackId }
