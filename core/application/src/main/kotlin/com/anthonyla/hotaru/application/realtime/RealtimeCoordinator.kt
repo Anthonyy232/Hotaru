@@ -102,17 +102,18 @@ class RealtimeCoordinator @Inject constructor(
     }
 
     private suspend fun handlePlaystate(event: ServerEvent.Playstate) {
-        val player = playback.current.value?.player ?: return
+        // None while the next item loads.
+        val player = playback.current.value?.player
         when (event.command) {
             PlaystateCommand.Stop -> playback.stop()
-            PlaystateCommand.Pause -> player.pause()
-            PlaystateCommand.Unpause -> player.play()
-            PlaystateCommand.PlayPause -> player.togglePlayPause()
-            PlaystateCommand.Seek -> event.seekTo?.let(player::seekTo)
-            PlaystateCommand.Rewind -> player.seekBy((-10).seconds)
-            PlaystateCommand.FastForward -> player.seekBy(30.seconds)
+            PlaystateCommand.Pause -> player?.pause()
+            PlaystateCommand.Unpause -> player?.play()
+            PlaystateCommand.PlayPause -> player?.togglePlayPause()
+            PlaystateCommand.Seek -> event.seekTo?.let { player?.seekTo(it) }
+            PlaystateCommand.Rewind -> player?.seekBy((-10).seconds)
+            PlaystateCommand.FastForward -> player?.seekBy(30.seconds)
             PlaystateCommand.NextTrack -> playback.next()
-            PlaystateCommand.PreviousTrack -> player.seekTo(Ticks.ZERO)
+            PlaystateCommand.PreviousTrack -> player?.seekTo(Ticks.ZERO)
         }
     }
 

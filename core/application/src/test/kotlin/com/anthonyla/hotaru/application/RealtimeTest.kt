@@ -199,6 +199,26 @@ class RealtimeTest {
     }
 
     @Test
+    fun `a remote stop while the next episode loads stops it`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        runCurrent()
+        h.playback.play(PlaybackRequest(Fixtures.episodes[0])).getOrThrow()
+        val ended = h.players.last
+        h.fake.playbackInfoDelay = 1.seconds
+        ended.state.value = PlayerState.Ended
+        runCurrent()
+        assertTrue(h.playback.startingNext.value)
+
+        h.fake.events.emit(ServerEvent.Playstate(PlaystateCommand.Stop, null))
+        advanceTimeBy(1.seconds); runCurrent()
+
+        assertSame(ended, h.players.last)
+        assertNull(h.playback.current.value)
+        assertNull(h.stage.state.value.playing)
+    }
+
+    @Test
     fun `a remote next track plays the next episode even with autoplay off`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
