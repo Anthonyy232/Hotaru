@@ -29,6 +29,7 @@ import com.anthonyla.hotaru.domain.ImageRef
 import com.anthonyla.hotaru.domain.ImageSpec
 import com.anthonyla.hotaru.domain.ImageType
 import com.anthonyla.hotaru.domain.ItemId
+import com.anthonyla.hotaru.domain.ItemKind
 import com.anthonyla.hotaru.domain.LibraryView
 import com.anthonyla.hotaru.domain.MediaItem
 import com.anthonyla.hotaru.domain.MediaSegment
@@ -64,7 +65,6 @@ import org.jellyfin.sdk.api.client.extensions.videoApi
 import org.jellyfin.sdk.api.client.util.AuthorizationHeaderBuilder
 import org.jellyfin.sdk.model.api.AuthenticateUserByName
 import org.jellyfin.sdk.model.api.AuthenticationResult
-import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ItemFields
 import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.PlaybackErrorCode
@@ -177,7 +177,7 @@ internal class JellyfinLibraryGateway(private val api: ApiClient) : LibraryGatew
     override suspend fun item(id: ItemId): Outcome<MediaItem> = sdk { Mappers.item(api.libraryApi.getItem(id.uuid()).content) }
 
     override suspend fun resume(limit: Int): Outcome<List<MediaItem>> = sdk {
-        api.libraryApi.getResumeItems(GetResumeItemsRequest(limit = limit, fields = HOME_FIELDS, imageTypeLimit = 1, includeItemTypes = listOf(BaseItemKind.MOVIE, BaseItemKind.EPISODE, BaseItemKind.VIDEO)))
+        api.libraryApi.getResumeItems(GetResumeItemsRequest(limit = limit, fields = HOME_FIELDS, imageTypeLimit = 1, includeItemTypes = ItemKind.playableKinds.map(Mappers::sdkKind)))
             .content.items.map(Mappers::item)
     }
 
@@ -209,7 +209,7 @@ internal class JellyfinLibraryGateway(private val api: ApiClient) : LibraryGatew
         api.libraryApi.getItems(
             GetItemsRequest(
                 searchTerm = term, recursive = true, limit = limit, imageTypeLimit = 1,
-                includeItemTypes = listOf(BaseItemKind.MOVIE, BaseItemKind.SERIES, BaseItemKind.EPISODE, BaseItemKind.BOX_SET, BaseItemKind.VIDEO),
+                includeItemTypes = ItemKind.searchKinds.map(Mappers::sdkKind),
             ),
         ).content.items.map(Mappers::item)
     }
