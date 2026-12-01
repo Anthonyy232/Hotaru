@@ -74,16 +74,16 @@ object StereoRules {
         projectionTags.firstOrNull { (regex, _) -> regex.containsMatchIn(nameOrPath) }?.second ?: Projection.Rectilinear
 }
 
+private val MIN_RESUME = 30.seconds.ticks
+private val TAIL_GUARD = 2.minutes.ticks
+
 /** The server owns played/resume bookkeeping; this only decides what we offer the user. */
 object ResumePolicy {
-    private val minResume = 30.seconds.ticks
-    private val tailGuard = 2.minutes.ticks
-
     fun resumePoint(item: MediaItem): Ticks? {
         val pos = item.userData?.resumePosition ?: return null
         val runtime = item.runtime
-        if (pos < minResume) return null
-        if (runtime != null && runtime > tailGuard && pos > runtime - tailGuard) return null
+        if (pos < MIN_RESUME) return null
+        if (runtime != null && runtime > TAIL_GUARD && pos > runtime - TAIL_GUARD) return null
         return pos
     }
 
