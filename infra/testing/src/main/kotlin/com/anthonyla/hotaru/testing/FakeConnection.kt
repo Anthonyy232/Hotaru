@@ -117,7 +117,7 @@ private inline fun <T> FakeServer.call(block: () -> T): Outcome<T> {
     }
 }
 
-class FakePublicServer(private val fake: FakeServer, private val baseUrl: String) : PublicServer {
+private class FakePublicServer(private val fake: FakeServer, private val baseUrl: String) : PublicServer {
     private fun session(user: PublicUser) = Session(Account(fake.id, user.id, user.name, DeviceId("fake-device").forUser(user.id)), fake.token(user))
 
     override suspend fun info(): Outcome<ServerInfo> = fake.call {
@@ -136,7 +136,7 @@ class FakePublicServer(private val fake: FakeServer, private val baseUrl: String
     override suspend fun authenticateWithQuickConnect(secret: String): Outcome<Session> = fake.call { session(fake.users.first()) }
 }
 
-class FakeServerConnection(
+private class FakeServerConnection(
     private val fake: FakeServer,
     private val baseUrl: String,
     private val session: Session,
@@ -209,10 +209,7 @@ class FakeServerConnection(
         override fun resolveServerUrl(url: OpaqueUrl): OpaqueUrl = OpaqueUrl(baseUrl + url.value)
         override suspend fun reportStart(report: PlaybackReport): Outcome<Unit> = authed { fake.reports += "start" to report }
         override suspend fun reportProgress(report: PlaybackReport): Outcome<Unit> = authed { fake.reports += "progress" to report }
-        override suspend fun reportStopped(report: PlaybackReport): Outcome<Unit> = authed {
-            fake.reports += "stopped" to report
-            fake.updateUserData(report.itemId) { it.copy(resumePosition = report.position) }   // the server owns resume bookkeeping
-        }
+        override suspend fun reportStopped(report: PlaybackReport): Outcome<Unit> = authed { fake.reports += "stopped" to report }
         override suspend fun ping(playSessionId: PlaySessionId): Outcome<Unit> = authed { fake.pings += playSessionId }
         override fun mediaRequestHeaders(): Map<String, String> = mapOf("Authorization" to "MediaBrowser Token=\"${session.accessToken}\"")
         override suspend fun timeline(itemId: ItemId, sourceId: MediaSourceId): Outcome<ItemTimeline> =
