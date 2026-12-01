@@ -57,7 +57,7 @@ internal object Mappers {
     fun UUID.userId(): UserId = UserId(toString())
 
     fun userData(dto: UserItemDataDto): UserData = UserData(
-        played = dto.played,
+        isPlayed = dto.played,
         isFavorite = dto.isFavorite,
         resumePosition = dto.playbackPositionTicks.takeIf { it > 0 }?.let(::Ticks),
         unplayedItemCount = dto.unplayedItemCount,

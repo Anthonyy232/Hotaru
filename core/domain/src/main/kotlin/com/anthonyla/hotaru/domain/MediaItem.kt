@@ -31,7 +31,7 @@ data class LibraryView(
 data class Person(val name: String, val role: String?)
 
 data class UserData(
-    val played: Boolean = false,
+    val isPlayed: Boolean = false,
     val isFavorite: Boolean = false,
     val resumePosition: Ticks? = null,
     val unplayedItemCount: Int? = null,
@@ -53,6 +53,8 @@ sealed interface MediaItem {
     val isFolder: Boolean
 
     val isPlayable: Boolean get() = !isFolder && kind in ItemKind.playableKinds
+    val isFavorite: Boolean get() = userData?.isFavorite == true
+    val isPlayed: Boolean get() = userData?.isPlayed == true
 }
 
 data class Movie(
@@ -160,5 +162,5 @@ fun <T : MediaItem> List<T>.itemAfter(id: ItemId): T? = zipWithNext().firstOrNul
 /** The first unwatched episode, taking specials (season 0, which the server lists first) last; the first again once all are watched. */
 fun List<Episode>.nextUp(): Episode? {
     val inOrder = sortedBy { it.parentIndexNumber == 0 }
-    return inOrder.firstOrNull { it.userData?.played != true } ?: inOrder.firstOrNull()
+    return inOrder.firstOrNull { !it.isPlayed } ?: inOrder.firstOrNull()
 }

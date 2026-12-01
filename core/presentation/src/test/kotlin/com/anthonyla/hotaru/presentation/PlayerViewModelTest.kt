@@ -86,7 +86,7 @@ class PlayerViewModelTest {
         h.playback.play(PlaybackRequest(Fixtures.neonTide)).getOrThrow()
         runCurrent()
         val stage = h.stage.state.value
-        assertEquals(true, stage.playing?.immersive)
+        assertEquals(true, stage.playing?.isImmersive)
         assertEquals(6.5f, stage.screen.widthMeters)
         assertEquals(Environment.Dimmed, stage.environment)
 

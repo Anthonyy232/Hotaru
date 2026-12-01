@@ -60,7 +60,7 @@ class Stage @Inject constructor(private val settings: SettingsStore, scope: Coro
     }
 
     fun setImmersive(immersive: Boolean) {
-        _state.update { it.copy(playing = it.playing?.copy(immersive = immersive)) }
+        _state.update { it.copy(playing = it.playing?.copy(isImmersive = immersive)) }
     }
 
     fun surfaceChanged(target: VideoRenderTarget) {

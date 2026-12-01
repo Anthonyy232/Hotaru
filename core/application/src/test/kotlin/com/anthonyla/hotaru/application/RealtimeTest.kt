@@ -84,8 +84,8 @@ class RealtimeTest {
 
         h.fake.events.emit(ServerEvent.DisplayMessage("Admin", "Restarting soon"))
         h.fake.events.emit(ServerEvent.ServerStopping)
-        h.fake.events.emit(ServerEvent.Connection(connected = false))
-        h.fake.events.emit(ServerEvent.Connection(connected = true))
+        h.fake.events.emit(ServerEvent.Connection(isConnected = false))
+        h.fake.events.emit(ServerEvent.Connection(isConnected = true))
         runCurrent()
 
         assertEquals(listOf(RealtimeNotice.Message("Admin", "Restarting soon"), RealtimeNotice.ServerRestarting, RealtimeNotice.Connected), notices)

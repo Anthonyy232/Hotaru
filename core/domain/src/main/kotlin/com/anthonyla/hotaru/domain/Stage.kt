@@ -20,8 +20,8 @@ data class ScreenGeometry(
 
 enum class Environment { Passthrough, Dimmed, Dark }
 
-/** Plays in the Spatial SDK cinema when [immersive], else in the panel window. */
-data class Playing(val plan: PlaybackPlan, val immersive: Boolean)
+/** Plays in the Spatial SDK cinema when [isImmersive], else in the panel window. */
+data class Playing(val plan: PlaybackPlan, val isImmersive: Boolean)
 
 data class StageState(
     /** Null while browsing. */
@@ -29,5 +29,6 @@ data class StageState(
     val screen: ScreenGeometry,
     val environment: Environment,
 ) {
-    val isImmersive: Boolean get() = playing?.immersive == true
+    val isImmersive: Boolean get() = playing?.isImmersive == true
+    val isInWindow: Boolean get() = playing?.isImmersive == false
 }

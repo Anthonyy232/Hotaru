@@ -134,7 +134,7 @@ class DetailViewModelTest {
         vm.onIntent(DetailIntent.SelectSeason(Fixtures.season1.id))
         h.setPlayed(Fixtures.episodes[1].id, true)
         runCurrent()
-        assertEquals(true, vm.state.value.listedEpisodes[1].userData?.played)
+        assertEquals(true, vm.state.value.listedEpisodes[1].userData?.isPlayed)
         assertEquals("Play S01E03", vm.state.value.playLabel)
     }
 }

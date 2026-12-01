@@ -64,7 +64,7 @@ data class PickableStreams(
 internal fun PlaybackPlan.pair(tracks: PlayerTracks) = PlayableTracks(pair(tracks.audio, deliveredAudio), pair(tracks.subtitles, playerSubtitles))
 
 private fun <S : MediaStream> pair(tracks: List<PlayerTrack>, streams: List<S>) =
-    tracks.zip(streams).filter { (track, _) -> track.supported }.map { (track, stream) -> PlayableTrack(track.id, stream) }
+    tracks.zip(streams).filter { (track, _) -> track.isSupported }.map { (track, stream) -> PlayableTrack(track.id, stream) }
 
 data class PlaybackExtras(
     val chapters: List<Chapter> = emptyList(),

@@ -52,7 +52,7 @@ class HomeViewModelTest {
 
         h.fake.views = { Fixtures.views }
         h.fake.failNetwork = false
-        h.fake.events.emit(ServerEvent.Connection(connected = true))
+        h.fake.events.emit(ServerEvent.Connection(isConnected = true))
         runCurrent()
         assertNull(vm.state.value.error)
         assertEquals(4, vm.state.value.rows.size)

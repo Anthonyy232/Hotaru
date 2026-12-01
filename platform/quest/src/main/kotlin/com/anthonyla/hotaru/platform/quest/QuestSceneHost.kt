@@ -185,7 +185,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
         scope.launch {
             // A finishing activity must not rebuild the cinema if playback goes immersive again before it is destroyed.
             stage.state.transformWhile { s ->
-                val playing = s.playing?.takeIf { it.immersive } ?: return@transformWhile false
+                val playing = s.playing?.takeIf { it.isImmersive } ?: return@transformWhile false
                 emit(s to playing.plan)
                 true
             }.collect { (state, plan) -> render(state, plan) }
