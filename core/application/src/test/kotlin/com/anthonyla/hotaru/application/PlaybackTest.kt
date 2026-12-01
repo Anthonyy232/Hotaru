@@ -7,7 +7,6 @@ import com.anthonyla.hotaru.application.ports.PlayerState
 import com.anthonyla.hotaru.application.ports.SegmentAction
 import com.anthonyla.hotaru.application.ports.VideoRenderTarget
 import com.anthonyla.hotaru.domain.MediaSourceId
-import com.anthonyla.hotaru.domain.PlayMethod
 import com.anthonyla.hotaru.domain.PlaySessionId
 import com.anthonyla.hotaru.domain.StageMode
 import com.anthonyla.hotaru.domain.SubtitleChoice

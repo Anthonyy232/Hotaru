@@ -14,7 +14,6 @@ import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 
 data class SettingsState(
     val settings: Settings = Settings(),
@@ -51,8 +50,6 @@ class SettingsViewModel(
         fun create(scope: CoroutineScope): SettingsViewModel
     }
 
-    private var signOutJob: Job? = null
-
     init {
         launch { store.settings.collect { s -> update { it.copy(settings = s) } } }
         launch { sessions.active.collect { a -> update { it.copy(server = a?.server, account = a?.account) } } }
@@ -61,7 +58,7 @@ class SettingsViewModel(
     override fun onIntent(intent: SettingsIntent) {
         when (intent) {
             is SettingsIntent.Update -> launch { store.update(intent.transform) }
-            is SettingsIntent.SignOut -> signOutJob = signOutJob?.takeIf { it.isActive } ?: launch { sessions.active.value?.let { sessions.signOut(it, intent.forget) } }
+            is SettingsIntent.SignOut -> launch { sessions.active.value?.let { sessions.signOut(it, intent.forget) } }
         }
     }
 }
