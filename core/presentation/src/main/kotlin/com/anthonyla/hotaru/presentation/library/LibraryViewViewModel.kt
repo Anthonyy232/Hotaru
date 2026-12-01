@@ -20,7 +20,7 @@ import kotlinx.coroutines.Job
 
 private const val LOAD_MORE_THRESHOLD = 12
 
-data class ViewState(
+data class LibraryViewState(
     val view: LibraryView,
     val items: List<MediaItem> = emptyList(),
     val total: Int = 0,
@@ -45,14 +45,14 @@ data class ViewState(
     }
 }
 
-sealed interface ViewIntent {
-    data class Scrolled(val lastVisibleIndex: Int) : ViewIntent
+sealed interface LibraryViewIntent {
+    data class Scrolled(val lastVisibleIndex: Int) : LibraryViewIntent
     /** Moves on to the next order, which every library then uses. */
-    data object NextSort : ViewIntent
-    data object ToggleUnplayed : ViewIntent
-    data object ToggleFavorites : ViewIntent
-    data class Open(val item: MediaItem) : ViewIntent
-    data object Retry : ViewIntent
+    data object NextSort : LibraryViewIntent
+    data object ToggleUnplayed : LibraryViewIntent
+    data object ToggleFavorites : LibraryViewIntent
+    data class Open(val item: MediaItem) : LibraryViewIntent
+    data object Retry : LibraryViewIntent
 }
 
 @AssistedInject
@@ -62,7 +62,7 @@ class LibraryViewViewModel(
     private val browse: BrowseView,
     private val settings: SettingsStore,
     userDataEvents: UserDataEvents,
-) : ViewModel<ViewState, ViewIntent>(ViewState(view), scope) {
+) : ViewModel<LibraryViewState, LibraryViewIntent>(LibraryViewState(view), scope) {
 
     @AssistedFactory
     fun interface Factory {
@@ -85,18 +85,18 @@ class LibraryViewViewModel(
         }
     }
 
-    override fun onIntent(intent: ViewIntent) {
+    override fun onIntent(intent: LibraryViewIntent) {
         when (intent) {
-            is ViewIntent.Scrolled -> {
+            is LibraryViewIntent.Scrolled -> {
                 val nearEnd = intent.lastVisibleIndex >= current.items.size - LOAD_MORE_THRESHOLD
                 val idle = !current.loading && !current.loadingMore && current.nextPageError == null
                 if (nearEnd && current.hasMore && idle) load(reset = false)
             }
-            ViewIntent.NextSort -> launch { settings.update { it.copy(librarySort = LibrarySort.entries[(it.librarySort.ordinal + 1) % LibrarySort.entries.size]) } }
-            ViewIntent.ToggleUnplayed -> { update { it.copy(unplayedOnly = !it.unplayedOnly) }; load(reset = true) }
-            ViewIntent.ToggleFavorites -> { update { it.copy(favoritesOnly = !it.favoritesOnly) }; load(reset = true) }
-            is ViewIntent.Open -> emit(ScreenEffect.OpenItem(intent.item.id))
-            ViewIntent.Retry -> load(reset = current.error != null)
+            LibraryViewIntent.NextSort -> launch { settings.update { it.copy(librarySort = LibrarySort.entries[(it.librarySort.ordinal + 1) % LibrarySort.entries.size]) } }
+            LibraryViewIntent.ToggleUnplayed -> { update { it.copy(unplayedOnly = !it.unplayedOnly) }; load(reset = true) }
+            LibraryViewIntent.ToggleFavorites -> { update { it.copy(favoritesOnly = !it.favoritesOnly) }; load(reset = true) }
+            is LibraryViewIntent.Open -> emit(ScreenEffect.OpenItem(intent.item.id))
+            LibraryViewIntent.Retry -> load(reset = current.error != null)
         }
     }
 
