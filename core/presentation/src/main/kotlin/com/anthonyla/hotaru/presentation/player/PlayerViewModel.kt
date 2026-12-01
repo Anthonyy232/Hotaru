@@ -20,7 +20,6 @@ import com.anthonyla.hotaru.domain.MediaSegment
 import com.anthonyla.hotaru.domain.MediaSegmentKind
 import com.anthonyla.hotaru.domain.PlaybackPlan
 import com.anthonyla.hotaru.domain.PlayMethod
-import com.anthonyla.hotaru.domain.Projection
 import com.anthonyla.hotaru.domain.ScreenGeometry
 import com.anthonyla.hotaru.domain.StageMode
 import com.anthonyla.hotaru.domain.StageState
@@ -108,8 +107,8 @@ data class PlayerUiState(
     val canWatchInWindow: Boolean get() = stage.mode == StageMode.Immersive && plan?.needsImmersive == false
 
     val canAdjustCinema: Boolean get() = stage.mode == StageMode.Immersive
-    /** 180 and 360 video surround the viewer, so only a rectilinear screen has a size. */
-    val canAdjustScreen: Boolean get() = canAdjustCinema && plan?.projection == Projection.Rectilinear
+    /** 180 and 360 video surround the viewer, so only a flat screen has a size. */
+    val canAdjustScreen: Boolean get() = canAdjustCinema && plan?.isFlat == true
 
     val isTranscoding: Boolean get() = plan?.method == PlayMethod.Transcode
 

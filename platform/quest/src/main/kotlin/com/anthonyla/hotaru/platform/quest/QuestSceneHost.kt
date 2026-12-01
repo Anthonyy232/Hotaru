@@ -233,12 +233,11 @@ abstract class QuestSceneHost : AppSystemActivity() {
         val screen = cinema
         when {
             screen == null || plan != screen.plan -> showCinema(plan, state.screen)
-            screen.grabbable && state.screen != screen.geometry -> resizeCinema(screen, state.screen)
+            screen.plan.isFlat && state.screen != screen.geometry -> resizeCinema(screen, state.screen)
         }
     }
 
     private fun showCinema(plan: PlaybackPlan, geometry: ScreenGeometry) {
-        val grabbable = plan.projection == Projection.Rectilinear
         destroyCinema()
         // The panel callbacks fire on a later frame, once the entity below exists.
         lateinit var screen: Cinema
@@ -258,7 +257,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
                             Projection.Rectilinear -> QuadShapeOptions(width = geometry.widthMeters, height = geometry.heightMeters)
                         },
                         display = px,
-                        rendering = MediaPanelRenderOptions(stereoMode = stereo, zIndex = if (plan.projection == Projection.Rectilinear) 0 else -1),
+                        rendering = MediaPanelRenderOptions(stereoMode = stereo, zIndex = if (plan.isFlat) 0 else -1),
                     )
                 },
                 panelSetup = { panel, _ ->
@@ -271,9 +270,9 @@ abstract class QuestSceneHost : AppSystemActivity() {
                 },
             ),
         )
-        val pose = flatPose?.takeIf { grabbable } ?: cinemaPose(plan, geometry)
-        screen = Cinema(plan, geometry, grabbable, Entity.create(Panel(id), Transform(pose), Scale(Vector3(1f)), Visible(true)))
-        if (grabbable) {
+        val pose = flatPose?.takeIf { plan.isFlat } ?: cinemaPose(plan, geometry)
+        screen = Cinema(plan, geometry, Entity.create(Panel(id), Transform(pose), Scale(Vector3(1f)), Visible(true)))
+        if (plan.isFlat) {
             screen.handleScale = pose.t.distanceTo(scene.getViewerPose().t)
             screen.entity.setComponents(
                 listOf(
@@ -302,12 +301,12 @@ abstract class QuestSceneHost : AppSystemActivity() {
         val screen = cinema ?: return
         screen.surface?.let(stage::surfaceDestroyed)
         if (screen.held) screenHeld(false)
-        if (screen.grabbable) flatPose = screen.entity.getComponent<Transform>().transform
+        if (screen.plan.isFlat) flatPose = screen.entity.getComponent<Transform>().transform
         screen.entity.destroy()
         cinema = null
     }
 
-    private class Cinema(val plan: PlaybackPlan, var geometry: ScreenGeometry, val grabbable: Boolean, val entity: Entity) {
+    private class Cinema(val plan: PlaybackPlan, var geometry: ScreenGeometry, val entity: Entity) {
         /** The width the mesh was registered at; the screen resizes by scaling from it. */
         val baseWidth = geometry.widthMeters
         var panel: PanelSceneObject? = null
@@ -332,7 +331,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
             val pose = screen.entity.getComponent<Transform>().transform
             val scale = screen.entity.getComponent<Scale>().scale.x
             val (face, halfHeight) =
-                if (screen.grabbable) pose to screen.baseWidth * scale / geometry.aspectRatio / 2
+                if (screen.plan.isFlat) pose to screen.baseWidth * scale / geometry.aspectRatio / 2
                 else ahead(VIRTUAL_SCREEN_DISTANCE_M, 0f) to VIRTUAL_SCREEN_HALF_HEIGHT_M
             val distance = face.t.distanceTo(scene.getViewerPose().t)
             if (!settingsOpen || replacePanels) {
@@ -343,7 +342,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
             }
             replacePanels = false
 
-            if (!screen.grabbable) return
+            if (!screen.plan.isFlat) return
             val grab = screen.entity.getComponent<IsdkGrabbable>()
             val resize = screen.entity.getComponent<IsdkPanelResize>()
             val grabbed = grab.grabState != IsdkGrabState.NotGrabbed
@@ -431,7 +430,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
 
     /** The screen sits at the viewing distance; 180/360 video is centred on the viewer. */
     private fun cinemaPose(plan: PlaybackPlan, g: ScreenGeometry): Pose =
-        if (plan.projection == Projection.Rectilinear) ahead(g.distanceMeters, drop = -g.heightMeters * 0.05f) else ahead(0f, 0f)
+        if (plan.isFlat) ahead(g.distanceMeters, drop = -g.heightMeters * 0.05f) else ahead(0f, 0f)
 
     override fun onSpatialShutdown() { scope.cancel(); super.onSpatialShutdown() }
 
