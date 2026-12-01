@@ -94,4 +94,18 @@ class RoomStoresTest {
         assertEquals(Settings(autoplayNext = false, cinemaScreenWidthMeters = 6.5f), settings)
         db.close()
     }
+
+    @Test
+    fun `settings that cannot be read load as defaults and are replaced by the next change`() = runTest {
+        val db = inMemory()
+        for (row in listOf("""{"autoplayNext":fa""", """{"autoplayNext":"yes","cinemaScreenWidthMeters":6.5}""")) {
+            db.preferences().put(PreferenceEntity("settings", row))
+            val store = RoomSettingsStore(db.preferences())
+            assertEquals(Settings(), store.settings.value)
+
+            store.update { it.copy(autoplayNext = false) }
+            assertEquals(Settings(autoplayNext = false), RoomSettingsStore(db.preferences()).settings.value)
+        }
+        db.close()
+    }
 }

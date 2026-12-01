@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlin.time.Instant
 
@@ -61,7 +62,15 @@ class RoomSettingsStore(private val dao: PreferenceDao) : SettingsStore {
     private val state = MutableStateFlow(runBlocking { load() })
     override val settings: StateFlow<Settings> = state.asStateFlow()
 
-    private suspend fun load(): Settings = dao.get(KEY)?.let { json.decodeFromString(Settings.serializer(), it) } ?: Settings()
+    // Unreadable row (truncated, wrong value type): defaults until the next change rewrites it.
+    private suspend fun load(): Settings {
+        val row = dao.get(KEY) ?: return Settings()
+        return try {
+            json.decodeFromString(Settings.serializer(), row)
+        } catch (_: SerializationException) {
+            Settings()
+        }
+    }
 
     private var stored = state.value
 
