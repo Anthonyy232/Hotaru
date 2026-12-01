@@ -34,6 +34,7 @@ import com.anthonyla.hotaru.ui.kit.ErrorLine
 import com.anthonyla.hotaru.ui.kit.HotaruColors
 import com.anthonyla.hotaru.ui.kit.HotaruDimens
 import com.anthonyla.hotaru.ui.kit.HotaruShapes
+import com.anthonyla.hotaru.ui.kit.IconAction
 import com.anthonyla.hotaru.ui.kit.PrimaryTarget
 import com.anthonyla.hotaru.ui.kit.Spinner
 import com.anthonyla.hotaru.ui.kit.TextInput
@@ -41,7 +42,6 @@ import com.anthonyla.hotaru.ui.kit.Wordmark
 import com.meta.spatial.uiset.button.DestructiveButton
 import com.meta.spatial.uiset.button.PrimaryButton
 import com.meta.spatial.uiset.button.SecondaryButton
-import com.meta.spatial.uiset.button.SecondaryCircleButton
 import com.meta.spatial.uiset.theme.icons.regular.Computer
 import com.meta.spatial.uiset.theme.icons.regular.Trash
 import com.meta.spatial.uiset.theme.icons.regular.WifiOn
@@ -67,7 +67,7 @@ internal fun ServerPickerScreen(vm: ServerPickerViewModel) {
                         } else {
                             ListTile(SpatialIcons.Regular.Computer, server.name, server.baseUrl, onClick = { vm.onIntent(ServerPickerIntent.Pick(server)) }) {
                                 state.lastAccountFor(server)?.let { Text(it.name, style = SpatialTheme.typography.body2, color = HotaruColors.TextSecondary) }
-                                SecondaryCircleButton({ Icon(SpatialIcons.Regular.Trash, contentDescription = "Remove ${server.name}") }, { removing = server.id })
+                                IconAction(SpatialIcons.Regular.Trash, "Remove ${server.name}") { removing = server.id }
                             }
                         }
                     }

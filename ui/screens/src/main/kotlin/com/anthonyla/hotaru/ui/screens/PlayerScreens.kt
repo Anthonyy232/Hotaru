@@ -41,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Modifier
@@ -63,6 +62,7 @@ import com.anthonyla.hotaru.ui.kit.glass
 import com.anthonyla.hotaru.ui.kit.HotaruColors
 import com.anthonyla.hotaru.ui.kit.HotaruDimens
 import com.anthonyla.hotaru.ui.kit.HotaruShapes
+import com.anthonyla.hotaru.ui.kit.IconAction
 import com.anthonyla.hotaru.ui.kit.ImageRegion
 import com.anthonyla.hotaru.ui.kit.PrimaryTarget
 import com.anthonyla.hotaru.ui.kit.SeekBar
@@ -72,7 +72,6 @@ import com.anthonyla.hotaru.ui.kit.ToggleIconButton
 import com.meta.spatial.uiset.button.PrimaryButton
 import com.meta.spatial.uiset.button.PrimaryCircleButton
 import com.meta.spatial.uiset.button.SecondaryButton
-import com.meta.spatial.uiset.button.SecondaryCircleButton
 import com.meta.spatial.uiset.slider.SpatialSliderMedium
 import com.meta.spatial.uiset.theme.icons.regular.CheckAlt
 import com.meta.spatial.uiset.theme.icons.regular.ClosedCaptioning
@@ -260,11 +259,6 @@ private fun ControlBar(state: PlayerUiState, vm: PlayerViewModel) {
             }
         }
     }
-}
-
-@Composable
-private fun IconAction(icon: ImageVector, label: String, onClick: () -> Unit) {
-    SecondaryCircleButton({ Icon(icon, label) }, onClick)
 }
 
 @Composable

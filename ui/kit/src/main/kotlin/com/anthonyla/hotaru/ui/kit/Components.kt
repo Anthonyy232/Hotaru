@@ -232,7 +232,12 @@ fun ScreenHeader(title: String, onBack: (() -> Unit)?, trailing: (@Composable ()
 
 @Composable
 fun BackButton(onClick: () -> Unit, label: String = "Back") {
-    SecondaryCircleButton({ Icon(SpatialIcons.Regular.ChevronLeft, contentDescription = label) }, onClick)
+    IconAction(SpatialIcons.Regular.ChevronLeft, label, onClick)
+}
+
+@Composable
+fun IconAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+    SecondaryCircleButton({ Icon(icon, label) }, onClick)
 }
 
 /** [onRetry] offers to try again, for failures that may pass. */
