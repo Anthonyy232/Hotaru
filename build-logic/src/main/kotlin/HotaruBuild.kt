@@ -1,6 +1,6 @@
 import org.gradle.api.Project
 
-object HotaruAndroid {
+object HotaruBuild {
     const val COMPILE_SDK = 37
     const val MIN_SDK = 34
     const val JVM_TOOLCHAIN = 21

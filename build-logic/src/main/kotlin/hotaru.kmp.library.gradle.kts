@@ -11,12 +11,12 @@ plugins {
 val libs = the<LibrariesForLibs>()
 
 kotlin {
-    jvmToolchain(HotaruAndroid.JVM_TOOLCHAIN)
+    jvmToolchain(HotaruBuild.JVM_TOOLCHAIN)
     jvm()
     android {
         namespace = project.hotaruNamespace
-        compileSdk = HotaruAndroid.COMPILE_SDK
-        minSdk = HotaruAndroid.MIN_SDK
+        compileSdk = HotaruBuild.COMPILE_SDK
+        minSdk = HotaruBuild.MIN_SDK
     }
     compilerOptions {
         freeCompilerArgs.add("-Xexpect-actual-classes")

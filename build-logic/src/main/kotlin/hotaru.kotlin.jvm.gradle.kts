@@ -8,7 +8,7 @@ plugins {
 val libs = the<LibrariesForLibs>()
 
 kotlin {
-    jvmToolchain(HotaruAndroid.JVM_TOOLCHAIN)
+    jvmToolchain(HotaruBuild.JVM_TOOLCHAIN)
 }
 
 dependencies {
