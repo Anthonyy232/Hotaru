@@ -147,10 +147,10 @@ class DevBridge(
         path.forEachIndexed { i, (x, y) ->
             val action = when (i) { 0 -> MotionEvent.ACTION_DOWN; path.lastIndex -> MotionEvent.ACTION_UP; else -> MotionEvent.ACTION_MOVE }
             view.postDelayed({
-                val event = MotionEvent.obtain(down, down + i * 16L, action, x, y, 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN }
+                val event = MotionEvent.obtain(down, down + i * EVENT_INTERVAL_MS, action, x, y, 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN }
                 view.rootView.dispatchTouchEvent(event)
                 event.recycle()
-            }, i * 16L)
+            }, i * EVENT_INTERVAL_MS)
         }
     }
 
@@ -158,6 +158,7 @@ class DevBridge(
         const val ACTION = "com.anthonyla.hotaru.DEV"
         const val TAG = "Hotaru/DevBridge"
         const val STEPS = 12
+        const val EVENT_INTERVAL_MS = 16L
     }
 }
 

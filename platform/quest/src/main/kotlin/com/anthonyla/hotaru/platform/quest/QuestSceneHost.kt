@@ -149,7 +149,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
     override fun onSceneReady() {
         super.onSceneReady()
         systemManager.findSystem<LocomotionSystem>().enableLocomotion(false)
-        scene.setLightingEnvironment(ambientColor = Vector3(0.22f), sunColor = Vector3(0.0f), sunDirection = -Vector3(1f, 3f, 2f))
+        scene.setLightingEnvironment(ambientColor = Vector3(AMBIENT_LIGHT), sunColor = Vector3(0.0f), sunDirection = -Vector3(1f, 3f, 2f))
         controlsPanel = Entity.create(Panel(R.id.hotaru_controls_panel), Transform(), Scale(Vector3(1f)), Visible(true))
         statusPanel = Entity.create(Panel(R.id.hotaru_status_panel), Transform(), Scale(Vector3(1f)), Visible(true))
         systemManager.registerSystem(PlacementSystem())
@@ -172,7 +172,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
         override fun execute() {
             if (!placing) return
             val viewer = scene.getViewerPose()
-            if (viewer.isApproximatelyEqual(Pose(), 1e-4f, 1e-4f)) return
+            if (viewer.isApproximatelyEqual(Pose(), UNTRACKED_TOLERANCE, UNTRACKED_TOLERANCE)) return
             anchor = viewer.removePitchAndRoll()
             cinema?.let { it.entity.setComponent(Transform(cinemaPose(it.plan, it.geometry))) }
             placing = false
@@ -224,7 +224,10 @@ abstract class QuestSceneHost : AppSystemActivity() {
         val id = R.id.hotaru_cinema_panel
         val stereo = when (plan.stereo) { StereoLayout.SideBySide -> StereoMode.LeftRight; StereoLayout.TopBottom -> StereoMode.UpDown; StereoLayout.Mono -> StereoMode.None }
         val video = plan.source.videoStream
-        val px = PixelDisplayOptions(width = (video?.width ?: 1920).coerceIn(640, 4096), height = (video?.height ?: 1080).coerceIn(360, 4096))
+        val px = PixelDisplayOptions(
+            width = (video?.width ?: DEFAULT_VIDEO_WIDTH_PX).coerceIn(MIN_VIDEO_WIDTH_PX, MAX_VIDEO_SIDE_PX),
+            height = (video?.height ?: DEFAULT_VIDEO_HEIGHT_PX).coerceIn(MIN_VIDEO_HEIGHT_PX, MAX_VIDEO_SIDE_PX),
+        )
         registerPanel(
             VideoSurfacePanelRegistration(
                 id,
@@ -232,8 +235,8 @@ abstract class QuestSceneHost : AppSystemActivity() {
                 settingsCreator = {
                     MediaPanelSettings(
                         shape = when (plan.projection) {
-                            Projection.Equirect180 -> Equirect180ShapeOptions(radius = 50f)
-                            Projection.Equirect360 -> Equirect360ShapeOptions(radius = 300f)
+                            Projection.Equirect180 -> Equirect180ShapeOptions(radius = EQUIRECT_180_RADIUS_M)
+                            Projection.Equirect360 -> Equirect360ShapeOptions(radius = EQUIRECT_360_RADIUS_M)
                             Projection.Rectilinear -> QuadShapeOptions(width = geometry.widthMeters, height = geometry.heightMeters)
                         },
                         display = px,
@@ -347,15 +350,15 @@ abstract class QuestSceneHost : AppSystemActivity() {
                 screen.held = held
                 player.onIntent(PlayerIntent.ScreenHeld(held))
             }
-            if (!resizing && !grabbed && abs(distance / screen.handleScale - 1f) > 0.1f) {
+            if (!resizing && !grabbed && abs(distance / screen.handleScale - 1f) > HANDLE_RESCALE_STEP) {
                 screen.handleScale = distance
                 screen.entity.setComponent(grabHandles(distance))
             }
         }
 
         private fun place(panel: Entity, target: Pose, size: Float) {
-            if (!panel.getComponent<Transform>().transform.isApproximatelyEqual(target, 0.002f, 0.2f)) panel.setComponent(Transform(target))
-            if (abs(panel.getComponent<Scale>().scale.x / size - 1f) > 0.01f) panel.setComponent(Scale(Vector3(size)))
+            if (!panel.getComponent<Transform>().transform.isApproximatelyEqual(target, PANEL_MOVE_TOLERANCE_M, PANEL_TURN_TOLERANCE)) panel.setComponent(Transform(target))
+            if (abs(panel.getComponent<Scale>().scale.x / size - 1f) > PANEL_SCALE_TOLERANCE) panel.setComponent(Scale(Vector3(size)))
         }
     }
 
@@ -423,6 +426,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
     private companion object {
         const val TAG = "Hotaru/QuestScene"        // same prefix as AndroidLogger, so one logcat filter covers the app
         const val EYE_HEIGHT = 1.45f             // until the first tracked frame
+        const val UNTRACKED_TOLERANCE = 1e-4f    // a viewer pose this close to identity is not tracked yet
         const val UI_DISTANCE_M = 1.1f           // the distance the panels' sizes are meant for
         const val DP_PER_METER = 833f            // 48 dp spans 3° at 1.1 m
         const val CONTROLS_GAP_M = 0.04f         // 2° between the screen's bottom edge and the controls
@@ -430,6 +434,20 @@ abstract class QuestSceneHost : AppSystemActivity() {
         // 180/360 video has no screen to attach to: the panels sit as on one 2 m ahead whose bottom is 10° down.
         const val VIRTUAL_SCREEN_DISTANCE_M = 2f
         const val VIRTUAL_SCREEN_HALF_HEIGHT_M = 0.35f
+        const val EQUIRECT_180_RADIUS_M = 50f
+        const val EQUIRECT_360_RADIUS_M = 300f
+        // The video surface when the stream gives no size, and its bounds.
+        const val DEFAULT_VIDEO_WIDTH_PX = 1920
+        const val DEFAULT_VIDEO_HEIGHT_PX = 1080
+        const val MIN_VIDEO_WIDTH_PX = 640
+        const val MIN_VIDEO_HEIGHT_PX = 360
+        const val MAX_VIDEO_SIDE_PX = 4096
+        const val HANDLE_RESCALE_STEP = 0.1f     // the handles resize once the screen's distance strays this fraction from theirs
+        // How far a panel may stray from its target before it is moved or rescaled.
+        const val PANEL_MOVE_TOLERANCE_M = 0.002f
+        const val PANEL_TURN_TOLERANCE = 0.2f
+        const val PANEL_SCALE_TOLERANCE = 0.01f
+        const val AMBIENT_LIGHT = 0.22f
         const val DIMMED_LEVEL = 0.3f
         const val FADE_MS = 250L
     }
