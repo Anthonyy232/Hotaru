@@ -37,6 +37,7 @@ private const val LATEST_ROW_LIMIT = 16
 private const val SIMILAR_LIMIT = 12
 private const val SEARCH_LIMIT = 40
 private const val FOLDER_CHILDREN_LIMIT = 500
+private const val PAGE_SIZE = 60
 
 /** Rows are best effort, but when every row request fails Home has nothing to show and fails with the first error. */
 class LoadHome @Inject constructor(private val sessions: SessionManager) {
@@ -72,10 +73,6 @@ class BrowseView @Inject constructor(private val sessions: SessionManager) {
             sort = sort, startIndex = startIndex, limit = PAGE_SIZE,
         )
         return sessions.withSession { it.connection.library.items(query) }
-    }
-
-    private companion object {
-        const val PAGE_SIZE = 60
     }
 }
 

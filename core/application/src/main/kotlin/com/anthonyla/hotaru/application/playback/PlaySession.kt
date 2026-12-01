@@ -30,6 +30,9 @@ import kotlinx.coroutines.launch
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
+private val PLAYING_INTERVAL = 3.seconds
+private val PAUSED_INTERVAL = 15.seconds
+
 /** Server stream indexes; a null subtitle is off. */
 data class TrackSelection(val audio: Int?, val subtitle: Int?)
 
@@ -188,8 +191,6 @@ class PlaySession(
 
     companion object {
         private const val TAG = "PlaySession"
-        private val PLAYING_INTERVAL = 3.seconds
-        private val PAUSED_INTERVAL = 15.seconds
     }
 }
 
