@@ -1,5 +1,7 @@
 package com.anthonyla.hotaru.infra.jellyfin
 
+import com.anthonyla.hotaru.domain.AudioCodec
+import com.anthonyla.hotaru.domain.VideoCodec
 import com.anthonyla.hotaru.testing.FakeCapabilitiesProvider
 import org.jellyfin.sdk.model.api.CodecType
 import org.jellyfin.sdk.model.api.ProfileConditionValue
@@ -19,6 +21,25 @@ class DeviceProfileTest {
         assertEquals("SDR|HDR10", hevc.conditions.single { it.property == ProfileConditionValue.VIDEO_RANGE_TYPE }.value)
         val vp9 = profile.codecProfiles.single { it.type == CodecType.VIDEO && it.codec == "vp9" }
         assertTrue(vp9.conditions.none { it.property == ProfileConditionValue.VIDEO_LEVEL }, "unknown level adds no condition")
+    }
+
+    @Test
+    fun `codec lists keep their order and only name what the device decodes`() {
+        val profile = JellyfinDeviceProfile.build(caps, "Hotaru")
+        val direct = profile.directPlayProfiles.single()
+        assertEquals("h264,hevc,av1,vp9,mpeg2video", direct.videoCodec)
+        assertEquals("aac,ac3,eac3,ac4,opus,flac,mp3,vorbis,dts,truehd,pcm_s16le,pcm_s24le", direct.audioCodec)
+        val transcode = profile.transcodingProfiles.single { it.container == "mp4" }
+        assertEquals("hevc,h264", transcode.videoCodec)
+        assertEquals("aac,mp3,ac3,eac3,opus,flac", transcode.audioCodec)
+        assertEquals(listOf("h264", "hevc", "av1", "vp9", "mpeg2video"), profile.codecProfiles.filter { it.type == CodecType.VIDEO }.map { it.codec })
+
+        val lean = JellyfinDeviceProfile.build(
+            caps.copy(videoCodecs = caps.videoCodecs.filter { it.codec != VideoCodec.H264 }, audioCodecs = caps.audioCodecs - AudioCodec.FLAC),
+            "Hotaru",
+        )
+        assertEquals("hevc", lean.transcodingProfiles.single { it.container == "mp4" }.videoCodec)
+        assertEquals("aac,mp3,ac3,eac3,opus", lean.transcodingProfiles.single { it.container == "mp4" }.audioCodec)
     }
 
     @Test

@@ -6,8 +6,10 @@ import android.media.MediaCodecList
 import android.media.MediaFormat
 import com.anthonyla.hotaru.application.ports.DeviceCapabilitiesProvider
 import com.anthonyla.hotaru.application.ports.Logger
+import com.anthonyla.hotaru.domain.AudioCodec
 import com.anthonyla.hotaru.domain.DeviceCapabilities
 import com.anthonyla.hotaru.domain.HdrFormat
+import com.anthonyla.hotaru.domain.VideoCodec
 import com.anthonyla.hotaru.domain.VideoCodecCapability
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
@@ -52,20 +54,20 @@ class AndroidCapabilitiesProvider(private val logger: Logger) : DeviceCapabiliti
     private fun probe(): DeviceCapabilities {
         val list = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { !it.isEncoder }
         val video = listOf(
-            MediaFormat.MIMETYPE_VIDEO_AVC to "h264",
-            MediaFormat.MIMETYPE_VIDEO_HEVC to "hevc",
-            MediaFormat.MIMETYPE_VIDEO_AV1 to "av1",
-            MediaFormat.MIMETYPE_VIDEO_VP9 to "vp9",
-            MediaFormat.MIMETYPE_VIDEO_MPEG2 to "mpeg2video",
+            MediaFormat.MIMETYPE_VIDEO_AVC to VideoCodec.H264,
+            MediaFormat.MIMETYPE_VIDEO_HEVC to VideoCodec.HEVC,
+            MediaFormat.MIMETYPE_VIDEO_AV1 to VideoCodec.AV1,
+            MediaFormat.MIMETYPE_VIDEO_VP9 to VideoCodec.VP9,
+            MediaFormat.MIMETYPE_VIDEO_MPEG2 to VideoCodec.MPEG2,
         ).mapNotNull { (mime, codec) -> videoCapability(list, mime, codec) }
         val audio = listOf(
-            MediaFormat.MIMETYPE_AUDIO_AAC to "aac", MediaFormat.MIMETYPE_AUDIO_MPEG to "mp3", MediaFormat.MIMETYPE_AUDIO_FLAC to "flac",
-            MediaFormat.MIMETYPE_AUDIO_OPUS to "opus", MediaFormat.MIMETYPE_AUDIO_VORBIS to "vorbis",
-            MediaFormat.MIMETYPE_AUDIO_AC3 to "ac3", MediaFormat.MIMETYPE_AUDIO_EAC3 to "eac3", MediaFormat.MIMETYPE_AUDIO_AC4 to "ac4",
-            MediaFormat.MIMETYPE_AUDIO_DTS to "dts", MediaFormat.MIMETYPE_AUDIO_DOLBY_TRUEHD to "truehd",
+            MediaFormat.MIMETYPE_AUDIO_AAC to AudioCodec.AAC, MediaFormat.MIMETYPE_AUDIO_MPEG to AudioCodec.MP3, MediaFormat.MIMETYPE_AUDIO_FLAC to AudioCodec.FLAC,
+            MediaFormat.MIMETYPE_AUDIO_OPUS to AudioCodec.Opus, MediaFormat.MIMETYPE_AUDIO_VORBIS to AudioCodec.Vorbis,
+            MediaFormat.MIMETYPE_AUDIO_AC3 to AudioCodec.AC3, MediaFormat.MIMETYPE_AUDIO_EAC3 to AudioCodec.EAC3, MediaFormat.MIMETYPE_AUDIO_AC4 to AudioCodec.AC4,
+            MediaFormat.MIMETYPE_AUDIO_DTS to AudioCodec.DTS, MediaFormat.MIMETYPE_AUDIO_DOLBY_TRUEHD to AudioCodec.TrueHD,
         ).filter { (mime, _) -> list.any { it.supports(mime) } }.map { it.second }.toSet() +
             // Media3 plays raw PCM itself.
-            setOf("pcm_s16le", "pcm_s24le")
+            setOf(AudioCodec.PcmS16LE, AudioCodec.PcmS24LE)
 
         val caps = DeviceCapabilities(
             videoCodecs = video,
@@ -78,7 +80,7 @@ class AndroidCapabilitiesProvider(private val logger: Logger) : DeviceCapabiliti
         return caps
     }
 
-    private fun videoCapability(list: List<MediaCodecInfo>, mime: String, codec: String): VideoCodecCapability? {
+    private fun videoCapability(list: List<MediaCodecInfo>, mime: String, codec: VideoCodec): VideoCodecCapability? {
         val infos = list.filter { it.isHardwareAccelerated && it.supports(mime) }
         if (infos.isEmpty()) return null
         var maxW = 0; var maxH = 0; var maxLevel = 0; var bitDepth = 8
