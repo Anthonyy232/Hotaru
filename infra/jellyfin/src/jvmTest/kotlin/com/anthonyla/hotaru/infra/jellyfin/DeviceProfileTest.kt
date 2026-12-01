@@ -3,7 +3,7 @@ package com.anthonyla.hotaru.infra.jellyfin
 import com.anthonyla.hotaru.testing.FakeCapabilitiesProvider
 import org.jellyfin.sdk.model.api.CodecType
 import org.jellyfin.sdk.model.api.ProfileConditionValue
-import org.junit.jupiter.api.Test
+import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
