@@ -65,7 +65,6 @@ import com.meta.spatial.vr.LocomotionSystem
 import com.meta.spatial.vr.VRFeature
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -80,12 +79,6 @@ abstract class QuestSceneHost : AppSystemActivity() {
     protected abstract val controlsPanelSize: DpSize
     @Composable protected abstract fun ControlsPanel(recenter: () -> Unit)
     @Composable protected abstract fun StatusPanel()
-
-    /** While the controls are hidden the screen is locked, so a stray pinch (hand tracking in low light) cannot move it. */
-    protected abstract val controlsVisible: Flow<Boolean>
-
-    /** While cinema settings are open the panels hold still, so the size slider stays under the hand as the screen grows. */
-    protected abstract val cinemaSettingsOpen: Flow<Boolean>
 
     protected abstract fun returnToWindow()
 
@@ -109,8 +102,6 @@ abstract class QuestSceneHost : AppSystemActivity() {
     private var screenFade = 0f
     private var screenFadeIn: Animator? = null
     private var leaving = false
-    private var controlsShown = false
-    private var settingsOpen = false
     /** Set by a placement, so the panels move with it even while held still. */
     private var replacePanels = false
     private var placing = true
@@ -162,8 +153,6 @@ abstract class QuestSceneHost : AppSystemActivity() {
         systemManager.registerSystem(PlacementSystem())
         systemManager.registerSystem(FollowSystem())
         fadePresence(1f)
-        scope.launch { controlsVisible.collect { controlsShown = it } }
-        scope.launch { cinemaSettingsOpen.collect { settingsOpen = it } }
         scope.launch {
             // A finishing activity must not rebuild the cinema if playback goes immersive again before it is destroyed.
             stage.state.takeWhile { it.mode == StageMode.Immersive }.collect(::render)
@@ -262,12 +251,13 @@ abstract class QuestSceneHost : AppSystemActivity() {
         val pose = flatPose?.takeIf { plan.isFlat } ?: cinemaPose(plan, geometry)
         screen = Cinema(plan, geometry, Entity.create(Panel(id), Transform(pose), Scale(Vector3(1f)), Visible(true)))
         if (plan.isFlat) {
+            val controlsVisible = player.state.value.controlsVisible
             screen.handleScale = pose.t.distanceTo(scene.getViewerPose().t)
             screen.entity.setComponents(
                 listOf(
-                    IsdkGrabbable(enabled = controlsShown, movementType = IsdkGrabMovementType.AxialBillboard),
+                    IsdkGrabbable(enabled = controlsVisible, movementType = IsdkGrabMovementType.AxialBillboard),
                     IsdkPanelResize(
-                        enabled = controlsShown,
+                        enabled = controlsVisible,
                         resizeMode = ResizeMode.Simple,
                         minDimensions = Vector2(ScreenGeometry.MIN_WIDTH_METERS, ScreenGeometry.MIN_WIDTH_METERS / geometry.aspectRatio),
                         maxDimensions = Vector2(ScreenGeometry.MAX_WIDTH_METERS, ScreenGeometry.MAX_WIDTH_METERS / geometry.aspectRatio),
@@ -316,6 +306,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
     private inner class FollowSystem : SystemBase() {
         override fun execute() {
             val screen = cinema ?: return
+            val ui = player.state.value
             val geometry = screen.geometry
             val pose = screen.entity.getComponent<Transform>().transform
             val scale = screen.entity.getComponent<Scale>().scale.x
@@ -323,7 +314,8 @@ abstract class QuestSceneHost : AppSystemActivity() {
                 if (screen.plan.isFlat) pose to screen.baseWidth * scale / geometry.aspectRatio / 2
                 else ahead(VIRTUAL_SCREEN_DISTANCE_M, 0f) to VIRTUAL_SCREEN_HALF_HEIGHT_M
             val distance = face.t.distanceTo(scene.getViewerPose().t)
-            if (!settingsOpen || replacePanels) {
+            // While cinema settings are open the panels hold still, so the size slider stays under the hand as the screen grows.
+            if (!ui.showCinemaSettings || replacePanels) {
                 // The panels are laid out for UI_DISTANCE_M; scaled by the screen's distance they look that size on a screen anywhere.
                 val size = distance / UI_DISTANCE_M
                 place(controlsPanel, face * Pose(Vector3(0f, -halfHeight - (CONTROLS_GAP_M + controlsHeightMeters / 2) * size, 0f)), size)
@@ -336,8 +328,9 @@ abstract class QuestSceneHost : AppSystemActivity() {
             val resize = screen.entity.getComponent<IsdkPanelResize>()
             val grabbed = grab.grabState != IsdkGrabState.NotGrabbed
             val resizing = resize.activeResizeCorner != ResizeCornerState.NONE
-            // A grab or resize under way finishes even if the controls hide meanwhile.
-            val unlocked = controlsShown || grabbed || resizing
+            // Locked while the controls are hidden, so a stray pinch (hand tracking in low light) cannot move the screen; a grab
+            // or resize under way still finishes.
+            val unlocked = ui.controlsVisible || grabbed || resizing
             if (grab.enabled != unlocked) {
                 grab.enabled = unlocked
                 resize.enabled = unlocked

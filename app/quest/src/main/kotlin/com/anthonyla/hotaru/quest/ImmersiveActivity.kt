@@ -11,8 +11,6 @@ import com.anthonyla.hotaru.ui.kit.HotaruTheme
 import com.anthonyla.hotaru.ui.screens.CinemaControls
 import com.anthonyla.hotaru.ui.screens.CinemaControlsSize
 import com.anthonyla.hotaru.ui.screens.CinemaStatus
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 
 class ImmersiveActivity : QuestSceneHost() {
     private val graph get() = (application as HotaruApp).graph
@@ -21,8 +19,6 @@ class ImmersiveActivity : QuestSceneHost() {
     override val shell: AppShellModel get() = graph.shell
 
     override val controlsPanelSize = CinemaControlsSize
-    override val controlsVisible get() = graph.player.state.map { it.controlsVisible }.distinctUntilChanged()
-    override val cinemaSettingsOpen get() = graph.player.state.map { it.showCinemaSettings }.distinctUntilChanged()
     @Composable override fun ControlsPanel(recenter: () -> Unit) = HotaruTheme { CinemaControls(player, recenter) }
     @Composable override fun StatusPanel() = HotaruTheme { CinemaStatus(player) }
 
