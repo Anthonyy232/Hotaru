@@ -50,6 +50,25 @@ class AuthAndServersTest {
     }
 
     @Test
+    fun `adding takes the first candidate that answers`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.connections.candidates = { listOf("http://nowhere:8096", "https://fake/", "http://fake:8096") }
+
+        val server = h.addServer("fake").getOrThrow()
+
+        assertEquals("https://fake", server.baseUrl)
+        assertEquals(listOf(server), h.servers.observeAll().first())
+    }
+
+    @Test
+    fun `adding a blank address or one with no candidate is invalid input`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        assertIs<AppError.InvalidInput>(assertIs<Outcome.Failure>(h.addServer("  ")).error)
+        h.connections.candidates = { emptyList() }
+        assertIs<AppError.InvalidInput>(assertIs<Outcome.Failure>(h.addServer("fake")).error)
+    }
+
+    @Test
     fun `password sign in stores the token per user and activates the session`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val server = h.signedIn()

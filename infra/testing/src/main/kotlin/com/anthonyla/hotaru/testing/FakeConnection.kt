@@ -95,9 +95,10 @@ class FakeServer {
 
 class FakeServerConnectionFactory : ServerConnectionFactory {
     val server = FakeServer()
+    /** The URLs to try for what the user typed; only those containing "fake" answer. */
+    var candidates: (String) -> List<String> = { listOf(it) }
 
-    override fun addressCandidates(input: String): List<String> =
-        if (input.startsWith("http")) listOf(input.trimEnd('/')) else listOf("http://${input.trimEnd('/')}:8096", "https://${input.trimEnd('/')}")
+    override fun addressCandidates(input: String): List<String> = candidates(input)
 
     override fun publicServer(baseUrl: String): PublicServer = FakePublicServer(server, baseUrl)
     override fun connect(baseUrl: String, session: Session): ServerConnection = FakeServerConnection(server, baseUrl, session)
