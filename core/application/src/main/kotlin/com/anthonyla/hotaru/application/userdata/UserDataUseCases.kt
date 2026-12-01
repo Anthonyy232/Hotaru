@@ -2,7 +2,7 @@ package com.anthonyla.hotaru.application.userdata
 
 import com.anthonyla.hotaru.application.onSuccess
 import com.anthonyla.hotaru.application.Outcome
-import com.anthonyla.hotaru.application.ports.ItemCache
+import com.anthonyla.hotaru.application.library.ItemCache
 import com.anthonyla.hotaru.application.ports.UserDataGateway
 import com.anthonyla.hotaru.application.session.SessionManager
 import com.anthonyla.hotaru.domain.ItemId

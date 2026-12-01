@@ -1,11 +1,9 @@
 package com.anthonyla.hotaru.testing
 
 import com.anthonyla.hotaru.application.ports.AccountStore
-import com.anthonyla.hotaru.application.ports.CachedItem
 import com.anthonyla.hotaru.application.ports.ClientInfo
 import com.anthonyla.hotaru.application.ports.DeviceCapabilitiesProvider
 import com.anthonyla.hotaru.application.ports.DeviceIdentity
-import com.anthonyla.hotaru.application.ports.ItemCache
 import com.anthonyla.hotaru.application.ports.Logger
 import com.anthonyla.hotaru.application.ports.MediaPlayer
 import com.anthonyla.hotaru.application.ports.PlayerFactory
@@ -21,8 +19,6 @@ import com.anthonyla.hotaru.domain.Account
 import com.anthonyla.hotaru.domain.DeviceCapabilities
 import com.anthonyla.hotaru.domain.DeviceId
 import com.anthonyla.hotaru.domain.HdrFormat
-import com.anthonyla.hotaru.domain.ItemId
-import com.anthonyla.hotaru.domain.MediaItem
 import com.anthonyla.hotaru.domain.PlaybackPlan
 import com.anthonyla.hotaru.domain.Server
 import com.anthonyla.hotaru.domain.ServerId
@@ -66,14 +62,6 @@ class InMemoryAccountStore : AccountStore {
     override suspend fun remove(serverId: ServerId, userId: UserId) { state.update { it - (serverId to userId) } }
     override suspend fun lastUsed(): Account? = state.value.values.maxByOrNull { (_, used) -> used }?.first
     val size: Int get() = state.value.size
-}
-
-class InMemoryItemCache : ItemCache {
-    private val map = mutableMapOf<Triple<ServerId, UserId, ItemId>, CachedItem>()
-    override suspend fun get(serverId: ServerId, userId: UserId, id: ItemId): CachedItem? = map[Triple(serverId, userId, id)]
-    override suspend fun put(serverId: ServerId, userId: UserId, item: MediaItem, now: Instant) { map[Triple(serverId, userId, item.id)] = CachedItem(item, now) }
-    override suspend fun invalidate(serverId: ServerId, ids: Set<ItemId>) { map.keys.removeAll { (server, _, id) -> server == serverId && id in ids } }
-    override suspend fun forget(serverId: ServerId, userId: UserId) { map.keys.removeAll { (server, user, _) -> server == serverId && user == userId } }
 }
 
 class InMemorySettingsStore : SettingsStore {
