@@ -16,7 +16,6 @@ value class Ticks(val value: Long) : Comparable<Ticks> {
     operator fun plus(other: Ticks): Ticks = Ticks(value + other.value)
     operator fun minus(other: Ticks): Ticks = Ticks(value - other.value)
     operator fun plus(duration: Duration): Ticks = this + duration.ticks
-    operator fun minus(duration: Duration): Ticks = this - duration.ticks
     operator fun times(factor: Float): Ticks = Ticks((value * factor.toDouble()).toLong())
 
     override fun compareTo(other: Ticks): Int = value.compareTo(other.value)
