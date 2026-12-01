@@ -96,7 +96,7 @@ private val HOME_FIELDS = listOf(ItemFields.OVERVIEW, ItemFields.GENRES)
 
 // Any web server can answer a candidate address; only Jellyfin reports an id, a name and a version.
 internal fun serverInfo(info: PublicSystemInfo): Outcome<ServerInfo> {
-    val id = info.id
+    val id = info.id?.ifBlank { null }
     val name = info.serverName
     val version = info.version?.let(ServerVersion::parse)
     if (id == null || name == null || version == null) return AppError.Network("Not a Jellyfin server").failure()
@@ -106,10 +106,10 @@ internal fun serverInfo(info: PublicSystemInfo): Outcome<ServerInfo> {
 internal class JellyfinPublicServer(private val api: ApiClient) : PublicServer {
     override suspend fun info(): Outcome<ServerInfo> = sdk { api.systemApi.getPublicSystemInfo().content }.flatMap(::serverInfo)
 
-    private fun session(result: AuthenticationResult): Session {
+    internal fun session(result: AuthenticationResult): Session {
         val user = checkNotNull(result.user) { "authentication without User" }
         val userId = user.id.userId()
-        val account = Account(ServerId(checkNotNull(result.serverId) { "authentication without ServerId" }), userId, checkNotNull(user.name) { "user without Name" }, DeviceId(api.deviceInfo.id).forUser(userId))
+        val account = Account(ServerId(checkNotNull(result.serverId?.ifBlank { null }) { "authentication without ServerId" }), userId, checkNotNull(user.name) { "user without Name" }, DeviceId(api.deviceInfo.id).forUser(userId))
         return Session(account, checkNotNull(result.accessToken) { "authentication without AccessToken" })
     }
 
