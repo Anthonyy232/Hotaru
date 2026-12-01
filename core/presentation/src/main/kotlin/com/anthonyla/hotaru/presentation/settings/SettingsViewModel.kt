@@ -20,11 +20,10 @@ data class SettingsState(
     val settings: Settings = Settings(),
     val server: Server? = null,
     val account: Account? = null,
-    val appVersion: String = "",
+    val versionLine: String = "",
 ) {
     val accountLine: String get() = "${account?.name ?: "—"} on ${server?.name ?: "—"}"
     val serverAddress: String get() = server?.baseUrl.orEmpty()
-    val versionLine: String get() = "Hotaru $appVersion"
 }
 
 object SettingsOptions {
@@ -45,7 +44,7 @@ class SettingsViewModel(
     private val store: SettingsStore,
     private val sessions: SessionManager,
     client: ClientInfo,
-) : ViewModel<SettingsState, SettingsIntent>(SettingsState(appVersion = client.version), scope) {
+) : ViewModel<SettingsState, SettingsIntent>(SettingsState(versionLine = "${client.name} ${client.version}"), scope) {
 
     @AssistedFactory
     fun interface Factory {
