@@ -197,7 +197,7 @@ private fun TitleRow(state: PlayerUiState, vm: PlayerViewModel) {
             Text(state.title, style = SpatialTheme.typography.headline3Strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
             state.subtitle?.let { Text(it, style = SpatialTheme.typography.body2, color = HotaruColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
-        state.error?.let { Text(it, style = SpatialTheme.typography.body2, color = SpatialTheme.colorScheme.negative, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)) }
+        state.error?.let { Text(it, style = SpatialTheme.typography.body2, color = HotaruColors.Red, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)) }
         if (state.isTranscoding) Tag("Transcoding")
     }
 }
@@ -301,7 +301,7 @@ private fun TrackColumn(title: String, options: List<TrackOption>, modifier: Mod
                         .padding(horizontal = HotaruDimens.md),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.md),
                 ) {
-                    Icon(SpatialIcons.Regular.CheckAlt, null, tint = if (t.selected) SpatialTheme.colorScheme.active else Color.Transparent, modifier = Modifier.size(HotaruDimens.icon))
+                    Icon(SpatialIcons.Regular.CheckAlt, null, tint = if (t.selected) HotaruColors.Glow else Color.Transparent, modifier = Modifier.size(HotaruDimens.icon))
                     Text(t.label, style = SpatialTheme.typography.body1, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }

@@ -125,8 +125,8 @@ fun MediaStill(item: MediaItem, content: MediaCardContent) {
 private fun Badges(item: MediaItem, modifier: Modifier = Modifier) {
     val data = item.userData ?: return
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.sm)) {
-        if (data.isFavorite) Badge(SpatialIcons.Regular.HeartOn, SpatialTheme.colorScheme.negative)
-        if (data.played) Badge(SpatialIcons.Regular.CheckAlt, SpatialTheme.colorScheme.positive)
+        if (data.isFavorite) Badge(SpatialIcons.Regular.HeartOn, HotaruColors.Red)
+        if (data.played) Badge(SpatialIcons.Regular.CheckAlt, HotaruColors.Glow)
         data.unplayedItemCount?.takeIf { it > 0 }?.let { count ->
             Box(Modifier.height(28.dp).glass(HotaruShapes.pill).padding(horizontal = HotaruDimens.md), contentAlignment = Alignment.Center) {
                 Text(count.toString(), style = SpatialTheme.typography.body2Strong)
@@ -144,9 +144,8 @@ private fun Badge(icon: ImageVector, tint: Color) {
 
 @Composable
 private fun ProgressBar(fraction: Float) {
-    val colors = SpatialTheme.colorScheme
-    Box(Modifier.fillMaxWidth().height(4.dp).clip(HotaruShapes.pill).background(colors.progressBarOnMedia)) {
-        Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(colors.progressOnMedia))
+    Box(Modifier.fillMaxWidth().height(4.dp).clip(HotaruShapes.pill).background(HotaruColors.FillSelected)) {
+        Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(HotaruColors.Glow))
     }
 }
 
@@ -238,7 +237,7 @@ fun ErrorLine(message: String, modifier: Modifier = Modifier, onRetry: (() -> Un
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap),
     ) {
-        Text(message, style = SpatialTheme.typography.body1, color = SpatialTheme.colorScheme.negative, modifier = Modifier.weight(1f, fill = false))
+        Text(message, style = SpatialTheme.typography.body1, color = HotaruColors.Red, modifier = Modifier.weight(1f, fill = false))
         if (onRetry != null) SecondaryButton("Retry", onRetry)
     }
 }

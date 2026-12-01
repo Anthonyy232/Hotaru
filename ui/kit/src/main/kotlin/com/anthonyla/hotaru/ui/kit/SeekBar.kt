@@ -76,7 +76,6 @@ fun SeekBar(
     val focused by interaction.collectIsFocusedAsState()
     val hovered by interaction.collectIsHoveredAsState()
     val emphasized = focused || hovered || bubble != null
-    val colors = SpatialTheme.colorScheme
     Box(modifier.fillMaxWidth().height(HotaruDimens.hitTargetPrimary)) {
         Canvas(
             Modifier
@@ -117,16 +116,16 @@ fun SeekBar(
             val trackH = if (emphasized) 10.dp.toPx() else 6.dp.toPx()
             val y = size.height / 2 - trackH / 2
             val radius = CornerRadius(trackH / 2)
-            drawRoundRect(colors.progressBarOnMedia, Offset(start, y), Size(width, trackH), radius)
-            drawRoundRect(colors.progressBarOnMedia, Offset(start, y), Size(width * buffered, trackH), radius)
-            drawRoundRect(colors.progressOnMedia, Offset(start, y), Size(width * progress, trackH), radius)
+            drawRoundRect(HotaruColors.FillSelected, Offset(start, y), Size(width, trackH), radius)
+            drawRoundRect(HotaruColors.FillSelected, Offset(start, y), Size(width * buffered, trackH), radius)
+            drawRoundRect(HotaruColors.Glow, Offset(start, y), Size(width * progress, trackH), radius)
             chapterFractions.forEach { f ->
                 drawRect(HotaruColors.Scrim, Offset(start + width * f - 1.dp.toPx(), y), Size(2.dp.toPx(), trackH))
             }
-            if (emphasized) drawCircle(colors.progressOnMedia, ThumbRadius.toPx(), Offset(start + width * progress, size.height / 2))
+            if (emphasized) drawCircle(HotaruColors.Glow, ThumbRadius.toPx(), Offset(start + width * progress, size.height / 2))
             if (focused) {
                 val ring = 2.dp.toPx()
-                drawRoundRect(colors.active, Offset(ring / 2, ring / 2), Size(size.width - ring, size.height - ring), CornerRadius(size.height / 2), style = Stroke(ring))
+                drawRoundRect(HotaruColors.Glow, Offset(ring / 2, ring / 2), Size(size.width - ring, size.height - ring), CornerRadius(size.height / 2), style = Stroke(ring))
             }
         }
         if (bubble != null) {
