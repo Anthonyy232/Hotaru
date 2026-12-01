@@ -3,8 +3,6 @@ plugins {
     id("hotaru.metro")
 }
 
-description = "Android adapters for the Quest app: Keystore secure store, device identity, logging, the Media3 engine (hardware decode, subtitles burned into the frame) and the MediaCodec capability probe."
-
 dependencies {
     api(projects.core.application)
     implementation(libs.media3.exoplayer)

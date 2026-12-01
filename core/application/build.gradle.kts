@@ -4,8 +4,6 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-description = "Use cases, ports (interfaces) and application policies. Depends on domain only."
-
 dependencies {
     api(projects.core.domain)
     api(libs.kotlinx.serialization.core)

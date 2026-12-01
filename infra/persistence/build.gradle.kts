@@ -5,8 +5,6 @@ plugins {
     alias(libs.plugins.room)
 }
 
-description = "Room 3 (KMP) stores for servers, accounts and settings (JSON blob in a preference table)."
-
 kotlin {
     sourceSets {
         commonMain.dependencies {
@@ -19,6 +17,11 @@ kotlin {
             implementation(libs.room.testing)
         }
     }
+}
+
+lint {
+    // jvm lint doesn't see Room's KSP output as generated; the android target still checks common code
+    disable += "RestrictedApi"
 }
 
 room3 {
