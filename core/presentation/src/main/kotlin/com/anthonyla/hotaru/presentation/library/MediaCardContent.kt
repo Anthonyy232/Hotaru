@@ -24,7 +24,7 @@ data class MediaCardContent(
             val images = item.images
             val episode = item as? Episode
             return MediaCardContent(
-                image = if (landscape) images.anyThumb ?: images.primary ?: images.backdrop else images.primary,
+                image = if (landscape) images.thumb ?: images.primary ?: images.backdrop else images.primary,
                 progress = ResumePolicy.progressFraction(item),
                 overlayCode = episode?.takeIf { landscape }?.let(DisplayTitles::episodeCode),
                 subtitle = if (episode != null) DisplayTitles.episodeContext(episode) else item.productionYear?.toString(),

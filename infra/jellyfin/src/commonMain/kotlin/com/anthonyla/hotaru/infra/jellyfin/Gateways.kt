@@ -348,7 +348,7 @@ internal class JellyfinImageUrlResolver(private val api: ApiClient) : ImageUrlRe
             itemId = ref.itemId.uuid(),
             imageType = type,
             fillWidth = spec.fillWidth, fillHeight = spec.fillHeight,
-            quality = IMAGE_QUALITY, tag = ref.tag, imageIndex = ref.index.takeIf { it > 0 },
+            quality = IMAGE_QUALITY, tag = ref.tag,
         )
     }
 }
