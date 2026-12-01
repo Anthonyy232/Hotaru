@@ -105,7 +105,7 @@ class FakeCapabilitiesProvider : DeviceCapabilitiesProvider {
     }
 }
 
-/** A scripted player: tests drive state transitions explicitly. */
+/** A scripted player: play and pause take effect at once, and tests drive every other state explicitly. */
 class FakeMediaPlayer(val plan: PlaybackPlan, val headers: Map<String, String>) : MediaPlayer {
     override val state = MutableStateFlow<PlayerState>(PlayerState.Loading)
     override val position = MutableStateFlow(plan.startAt)

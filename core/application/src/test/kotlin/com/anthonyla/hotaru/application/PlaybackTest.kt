@@ -159,11 +159,15 @@ class PlaybackTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
-        h.players.last.state.value = PlayerState.Loading
+        h.players.last.pause()
+        // A paused video restarts paused, so the new player never leaves loading.
+        h.playback.retry().getOrThrow()
         runCurrent()
+        val before = h.fake.reports.toList()
+
         h.playback.stop()
         runCurrent()
-        assertTrue(h.fake.reports.isEmpty())
+        assertEquals(before, h.fake.reports)
     }
 
     @Test
