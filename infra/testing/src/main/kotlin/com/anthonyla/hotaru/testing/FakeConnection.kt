@@ -70,6 +70,10 @@ class FakeServer {
     val pings = mutableListOf<PlaySessionId>()
     val events = MutableSharedFlow<ServerEvent>(extraBufferCapacity = 32)
     var directPlay = true
+    /** What playback info answers for an item; by default its one local source, direct played as [directPlay] says, else streamed. */
+    var playbackInfo: (MediaItem) -> PlaybackInfoResult = { item ->
+        PlaybackInfoResult.Playable(listOf(Fixtures.source(item, directPlay = directPlay)), PlaySessionId("ps-${item.id.value}"))
+    }
     var failNetwork = false
     var lastPlaybackInfo: PlaybackInfoRequest? = null
     var views: suspend () -> List<LibraryView> = { Fixtures.views }
@@ -199,8 +203,7 @@ class FakeServerConnection(
         override suspend fun playbackInfo(request: PlaybackInfoRequest): Outcome<PlaybackInfoResult> = authed {
             delay(fake.playbackInfoDelay)
             fake.lastPlaybackInfo = request
-            val item = fake.items[request.itemId] ?: fail(AppError.NotFound)
-            PlaybackInfoResult.Playable(listOf(Fixtures.source(item, directPlay = fake.directPlay)), PlaySessionId("ps-${item.id.value}"))
+            fake.playbackInfo(fake.items[request.itemId] ?: fail(AppError.NotFound))
         }
         override fun directPlayUrl(itemId: ItemId, source: MediaSource): OpaqueUrl = OpaqueUrl("$baseUrl/Videos/${itemId.value}/stream?static=true&mediaSourceId=${source.id.value}&tag=${source.eTag}")
         override fun resolveServerUrl(url: OpaqueUrl): OpaqueUrl = OpaqueUrl(baseUrl + url.value)

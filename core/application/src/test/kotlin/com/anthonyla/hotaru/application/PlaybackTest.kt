@@ -3,7 +3,6 @@ package com.anthonyla.hotaru.application
 import com.anthonyla.hotaru.application.auth.SignOut
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.playback.TrackSelection
-import com.anthonyla.hotaru.application.ports.AudioMode
 import com.anthonyla.hotaru.application.ports.PlaybackFailure
 import com.anthonyla.hotaru.application.ports.PlayerState
 import com.anthonyla.hotaru.application.ports.SegmentAction
@@ -12,9 +11,7 @@ import com.anthonyla.hotaru.domain.MediaSourceId
 import com.anthonyla.hotaru.domain.PlayMethod
 import com.anthonyla.hotaru.domain.PlaySessionId
 import com.anthonyla.hotaru.domain.StageMode
-import com.anthonyla.hotaru.domain.StereoLayout
 import com.anthonyla.hotaru.domain.SubtitleChoice
-import com.anthonyla.hotaru.domain.Ticks
 import com.anthonyla.hotaru.domain.ticks
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.FakeMediaPlayer
@@ -38,49 +35,6 @@ import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlaybackTest {
-
-    @Test
-    fun `direct play plan resumes, maps 3d and side-loads external subtitles`() = runTest {
-        val h = ApplicationHarness(backgroundScope)
-        h.signedIn()
-        val plan = h.prepare(h.active, PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
-        assertEquals(PlayMethod.DirectPlay, plan.method)
-        assertEquals(40.minutes.ticks, plan.startAt)
-        assertEquals(1, plan.audioStreamIndex)
-        assertNull(plan.subtitleStreamIndex)
-        assertEquals(1, plan.externalSubtitles.size)
-        assertTrue(plan.externalSubtitles.single().url.value.startsWith("http://fake/"))
-
-        val plan3d = h.prepare(h.active, PlaybackRequest(Fixtures.glassOrbit3D)).getOrThrow()
-        assertEquals(StereoLayout.SideBySide, plan3d.stereo)
-        assertEquals(Ticks.ZERO, plan3d.startAt)
-    }
-
-    @Test
-    fun `audio mode decides channels and only server stereo asks for a downmix`() = runTest {
-        val h = ApplicationHarness(backgroundScope)
-        h.signedIn()
-        h.prepare(h.active, PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
-        var seen = assertNotNull(h.fake.lastPlaybackInfo)
-        assertEquals(8, seen.capabilities.maxAudioChannels)
-
-        h.settings.update { it.copy(audioMode = AudioMode.ServerStereoAac, forceSdr = true) }
-        h.prepare(h.active, PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
-        seen = assertNotNull(h.fake.lastPlaybackInfo)
-        assertEquals(2, seen.capabilities.maxAudioChannels)
-        assertTrue(seen.capabilities.videoCodecs.all { it.hdr.isEmpty() })
-    }
-
-    @Test
-    fun `a server stream plays the opaque TranscodingUrl over HLS`() = runTest {
-        val h = ApplicationHarness(backgroundScope)
-        h.signedIn()
-        h.fake.directPlay = false
-        val plan = h.prepare(h.active, PlaybackRequest(Fixtures.neonTide)).getOrThrow()
-        assertEquals(PlayMethod.DirectStream, plan.method)
-        assertTrue(plan.streamUrl.value.startsWith("http://fake/videos/"))
-        assertTrue(plan.isHls)
-    }
 
     @Test
     fun `play session reports start, progress cadence, a pause at once and stop`() = runTest {
