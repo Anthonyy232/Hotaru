@@ -6,19 +6,24 @@ import com.anthonyla.hotaru.application.ports.MediaPlayer
 import com.anthonyla.hotaru.application.ports.PlaybackReport
 import com.anthonyla.hotaru.application.ports.PlayerState
 import com.anthonyla.hotaru.application.ports.PlayerTrack
+import com.anthonyla.hotaru.application.ports.PlayerTracks
 import com.anthonyla.hotaru.application.ports.SegmentAction
 import com.anthonyla.hotaru.application.ports.SettingsStore
 import com.anthonyla.hotaru.application.session.ActiveSession
+import com.anthonyla.hotaru.domain.AudioStream
 import com.anthonyla.hotaru.domain.Chapter
+import com.anthonyla.hotaru.domain.MediaStream
 import com.anthonyla.hotaru.domain.MediaSegment
 import com.anthonyla.hotaru.domain.MediaSegmentKind
 import com.anthonyla.hotaru.domain.PlaybackPlan
+import com.anthonyla.hotaru.domain.SubtitleStream
 import com.anthonyla.hotaru.domain.Ticks
 import com.anthonyla.hotaru.domain.Trickplay
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,6 +42,23 @@ private val PAUSED_INTERVAL = 15.seconds
 data class TrackSelection(val audio: Int?, val subtitle: Int?)
 
 internal val PlaybackPlan.selection get() = TrackSelection(audioStreamIndex, subtitleStreamIndex)
+
+/** A track the player can play: [id] selects it in the player, [stream] is the server's. */
+data class PlayableTrack<S : MediaStream>(val id: String, val stream: S)
+
+data class PlayableTracks(
+    val audio: List<PlayableTrack<AudioStream>> = emptyList(),
+    val subtitles: List<PlayableTrack<SubtitleStream>> = emptyList(),
+)
+
+/**
+ * The player's tracks paired by position with the streams the plan says it lists, in the same order. A track the player
+ * can't play still takes its stream's place; tracks past the streams (captions inside the video) have no server index.
+ */
+internal fun PlaybackPlan.pair(tracks: PlayerTracks) = PlayableTracks(pair(tracks.audio, deliveredAudio), pair(tracks.subtitles, playerSubtitles))
+
+private fun <S : MediaStream> pair(tracks: List<PlayerTrack>, streams: List<S>) =
+    tracks.zip(streams).filter { (track, _) -> track.supported }.map { (track, stream) -> PlayableTrack(track.id, stream) }
 
 data class PlaybackExtras(
     val chapters: List<Chapter> = emptyList(),
@@ -71,6 +93,8 @@ class PlaySession(
     /** What plays; for direct play, null until the player lists its tracks. */
     val selection: StateFlow<TrackSelection?> = _selection.asStateFlow()
 
+    val tracks: Flow<PlayableTracks> = player.tracks.map(plan::pair)
+
     private val skippedSegments = mutableSetOf<MediaSegment>()
     private var started = false
     private val job = scope.launch {
@@ -82,23 +106,23 @@ class PlaySession(
 
     /** The plan's audio, else the first the player lists, and its subtitles if the player has them. */
     private suspend fun selectPlanTracks() {
-        val tracks = player.tracks.first { it.audio.isNotEmpty() || it.subtitles.isNotEmpty() }
-        val audio = tracks.audio.firstOrNull { it.serverStreamIndex == plan.audioStreamIndex } ?: tracks.audio.firstOrNull()
-        val subtitle = tracks.subtitles.firstOrNull { it.serverStreamIndex == plan.subtitleStreamIndex }
+        val listed = tracks.first { it.audio.isNotEmpty() || it.subtitles.isNotEmpty() }
+        val audio = listed.audio.firstOrNull { it.stream.index == plan.audioStreamIndex } ?: listed.audio.firstOrNull()
+        val subtitle = listed.subtitles.firstOrNull { it.stream.index == plan.subtitleStreamIndex }
         show(audio, subtitle)
-        if (!plan.isServerStream) _selection.value = TrackSelection(audio?.serverStreamIndex, subtitle?.serverStreamIndex)
+        if (!plan.isServerStream) _selection.value = TrackSelection(audio?.stream?.index, subtitle?.stream?.index)
     }
 
     /** Direct play switches among the player's tracks; a stream it doesn't list changes nothing. */
     internal fun select(selection: TrackSelection) {
-        val tracks = player.tracks.value
-        val audio = selection.audio?.let { a -> tracks.audio.firstOrNull { it.serverStreamIndex == a } ?: return }
-        val subtitle = selection.subtitle?.let { s -> tracks.subtitles.firstOrNull { it.serverStreamIndex == s } ?: return }
+        val tracks = plan.pair(player.tracks.value)
+        val audio = selection.audio?.let { a -> tracks.audio.firstOrNull { it.stream.index == a } ?: return }
+        val subtitle = selection.subtitle?.let { s -> tracks.subtitles.firstOrNull { it.stream.index == s } ?: return }
         show(audio, subtitle)
         _selection.value = selection
     }
 
-    private fun show(audio: PlayerTrack?, subtitle: PlayerTrack?) {
+    private fun show(audio: PlayableTrack<*>?, subtitle: PlayableTrack<*>?) {
         audio?.let { player.selectAudio(it.id) }
         player.selectSubtitle(subtitle?.id)
     }

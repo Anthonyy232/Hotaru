@@ -4,13 +4,13 @@ import com.anthonyla.hotaru.application.AppError
 import com.anthonyla.hotaru.application.onFailure
 import com.anthonyla.hotaru.application.playback.PlaybackCoordinator
 import com.anthonyla.hotaru.application.playback.PlaybackExtras
+import com.anthonyla.hotaru.application.playback.PlayableTracks
 import com.anthonyla.hotaru.application.playback.PlaySession
 import com.anthonyla.hotaru.application.playback.TrackSelection
 import com.anthonyla.hotaru.application.playback.seekBy
 import com.anthonyla.hotaru.application.playback.togglePlayPause
 import com.anthonyla.hotaru.application.ports.PlaybackFailure
 import com.anthonyla.hotaru.application.ports.PlayerState
-import com.anthonyla.hotaru.application.ports.PlayerTracks
 import com.anthonyla.hotaru.application.ports.Settings
 import com.anthonyla.hotaru.application.ports.SettingsStore
 import com.anthonyla.hotaru.application.stage.Stage
@@ -55,7 +55,7 @@ data class PlayerUiState(
     val position: Ticks = Ticks.ZERO,
     val duration: Ticks? = null,
     val buffered: Ticks = Ticks.ZERO,
-    val tracks: PlayerTracks = PlayerTracks(),
+    val tracks: PlayableTracks = PlayableTracks(),
     val selectedTracks: TrackSelection? = null,
     val controlsVisible: Boolean = true,
     val extras: PlaybackExtras = PlaybackExtras(),
@@ -99,7 +99,7 @@ data class PlayerUiState(
     val audioOptions: List<TrackOption> get() {
         val selected = selectedTracks ?: return emptyList()
         return trackOptions(
-            serverStream?.source?.audioStreams?.map { it.index to it.displayTitle } ?: tracks.audio.map { it.serverStreamIndex to it.title },
+            serverStream?.source?.audioStreams?.map { it.index to it.displayTitle } ?: tracks.audio.map { it.stream.index to it.stream.displayTitle },
             "Audio", selected.audio, PlayerIntent::SelectAudio,
         )
     }
@@ -107,7 +107,7 @@ data class PlayerUiState(
     val subtitleOptions: List<TrackOption> get() {
         val selected = selectedTracks ?: return emptyList()
         return listOf(TrackOption("Off", selected.subtitle == null, PlayerIntent.SelectSubtitle(null))) + trackOptions(
-            serverStream?.source?.subtitleStreams?.map { it.index to it.displayTitle } ?: tracks.subtitles.map { it.serverStreamIndex to it.title },
+            serverStream?.source?.subtitleStreams?.map { it.index to it.displayTitle } ?: tracks.subtitles.map { it.stream.index to it.stream.displayTitle },
             "Subtitle", selected.subtitle, PlayerIntent::SelectSubtitle,
         )
     }
@@ -122,7 +122,7 @@ data class PlayerUiState(
     val isTranscoding: Boolean get() = plan?.method == PlayMethod.Transcode
 
     /** Only subtitles the player draws can move; ones the server put in the picture cannot. */
-    val canDelaySubtitles: Boolean get() = tracks.subtitles.any { it.serverStreamIndex == selectedTracks?.subtitle }
+    val canDelaySubtitles: Boolean get() = tracks.subtitles.any { it.stream.index == selectedTracks?.subtitle }
     val subtitleDelayText: String get() = "%+.2f s".format(Locale.ROOT, subtitleDelay.toDouble(DurationUnit.SECONDS))
 
     /** Screen width as a 0..1 position between [ScreenGeometry.MIN_WIDTH_METERS] and [ScreenGeometry.MAX_WIDTH_METERS]. */
@@ -247,7 +247,7 @@ class PlayerViewModel @Inject constructor(
         }
         restartHideWait()
         val p = session.player
-        val snapshots = combine(p.state, p.position, p.duration, p.buffered, p.tracks, ::Snapshot)
+        val snapshots = combine(p.state, p.position, p.duration, p.buffered, session.tracks, ::Snapshot)
         combine(snapshots, session.extras, session.activeSegment, session.selection) { snap, extras, seg, selection ->
             update {
                 val failed = snap.state is PlayerState.Error && it.playerState !is PlayerState.Error
@@ -259,7 +259,7 @@ class PlayerViewModel @Inject constructor(
         }.collect()
     }
 
-    private data class Snapshot(val state: PlayerState, val position: Ticks, val duration: Ticks?, val buffered: Ticks, val tracks: PlayerTracks)
+    private data class Snapshot(val state: PlayerState, val position: Ticks, val duration: Ticks?, val buffered: Ticks, val tracks: PlayableTracks)
 
     override fun onIntent(intent: PlayerIntent) {
         val session = playback.current.value

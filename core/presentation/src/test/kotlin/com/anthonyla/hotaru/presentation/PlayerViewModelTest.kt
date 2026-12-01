@@ -1,12 +1,18 @@
 package com.anthonyla.hotaru.presentation
 
+import com.anthonyla.hotaru.application.playback.PlayableTrack
+import com.anthonyla.hotaru.application.playback.PlayableTracks
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
+import com.anthonyla.hotaru.application.playback.TrackSelection
 import com.anthonyla.hotaru.application.ports.PlaybackFailure
 import com.anthonyla.hotaru.application.ports.PlayerState
+import com.anthonyla.hotaru.domain.AudioStream
 import com.anthonyla.hotaru.domain.Environment
 import com.anthonyla.hotaru.domain.ScreenGeometry
 import com.anthonyla.hotaru.domain.StageMode
 import com.anthonyla.hotaru.domain.SubtitleChoice
+import com.anthonyla.hotaru.domain.SubtitleDelivery
+import com.anthonyla.hotaru.domain.SubtitleStream
 import com.anthonyla.hotaru.domain.ticks
 import com.anthonyla.hotaru.presentation.player.PlayerIntent
 import com.anthonyla.hotaru.presentation.player.PlayerUiState
@@ -163,7 +169,7 @@ class PlayerViewModelTest {
         runCurrent()
         assertEquals(listOf("English - EAC3 5.1", "French - AAC"), vm.state.value.audioOptions.map { it.label })
         assertEquals("English (PGS)", vm.state.value.subtitleOptions.single { it.selected }.label)
-        assertEquals("a1", h.players.last.selectedAudio)
+        assertEquals("a0", h.players.last.selectedAudio)
         assertNull(h.players.last.selectedSubtitle, "the server put these subtitles in the picture")
         assertFalse(vm.state.value.canDelaySubtitles)
 
@@ -201,6 +207,22 @@ class PlayerViewModelTest {
         runCurrent()
         assertEquals("Off", selected(vm.state.value.subtitleOptions))
         assertFalse(vm.state.value.canDelaySubtitles)
+    }
+
+    @Test
+    fun `direct play names an untitled stream by its place among the streams the player can play`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val plan = h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow().plan
+        // Stream 2 sat behind a track the player can't play.
+        val tracks = PlayableTracks(
+            audio = listOf(PlayableTrack("0:0", AudioStream(1, "English")), PlayableTrack("0:2", AudioStream(3, null))),
+            subtitles = listOf(PlayableTrack("2:0", SubtitleStream(4, language = "eng", displayTitle = null, delivery = SubtitleDelivery.Embed))),
+        )
+        val state = PlayerUiState(plan = plan, tracks = tracks, selectedTracks = TrackSelection(3, null), stage = h.stage.state.value)
+        assertEquals(listOf("English", "Audio 2"), state.audioOptions.map { it.label })
+        assertEquals(PlayerIntent.SelectAudio(3), state.audioOptions.single { it.selected }.intent)
+        assertEquals(listOf("Off", "Subtitle 1"), state.subtitleOptions.map { it.label })
     }
 
     @Test

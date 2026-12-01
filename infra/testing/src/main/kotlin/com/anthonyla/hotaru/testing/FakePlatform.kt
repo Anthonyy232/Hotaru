@@ -134,12 +134,12 @@ class FakeMediaPlayer(val plan: PlaybackPlan, val headers: Map<String, String>) 
 
     fun advance(by: Duration) { position.value = position.value + by }
 
-    /** What the real player does once it has read the media: lists the plan's tracks. */
-    fun listTracks() {
-        tracks.value = PlayerTracks(
-            audio = plan.deliveredAudio.map { PlayerTrack("a${it.index}", it.displayTitle, it.index) },
-            subtitles = plan.playerSubtitles.map { PlayerTrack("s${it.index}", it.displayTitle, it.index) },
-        )
+    /** What the real player does once it has read the media; by default a playable track for each stream the plan lists. */
+    fun listTracks(
+        audio: List<PlayerTrack> = List(plan.deliveredAudio.size) { PlayerTrack("a$it", supported = true) },
+        subtitles: List<PlayerTrack> = List(plan.playerSubtitles.size) { PlayerTrack("s$it", supported = true) },
+    ) {
+        tracks.value = PlayerTracks(audio, subtitles)
     }
 }
 

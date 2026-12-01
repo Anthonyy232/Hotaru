@@ -120,7 +120,7 @@ internal class Media3Player(
             // Only HLS needs naming; Media3 finds a file's container itself.
             .createMediaSource(MediaItem.Builder().setUri(plan.streamUrl.value).setMimeType(MimeTypes.APPLICATION_M3U8.takeIf { plan.isHls }).build())
         val subtitles = plan.externalSubtitles.map {
-            val format = Format.Builder().setSampleMimeType(it.format.mimeType).setLanguage(it.stream.language).setLabel(it.stream.displayTitle ?: it.stream.title).build()
+            val format = Format.Builder().setSampleMimeType(it.format.mimeType).setLanguage(it.stream.language).build()
             sideLoadedSubtitles(dataSource, assParsers, Uri.parse(it.url.value), format)
         }
         player.setMediaSource(MergingMediaSource(media, *subtitles.toTypedArray()), plan.startAt.milliseconds)
@@ -159,30 +159,13 @@ internal class Media3Player(
     }
 
     private fun publishTracks(t: Tracks) {
-        tracks.value = PlayerTracks(
-            audio = playerTracks(t, C.TRACK_TYPE_AUDIO, plan.deliveredAudio.map { it.index to it.displayTitle }),
-            subtitles = playerTracks(t, C.TRACK_TYPE_TEXT, plan.playerSubtitles.map { it.index to it.displayTitle }),
-        )
+        tracks.value = PlayerTracks(audio = playerTracks(t, C.TRACK_TYPE_AUDIO), subtitles = playerTracks(t, C.TRACK_TYPE_TEXT))
     }
 
-    /**
-     * Supported tracks of [type] that pair with a server stream. Every track, supported or not, pairs in order with one of
-     * [streams]; tracks past them (captions inside the video) have no server index to select them by.
-     */
-    private fun playerTracks(t: Tracks, type: Int, streams: List<Pair<Int, String?>>): List<PlayerTrack> {
-        val result = mutableListOf<PlayerTrack>()
-        var paired = 0
-        t.groups.forEachIndexed { gi, group ->
-            if (group.type != type) return@forEachIndexed
-            for (i in 0 until group.length) {
-                val (index, title) = streams.getOrNull(paired++) ?: break
-                if (!group.isTrackSupported(i)) continue
-                val f = group.getTrackFormat(i)
-                result += PlayerTrack("$gi:$i", title ?: f.label ?: f.language, index)
-            }
+    private fun playerTracks(t: Tracks, type: Int): List<PlayerTrack> =
+        t.groups.withIndex().filter { it.value.type == type }.flatMap { (gi, group) ->
+            (0 until group.length).map { i -> PlayerTrack("$gi:$i", group.isTrackSupported(i)) }
         }
-        return result
-    }
 
     override fun renderTo(target: VideoRenderTarget?) { player.setVideoSurfaceHolder(target?.let { SizedSurface(it.surface as Surface, it.width, it.height) }) }
     override fun play() { player.playWhenReady = true }

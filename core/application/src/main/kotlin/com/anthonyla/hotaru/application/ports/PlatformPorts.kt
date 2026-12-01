@@ -92,8 +92,10 @@ sealed interface PlayerState {
 /** Why the player stopped: the stream from the server broke off, the media can't be read or decoded, or anything else. */
 enum class PlaybackFailure { Network, Unplayable, Other }
 
-data class PlayerTrack(val id: String, val title: String?, val serverStreamIndex: Int)
+/** [id] selects the track; [supported] is false when this device can't play it. */
+data class PlayerTrack(val id: String, val supported: Boolean)
 
+/** Each type's tracks in the player's own order. */
 data class PlayerTracks(val audio: List<PlayerTrack> = emptyList(), val subtitles: List<PlayerTrack> = emptyList())
 
 /** Where frames go, [width] by [height] pixels. The surface is platform-typed (android.view.Surface on Quest). */

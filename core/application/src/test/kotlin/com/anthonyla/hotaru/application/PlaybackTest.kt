@@ -4,6 +4,7 @@ import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.playback.TrackSelection
 import com.anthonyla.hotaru.application.ports.PlaybackFailure
 import com.anthonyla.hotaru.application.ports.PlayerState
+import com.anthonyla.hotaru.application.ports.PlayerTrack
 import com.anthonyla.hotaru.application.ports.SegmentAction
 import com.anthonyla.hotaru.application.ports.VideoRenderTarget
 import com.anthonyla.hotaru.domain.MediaSourceId
@@ -16,6 +17,7 @@ import com.anthonyla.hotaru.testing.FakeMediaPlayer
 import com.anthonyla.hotaru.testing.Fixtures
 import com.anthonyla.hotaru.testing.getOrThrow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -342,8 +344,8 @@ class PlaybackTest {
         assertNull(start.subtitleStreamIndex)
 
         h.players.last.listTracks(); runCurrent()
-        assertEquals("a1", h.players.last.selectedAudio)
-        assertEquals("s3", h.players.last.selectedSubtitle)
+        assertEquals("a0", h.players.last.selectedAudio)
+        assertEquals("s1", h.players.last.selectedSubtitle, "the side-loaded stream 3 is listed after the embedded 4")
         advanceTimeBy(3.seconds); runCurrent()
         val progress = h.fake.reports.last().second
         assertEquals(1, progress.audioStreamIndex)
@@ -360,11 +362,46 @@ class PlaybackTest {
         h.playback.selectSubtitle(3).getOrThrow()
         h.playback.selectAudio(2).getOrThrow()
         assertSame(player, h.players.last)
-        assertEquals("a2", player.selectedAudio)
-        assertEquals("s3", player.selectedSubtitle)
+        assertEquals("a1", player.selectedAudio)
+        assertEquals("s1", player.selectedSubtitle)
         assertEquals(TrackSelection(2, 3), session.selection.value)
         h.playback.selectSubtitle(null).getOrThrow()
         assertNull(player.selectedSubtitle)
+    }
+
+    @Test
+    fun `a track the player can't play keeps its stream's place but is never selected`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val session = h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        val player = h.players.last
+        player.listTracks(audio = listOf(PlayerTrack("a0", supported = false), PlayerTrack("a1", supported = true))); runCurrent()
+        assertEquals("a1", player.selectedAudio, "the plan's stream 1 can't play, so the first that can")
+        assertEquals(TrackSelection(2, null), session.selection.value)
+
+        h.playback.selectAudio(1).getOrThrow()
+        assertEquals("a1", player.selectedAudio)
+        advanceTimeBy(3.seconds); runCurrent()
+        assertEquals(2, h.fake.reports.last().second.audioStreamIndex)
+    }
+
+    @Test
+    fun `player tracks past the plan's streams and streams past the player's tracks pair with nothing`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val session = h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        val player = h.players.last
+        // Captions inside the video are a text track the server doesn't list.
+        val captions = PlayerTrack("cc", supported = true)
+        player.listTracks(audio = listOf(PlayerTrack("a0", supported = true)), subtitles = listOf(PlayerTrack("s0", supported = true), PlayerTrack("s1", supported = true), captions))
+        runCurrent()
+        val tracks = session.tracks.first()
+        assertEquals(listOf("a0" to 1), tracks.audio.map { it.id to it.stream.index })
+        assertEquals(listOf("s0" to 4, "s1" to 3), tracks.subtitles.map { it.id to it.stream.index })
+
+        h.playback.selectAudio(2).getOrThrow()
+        assertEquals("a0", player.selectedAudio)
+        assertEquals(TrackSelection(1, null), session.selection.value)
     }
 
     @Test

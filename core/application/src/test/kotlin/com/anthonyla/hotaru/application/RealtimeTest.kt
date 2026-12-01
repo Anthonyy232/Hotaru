@@ -239,8 +239,8 @@ class RealtimeTest {
         h.fake.events.emit(ServerEvent.SelectAudio(9))
         h.fake.events.emit(ServerEvent.SelectSubtitle(9))
         runCurrent()
-        assertEquals("a1", player.selectedAudio)
-        assertEquals("s3", player.selectedSubtitle)
+        assertEquals("a0", player.selectedAudio)
+        assertEquals("s1", player.selectedSubtitle)
         advanceTimeBy(3.seconds); runCurrent()
         val report = h.fake.reports.last().second
         assertEquals(1, report.audioStreamIndex)
