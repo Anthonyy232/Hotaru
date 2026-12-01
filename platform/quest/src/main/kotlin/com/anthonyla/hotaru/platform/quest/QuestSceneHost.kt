@@ -4,12 +4,12 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.os.Bundle
-import android.util.Log
 import android.view.View
 import android.window.OnBackInvokedDispatcher
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.DpSize
+import com.anthonyla.hotaru.application.ports.Logger
 import com.anthonyla.hotaru.application.ports.VideoRenderTarget
 import com.anthonyla.hotaru.application.stage.Stage
 import com.anthonyla.hotaru.domain.Environment
@@ -102,6 +102,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
     protected abstract val stage: Stage
     protected abstract val player: PlayerViewModel
     protected abstract val shell: AppShellModel
+    protected abstract val logger: Logger
     /** The size [ControlsPanel] is laid out for. */
     protected abstract val controlsPanelSize: DpSize
     @Composable protected abstract fun ControlsPanel(recenter: () -> Unit)
@@ -204,7 +205,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
             cinema?.let { it.entity.setComponent(Transform(cinemaPose(it.plan, it.geometry))) }
             placing = false
             replacePanels = true
-            Log.i(TAG, "anchored at ${anchor.t}")
+            logger.info(TAG) { "anchored at ${anchor.t}" }
         }
     }
 
@@ -301,7 +302,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
             )
         }
         cinema = screen
-        Log.i(TAG, "cinema: ${geometry.widthMeters}m @ ${geometry.distanceMeters}m stereo=$stereo proj=${plan.projection}")
+        logger.info(TAG) { "cinema: ${geometry.widthMeters}m @ ${geometry.distanceMeters}m stereo=$stereo proj=${plan.projection}" }
     }
 
     /** The screen scales where it is. */
@@ -450,6 +451,5 @@ abstract class QuestSceneHost : AppSystemActivity() {
 
     override fun onSpatialShutdown() { scope.cancel(); super.onSpatialShutdown() }
 
-    // same prefix as AndroidLogger, so one logcat filter covers the app
-    companion object { private const val TAG = "Hotaru/QuestScene" }
+    companion object { private const val TAG = "QuestScene" }
 }

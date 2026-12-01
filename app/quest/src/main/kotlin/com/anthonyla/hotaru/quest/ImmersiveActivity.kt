@@ -3,6 +3,7 @@ package com.anthonyla.hotaru.quest
 import android.app.PendingIntent
 import android.content.Intent
 import androidx.compose.runtime.Composable
+import com.anthonyla.hotaru.application.ports.Logger
 import com.anthonyla.hotaru.application.stage.Stage
 import com.anthonyla.hotaru.platform.quest.QuestSceneHost
 import com.anthonyla.hotaru.presentation.AppShellModel
@@ -18,6 +19,7 @@ class ImmersiveActivity : QuestSceneHost() {
     override val stage: Stage get() = graph.stage
     override val player: PlayerViewModel get() = graph.player
     override val shell: AppShellModel get() = graph.shell
+    override val logger: Logger get() = graph.logger
 
     override val controlsPanelSize = CinemaControlsSize
     @Composable override fun ControlsPanel(recenter: () -> Unit) = HotaruTheme { CinemaControls(player, recenter) }

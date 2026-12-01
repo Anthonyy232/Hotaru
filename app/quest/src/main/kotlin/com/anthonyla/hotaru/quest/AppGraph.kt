@@ -2,6 +2,7 @@ package com.anthonyla.hotaru.quest
 
 import android.content.Context
 import com.anthonyla.hotaru.application.ports.ClientInfo
+import com.anthonyla.hotaru.application.ports.Logger
 import com.anthonyla.hotaru.application.stage.Stage
 import com.anthonyla.hotaru.presentation.AppShellModel
 import com.anthonyla.hotaru.presentation.ImageUrls
@@ -26,6 +27,7 @@ interface AppGraph : ScreenViewModels {
     val imageUrls: ImageUrls
     val devSignIn: DevSignIn
     val okHttp: OkHttpClient
+    val logger: Logger
 
     /** App-lifetime work on the main thread: the shell, playback and realtime outlive any screen. */
     @Provides
