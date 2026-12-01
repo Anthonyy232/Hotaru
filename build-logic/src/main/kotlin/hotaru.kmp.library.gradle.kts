@@ -1,6 +1,6 @@
 import org.gradle.accessors.dm.LibrariesForLibs
 
-/** For non-UI multiplatform modules that need a real Android target (Room generates per-target code). */
+/** For non-UI multiplatform modules that need a real Android target (Room's per-target code, the Jellyfin SDK's Android context). */
 plugins {
     id("org.jetbrains.kotlin.multiplatform")
     id("com.android.kotlin.multiplatform.library")

@@ -2,8 +2,8 @@
 -dontwarn org.slf4j.spi.CallerBoundaryAware
 -dontwarn org.slf4j.spi.LoggingEventBuilder
 
-# The Spatial SDK tells systems apart by class, so R8 must not merge them, the app's included, and its native side calls
-# into its classes by name.
+# The Spatial SDK tells systems apart by class, so R8 must not merge them (the app's own included), and its native side
+# calls into its classes by name.
 -keep class com.meta.spatial.** { *; }
 -keep class * extends com.meta.spatial.core.SystemBase
 # Kept whole, it refers to an OkHttp shim and an annotation the app never loads.
