@@ -196,6 +196,12 @@ fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit, role: Role 
     if (selected) PrimaryButton(text, onClick, semantics) else SecondaryButton(text, onClick, semantics)
 }
 
+/** Between the rows of a group. */
+@Composable
+fun Separator() {
+    Box(Modifier.padding(horizontal = HotaruDimens.lg).fillMaxWidth().height(HotaruDimens.hairline).background(HotaruColors.Separator))
+}
+
 @Composable
 fun CodeDisplay(code: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(HotaruDimens.md)) {
