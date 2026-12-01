@@ -1,6 +1,5 @@
 package com.anthonyla.hotaru.application
 
-import com.anthonyla.hotaru.application.auth.SignOut
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.playback.TrackSelection
 import com.anthonyla.hotaru.application.ports.PlayerState
@@ -271,7 +270,7 @@ class RealtimeTest {
         val h = ApplicationHarness(backgroundScope)
         val server = h.signedIn()
         val account = h.active.account
-        SignOut(h.sessions)(forgetAccount = false)
+        h.signOut(forgetAccount = false)
         h.fake.validTokens.clear()
 
         // Restoring makes no request of its own, so only realtime's capability post meets the rejected token.

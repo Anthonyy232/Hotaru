@@ -1,6 +1,5 @@
 package com.anthonyla.hotaru.application
 
-import com.anthonyla.hotaru.application.auth.SignOut
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.playback.TrackSelection
 import com.anthonyla.hotaru.application.ports.PlaybackFailure
@@ -128,7 +127,7 @@ class PlaybackTest {
         runCurrent()
         assertFalse(replacement.released)
 
-        SignOut(h.sessions)(forgetAccount = false)
+        h.signOut(forgetAccount = false)
         runCurrent()
         assertTrue(replacement.released)
         assertNull(h.playback.current.value)
@@ -146,7 +145,7 @@ class PlaybackTest {
         launch { outcome = h.playback.play(PlaybackRequest(Fixtures.neonTide)) }
         runCurrent()
 
-        SignOut(h.sessions)(forgetAccount = false)
+        h.signOut(forgetAccount = false)
         advanceTimeBy(1.seconds); runCurrent()
 
         assertEquals(AppError.Unauthorized, assertIs<Outcome.Failure>(outcome).error)
