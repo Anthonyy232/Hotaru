@@ -25,6 +25,7 @@ import javax.crypto.spec.GCMParameterSpec
 
 private const val TAG_PREFIX = "Hotaru/"   // one logcat filter covers the app
 
+@Singleton
 @ContributesBinding(AppScope::class)
 class AndroidLogger : Logger {
     override fun info(tag: String, message: () -> String) { Log.i(TAG_PREFIX + tag, message()) }
