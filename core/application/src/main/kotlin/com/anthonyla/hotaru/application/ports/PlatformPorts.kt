@@ -73,12 +73,6 @@ fun interface DeviceCapabilitiesProvider {
     suspend fun capabilities(): DeviceCapabilities
 }
 
-data class DiscoveredServer(val id: String, val name: String, val address: String)
-
-fun interface NetworkDiscovery {
-    fun discover(): Flow<DiscoveredServer>
-}
-
 interface Logger {
     fun info(tag: String, message: () -> String)
     fun warn(tag: String, message: () -> String, error: Throwable? = null)

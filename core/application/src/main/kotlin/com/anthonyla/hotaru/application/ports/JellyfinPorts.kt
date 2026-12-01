@@ -182,3 +182,9 @@ interface ServerConnectionFactory {
     fun publicServer(baseUrl: String): PublicServer
     fun connect(baseUrl: String, session: Session): ServerConnection
 }
+
+data class DiscoveredServer(val id: String, val name: String, val address: String)
+
+fun interface NetworkDiscovery {
+    fun discover(): Flow<DiscoveredServer>
+}
