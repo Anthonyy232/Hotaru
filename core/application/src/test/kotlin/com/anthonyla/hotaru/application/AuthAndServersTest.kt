@@ -26,6 +26,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -81,6 +82,22 @@ class AuthAndServersTest {
 
         assertEquals(quest, h.active.account)
         assertContains(h.active.connection.playback.mediaRequestHeaders().getValue("Authorization"), questToken)
+    }
+
+    @Test
+    fun `restoring at launch picks the account used last, signed in or picked`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.signedIn()
+        val quest = h.active.account
+        h.clock.advance(1.minutes)
+        h.signIn(server, "Guest", "guest").getOrThrow()
+        SignOut(h.sessions)(forgetAccount = false)
+        assertEquals("Guest", h.restoreSession().getOrThrow().account.name)
+
+        h.clock.advance(1.minutes)
+        h.restoreSession(server.id, quest.userId).getOrThrow()
+        SignOut(h.sessions)(forgetAccount = false)
+        assertEquals(quest, h.restoreSession().getOrThrow().account)
     }
 
     @Test

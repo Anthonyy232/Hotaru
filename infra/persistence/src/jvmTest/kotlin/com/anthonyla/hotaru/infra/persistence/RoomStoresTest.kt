@@ -14,6 +14,7 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 class RoomStoresTest {
@@ -35,6 +36,26 @@ class RoomStoresTest {
         assertEquals(account, accounts.lastUsed())
         accounts.remove(ServerId("s1"), UserId("u1"))
         assertNull(accounts.lastUsed())
+        db.close()
+    }
+
+    @Test
+    fun `accounts come most recently used first, and using one again moves it up`() = runTest {
+        val db = inMemory()
+        val accounts = RoomAccountStore(db.accounts())
+        val older = Account(ServerId("s1"), UserId("u1"), "Quest", DeviceId("dev-1"))
+        val newer = Account(ServerId("s2"), UserId("u2"), "Guest", DeviceId("dev-2"))
+        accounts.upsert(newer, now + 1.minutes)
+        accounts.upsert(older, now)
+        assertEquals(newer, accounts.lastUsed())
+        assertEquals(listOf(newer, older), accounts.observeAll().first())
+
+        val renamed = older.copy(name = "Quest 3")
+        accounts.upsert(renamed, now + 2.minutes)
+
+        assertEquals(renamed, accounts.lastUsed())
+        assertEquals(listOf(renamed, newer), accounts.observeAll().first())
+        assertEquals(renamed, accounts.get(older.serverId, older.userId))
         db.close()
     }
 
