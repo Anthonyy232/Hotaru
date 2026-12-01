@@ -101,10 +101,7 @@ class HomeViewModel(
         refreshJob?.cancel()
         refreshJob = launch {
             when (val r = loadHome()) {
-                is Outcome.Success -> {
-                    val home = r.value
-                    update { it.copy(loading = false, rows = home.rows.map { row -> row.toState() }, hero = home.rows.hero(), error = null) }
-                }
+                is Outcome.Success -> update { it.copy(loading = false, rows = r.value.map { row -> row.toState() }, hero = r.value.hero(), error = null) }
                 is Outcome.Failure -> update { it.copy(loading = false, error = r.error.userMessage()) }
             }
         }

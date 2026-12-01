@@ -15,7 +15,7 @@ class LibraryTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         val aurora = Fixtures.auroraDrift.id
-        assertTrue(h.loadHome().getOrThrow().rows.any { row -> row.items.any { it.id == aurora } })
+        assertTrue(h.loadHome().getOrThrow().any { row -> row.items.any { it.id == aurora } })
         h.fake.failNetwork = true
         assertIs<Outcome.Failure>(h.getItem(aurora))
         h.fake.failNetwork = false

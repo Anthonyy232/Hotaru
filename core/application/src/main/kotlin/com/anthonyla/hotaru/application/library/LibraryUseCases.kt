@@ -28,8 +28,6 @@ sealed interface HomeRow {
     data class Latest(val view: LibraryView, override val items: List<MediaItem>) : HomeRow
 }
 
-data class HomeContent(val rows: List<HomeRow>)
-
 private const val HOME_ROW_LIMIT = 20
 private const val LATEST_ROW_LIMIT = 16
 private const val SIMILAR_LIMIT = 12
@@ -39,7 +37,7 @@ private const val PAGE_SIZE = 60
 
 /** Rows are best effort, but when every row request fails Home has nothing to show and fails with the first error. */
 class LoadHome @Inject constructor(private val sessions: SessionManager) {
-    suspend operator fun invoke(): Outcome<HomeContent> = sessions.withSession { active ->
+    suspend operator fun invoke(): Outcome<List<HomeRow>> = sessions.withSession { active ->
         val library = active.connection.library
         library.views().flatMap { views ->
             coroutineScope {
@@ -51,7 +49,7 @@ class LoadHome @Inject constructor(private val sessions: SessionManager) {
                 val rows = (listOf(resume, nextUp) + latest).awaitAll()
                 val failures = rows.filterIsInstance<Outcome.Failure>()
                 if (failures.size == rows.size) failures.first()
-                else HomeContent(rows.mapNotNull { it.getOrNull() }.filter { it.items.isNotEmpty() }).success()
+                else rows.mapNotNull { it.getOrNull() }.filter { it.items.isNotEmpty() }.success()
             }
         }
     }
