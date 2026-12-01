@@ -122,7 +122,7 @@ private fun Avatar(url: String?, selected: Boolean) {
             placeholderIcon = SpatialIcons.Regular.Profile,
         )
         if (selected) {
-            Icon(SpatialIcons.Regular.CheckAlt, null, Modifier.align(Alignment.BottomEnd).size(HotaruDimens.icon).background(HotaruColors.Glow, HotaruShapes.pill).padding(HotaruDimens.xs), tint = Color.Black)
+            Icon(SpatialIcons.Regular.CheckAlt, null, Modifier.align(Alignment.BottomEnd).size(HotaruDimens.icon).background(HotaruColors.Glow, HotaruShapes.pill).padding(HotaruDimens.xs), tint = HotaruColors.OnGlow)
         }
     }
 }
