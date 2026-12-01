@@ -158,6 +158,7 @@ class DevBridge(
         }
     }
 
+    // AndroidLogger's prefix: built before the graph exists
     companion object { private const val TAG = "Hotaru/DevBridge" }
 }
 
