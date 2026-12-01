@@ -25,10 +25,13 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -199,6 +202,26 @@ class RealtimeTest {
     }
 
     @Test
+    fun `a remote stop while the next episode loads stops it`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        runCurrent()
+        h.playback.play(PlaybackRequest(Fixtures.episodes[0])).getOrThrow()
+        val ended = h.players.last
+        h.fake.playbackInfoDelay = 1.seconds
+        ended.state.value = PlayerState.Ended
+        runCurrent()
+        assertTrue(h.playback.startingNext.value)
+
+        h.fake.events.emit(ServerEvent.Playstate(PlaystateCommand.Stop, null))
+        advanceTimeBy(1.seconds); runCurrent()
+
+        assertSame(ended, h.players.last)
+        assertNull(h.playback.current.value)
+        assertNull(h.stage.state.value.playing)
+    }
+
+    @Test
     fun `a remote next track plays the next episode even with autoplay off`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
@@ -210,6 +233,67 @@ class RealtimeTest {
         runCurrent()
 
         assertEquals(Fixtures.episodes[2].id, h.playing())
+    }
+
+    @Test
+    fun `a stop, remote or not, while a remote next track loads stops it`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        runCurrent()
+        suspend fun nextThenStop(stop: suspend () -> Unit) {
+            h.fake.playbackInfoDelay = Duration.ZERO
+            h.playback.play(PlaybackRequest(Fixtures.episodes[0])).getOrThrow()
+            val playing = h.players.last
+            h.fake.playbackInfoDelay = 1.seconds
+            h.fake.events.emit(ServerEvent.Playstate(PlaystateCommand.NextTrack, null))
+            runCurrent()
+            assertTrue(h.playback.startingNext.value)
+
+            stop()
+            advanceTimeBy(1.seconds); runCurrent()
+            assertSame(playing, h.players.last)
+            assertNull(h.playback.current.value)
+            assertNull(h.stage.state.value.playing)
+        }
+
+        nextThenStop { h.fake.events.emit(ServerEvent.Playstate(PlaystateCommand.Stop, null)); runCurrent() }
+        nextThenStop { h.playback.stop() }
+    }
+
+    @Test
+    fun `a remote pause while a remote next track loads starts the next episode paused`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        runCurrent()
+        h.playback.play(PlaybackRequest(Fixtures.episodes[0])).getOrThrow()
+        h.fake.playbackInfoDelay = 1.seconds
+        h.fake.events.emit(ServerEvent.Playstate(PlaystateCommand.NextTrack, null))
+        runCurrent()
+
+        h.fake.events.emit(ServerEvent.Playstate(PlaystateCommand.Pause, null))
+        advanceTimeBy(1.seconds); runCurrent()
+        assertEquals(Fixtures.episodes[1].id, h.playing())
+        assertIs<PlayerState.Loading>(h.players.last.state.value, "never told to play")
+    }
+
+    @Test
+    fun `a remote next track that can't look up the next episode keeps playing`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        runCurrent()
+        h.playback.play(PlaybackRequest(Fixtures.episodes[1])).getOrThrow()
+        val player = h.players.last
+        var failed: AppError? = null
+        backgroundScope.launch { failed = h.playback.nextFailed.first() }
+        runCurrent()
+
+        h.fake.failNetwork = true
+        h.fake.events.emit(ServerEvent.Playstate(PlaystateCommand.NextTrack, null))
+        runCurrent()
+
+        assertEquals(Fixtures.episodes[1].id, h.playing())
+        assertFalse(player.released)
+        assertNull(failed)
     }
 
     @Test

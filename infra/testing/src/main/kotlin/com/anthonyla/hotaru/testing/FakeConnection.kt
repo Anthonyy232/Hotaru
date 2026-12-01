@@ -79,6 +79,7 @@ class FakeServer {
     var lastPlaybackInfo: PlaybackInfoRequest? = null
     var views: suspend () -> List<LibraryView> = { Fixtures.views }
     var playbackInfoDelay = Duration.ZERO
+    var episodesDelay = Duration.ZERO
     val segments: Map<ItemId, List<MediaSegment>> = Fixtures.episodes.associate { it.id to listOf(MediaSegment(MediaSegmentKind.Intro, 30.seconds.ticks, 90.seconds.ticks)) }
 
     private var nextToken = 0
@@ -182,6 +183,7 @@ private class FakeServerConnection(
         override suspend fun latest(viewId: ItemId, limit: Int): Outcome<List<MediaItem>> = authed { fake.items.values.filter { fake.parents[it.id] == viewId }.take(limit) }
         override suspend fun seasons(seriesId: ItemId): Outcome<List<MediaItem>> = authed { fake.items.values.filterIsInstance<Season>().filter { fake.parents[it.id] == seriesId } }
         override suspend fun episodes(seriesId: ItemId): Outcome<List<Episode>> = authed {
+            delay(fake.episodesDelay)
             fake.items.values.filterIsInstance<Episode>().filter { it.seriesId == seriesId }
                 .sortedWith(compareBy({ it.parentIndexNumber }, { it.indexNumber }))
         }

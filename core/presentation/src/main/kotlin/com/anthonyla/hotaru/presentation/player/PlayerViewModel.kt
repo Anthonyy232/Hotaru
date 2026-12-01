@@ -4,11 +4,11 @@ import com.anthonyla.hotaru.application.AppError
 import com.anthonyla.hotaru.application.onFailure
 import com.anthonyla.hotaru.application.playback.PlaybackCoordinator
 import com.anthonyla.hotaru.application.playback.PlaybackExtras
+import com.anthonyla.hotaru.application.playback.PickableStreams
 import com.anthonyla.hotaru.application.playback.PlayableTracks
 import com.anthonyla.hotaru.application.playback.PlaySession
 import com.anthonyla.hotaru.application.playback.TrackSelection
 import com.anthonyla.hotaru.application.playback.seekBy
-import com.anthonyla.hotaru.application.playback.togglePlayPause
 import com.anthonyla.hotaru.application.ports.PlaybackFailure
 import com.anthonyla.hotaru.application.ports.PlayerState
 import com.anthonyla.hotaru.application.ports.Settings
@@ -44,6 +44,9 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.DurationUnit
 
+/** What the play button does; Retry starts a failed playback over. */
+enum class PlayAction(val label: String) { Retry("Retry"), Pause("Pause"), Play("Play") }
+
 /** A row in the track picker and what choosing it does. */
 data class TrackOption(val label: String, val selected: Boolean, val intent: PlayerIntent)
 
@@ -55,6 +58,7 @@ data class PlayerUiState(
     val duration: Ticks? = null,
     val buffered: Ticks = Ticks.ZERO,
     val tracks: PlayableTracks = PlayableTracks(),
+    val pickable: PickableStreams = PickableStreams(),
     val selectedTracks: TrackSelection? = null,
     val controlsVisible: Boolean = true,
     val extras: PlaybackExtras = PlaybackExtras(),
@@ -75,10 +79,12 @@ data class PlayerUiState(
     val title: String get() = plan?.item?.let(DisplayTitles::headline).orEmpty()
     val subtitle: String? get() = plan?.item?.let { item -> (item as? Episode)?.let(DisplayTitles::episodeTitle) ?: item.productionYear?.toString() }
     val isPlaying: Boolean get() = playerState is PlayerState.Playing
-    /** The play button pauses: playing, or about to once it has loaded or buffered. */
-    val canPause: Boolean get() = isPlaying || isBuffering
-    /** Play starts a failed playback over. */
-    val canRetry: Boolean get() = playerState is PlayerState.Error
+    val playAction: PlayAction get() = when {
+        playerState is PlayerState.Error -> PlayAction.Retry
+        // Playing, or about to once it has loaded or buffered.
+        isPlaying || isBuffering -> PlayAction.Pause
+        else -> PlayAction.Play
+    }
     val isBuffering: Boolean get() = playerState is PlayerState.Buffering || playerState is PlayerState.Loading
     private val shownPosition: Ticks get() = scrubPosition ?: position
     val positionText: String get() = DisplayTitles.clock(shownPosition)
@@ -91,24 +97,16 @@ data class PlayerUiState(
     val scrubThumbnail: TrickplayThumbnail? get() = scrubPosition?.let { extras.trickplay?.thumbnailAt(it) }
     val skipSegmentLabel: String? get() = activeSegment?.let { "Skip " + segmentName(it.kind) }
 
-    /** A server stream carries only the tracks chosen for it, so it offers all of its source's and restarts to switch. */
-    private val serverStream: PlaybackPlan? get() = plan?.takeIf { it.isServerStream }
-
     // Nothing to pick until the session knows what plays: a pick before then would be dropped.
     val audioOptions: List<TrackOption> get() {
         val selected = selectedTracks ?: return emptyList()
-        return trackOptions(
-            serverStream?.source?.audioStreams?.map { it.index to it.displayTitle } ?: tracks.audio.map { it.stream.index to it.stream.displayTitle },
-            "Audio", selected.audio, PlayerIntent::SelectAudio,
-        )
+        return trackOptions(pickable.audio.map { it.index to it.displayTitle }, "Audio", selected.audio, PlayerIntent::SelectAudio)
     }
 
     val subtitleOptions: List<TrackOption> get() {
         val selected = selectedTracks ?: return emptyList()
-        return listOf(TrackOption("Off", selected.subtitle == null, PlayerIntent.SelectSubtitle(null))) + trackOptions(
-            serverStream?.source?.subtitleStreams?.map { it.index to it.displayTitle } ?: tracks.subtitles.map { it.stream.index to it.stream.displayTitle },
-            "Subtitle", selected.subtitle, PlayerIntent::SelectSubtitle,
-        )
+        return listOf(TrackOption("Off", selected.subtitle == null, PlayerIntent.SelectSubtitle(null))) +
+            trackOptions(pickable.subtitles.map { it.index to it.displayTitle }, "Subtitle", selected.subtitle, PlayerIntent::SelectSubtitle)
     }
 
     val canWatchInImmersive: Boolean get() = stage.playing?.immersive == false
@@ -132,6 +130,7 @@ data class PlayerUiState(
 }
 
 private const val SCREEN_WIDTH_SPAN = ScreenGeometry.MAX_WIDTH_METERS - ScreenGeometry.MIN_WIDTH_METERS
+private val CONTROLS_HIDE_DELAY = 5.seconds
 
 /** Server streams by index and title; an untitled one is numbered by its place in [streams]. */
 private fun trackOptions(streams: List<Pair<Int, String?>>, kind: String, selected: Int?, intent: (Int) -> PlayerIntent) =
@@ -202,7 +201,6 @@ class PlayerViewModel @Inject constructor(
     private val settings: SettingsStore,
 ) : ViewModel<PlayerUiState, PlayerIntent>(PlayerUiState(stage = stage.state.value), scope) {
 
-    private var pausedForHeadset = false
     /** Bumped by each input, which starts the auto-hide wait over. */
     private val inputs = MutableStateFlow(0)
 
@@ -228,12 +226,11 @@ class PlayerViewModel @Inject constructor(
         launch { playback.tuning.collect { t -> update { it.copy(speed = t.speed, subtitleDelay = t.subtitleDelay) } } }
         launch {
             combine(state.map { it.autoHides }.distinctUntilChanged(), inputs) { autoHides, _ -> autoHides }
-                .collectLatest { autoHides -> if (autoHides) { delay(5.seconds); update { it.copy(controlsVisible = false) } } }
+                .collectLatest { autoHides -> if (autoHides) { delay(CONTROLS_HIDE_DELAY); update { it.copy(controlsVisible = false) } } }
         }
     }
 
     private suspend fun bind(session: PlaySession) {
-        pausedForHeadset = false
         update {
             it.copy(
                 plan = session.plan,
@@ -247,12 +244,12 @@ class PlayerViewModel @Inject constructor(
         restartHideWait()
         val p = session.player
         val snapshots = combine(p.state, p.position, p.duration, p.buffered, session.tracks, ::Snapshot)
-        combine(snapshots, session.extras, session.activeSegment, session.selection) { snap, extras, seg, selection ->
+        combine(snapshots, session.pickable, session.extras, session.activeSegment, session.selection) { snap, pickable, extras, seg, selection ->
             update {
                 val failed = snap.state is PlayerState.Error && it.playerState !is PlayerState.Error
                 it.copy(
                     playerState = snap.state, position = snap.position, duration = snap.duration, buffered = snap.buffered, tracks = snap.tracks,
-                    selectedTracks = selection, extras = extras, activeSegment = seg, controlsVisible = it.controlsVisible || failed,
+                    pickable = pickable, selectedTracks = selection, extras = extras, activeSegment = seg, controlsVisible = it.controlsVisible || failed,
                 )
             }
         }.collect()
@@ -268,7 +265,7 @@ class PlayerViewModel @Inject constructor(
                 if (current.showTrackPicker || current.showCinemaSettings) update { it.copy(showTrackPicker = false, showCinemaSettings = false) }
                 else onIntent(PlayerIntent.Stop)
             PlayerIntent.TogglePlayPause -> {
-                if (current.canRetry) launch { playback.retry().onFailure(::showRestartError) } else player?.togglePlayPause()
+                if (current.playAction == PlayAction.Retry) launch { playback.retry().onFailure(::showRestartError) } else playback.togglePlayPause()
                 showControls()
             }
             PlayerIntent.ToggleControls -> if (current.controlsVisible) hideControls() else showControls()
@@ -290,11 +287,7 @@ class PlayerViewModel @Inject constructor(
             PlayerIntent.Stop -> launch { playback.stop() }
             PlayerIntent.WatchInImmersive -> launch { playback.setImmersive(true) }
             PlayerIntent.ExitImmersive -> launch { playback.setImmersive(false) }
-            is PlayerIntent.HeadsetWorn -> when {
-                // A buffering player would start once its buffer fills.
-                !intent.worn && current.canPause -> { player?.pause(); pausedForHeadset = true }
-                intent.worn && pausedForHeadset -> { player?.play(); pausedForHeadset = false }
-            }
+            is PlayerIntent.HeadsetWorn -> playback.setWorn(intent.worn)
         }
     }
 

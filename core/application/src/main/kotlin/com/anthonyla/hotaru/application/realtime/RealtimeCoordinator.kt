@@ -6,7 +6,6 @@ import com.anthonyla.hotaru.application.logFailure
 import com.anthonyla.hotaru.application.playback.PlaybackCoordinator
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.playback.seekBy
-import com.anthonyla.hotaru.application.playback.togglePlayPause
 import com.anthonyla.hotaru.application.ports.Logger
 import com.anthonyla.hotaru.application.ports.PlaystateCommand
 import com.anthonyla.hotaru.application.ports.ServerEvent
@@ -25,6 +24,9 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.seconds
+
+private val REWIND_STEP = 10.seconds
+private val FAST_FORWARD_STEP = 30.seconds
 
 sealed interface RealtimeNotice {
     data class Message(val header: String?, val text: String) : RealtimeNotice
@@ -82,7 +84,7 @@ class RealtimeCoordinator @Inject constructor(
     }
 
     private suspend fun handlePlay(event: ServerEvent.Play) {
-        val resolved = event.itemIds.mapNotNull { getItem(it).getOrNull() }
+        val resolved = event.itemIds.mapNotNull { id -> getItem(id).also { it.logFailure(logger, TAG, "remote play item") }.getOrNull() }
         if (resolved.isEmpty()) return
         // The start index counts the ids sent, not the items that resolved.
         val startId = event.itemIds[(event.startIndex ?: 0).coerceIn(0, event.itemIds.lastIndex)]
@@ -102,17 +104,18 @@ class RealtimeCoordinator @Inject constructor(
     }
 
     private suspend fun handlePlaystate(event: ServerEvent.Playstate) {
-        val player = playback.current.value?.player ?: return
+        // None while the next item loads.
+        val player = playback.current.value?.player
         when (event.command) {
             PlaystateCommand.Stop -> playback.stop()
-            PlaystateCommand.Pause -> player.pause()
-            PlaystateCommand.Unpause -> player.play()
-            PlaystateCommand.PlayPause -> player.togglePlayPause()
-            PlaystateCommand.Seek -> event.seekTo?.let(player::seekTo)
-            PlaystateCommand.Rewind -> player.seekBy((-10).seconds)
-            PlaystateCommand.FastForward -> player.seekBy(30.seconds)
+            PlaystateCommand.Pause -> playback.pause()
+            PlaystateCommand.Unpause -> playback.resume()
+            PlaystateCommand.PlayPause -> playback.togglePlayPause()
+            PlaystateCommand.Seek -> event.seekTo?.let { player?.seekTo(it) }
+            PlaystateCommand.Rewind -> player?.seekBy(-REWIND_STEP)
+            PlaystateCommand.FastForward -> player?.seekBy(FAST_FORWARD_STEP)
             PlaystateCommand.NextTrack -> playback.next()
-            PlaystateCommand.PreviousTrack -> player.seekTo(Ticks.ZERO)
+            PlaystateCommand.PreviousTrack -> player?.seekTo(Ticks.ZERO)
         }
     }
 

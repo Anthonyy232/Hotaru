@@ -1,7 +1,6 @@
 package com.anthonyla.hotaru.presentation
 
-import com.anthonyla.hotaru.application.playback.PlayableTrack
-import com.anthonyla.hotaru.application.playback.PlayableTracks
+import com.anthonyla.hotaru.application.playback.PickableStreams
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.playback.TrackSelection
 import com.anthonyla.hotaru.application.ports.PlaybackFailure
@@ -13,6 +12,7 @@ import com.anthonyla.hotaru.domain.SubtitleChoice
 import com.anthonyla.hotaru.domain.SubtitleDelivery
 import com.anthonyla.hotaru.domain.SubtitleStream
 import com.anthonyla.hotaru.domain.ticks
+import com.anthonyla.hotaru.presentation.player.PlayAction
 import com.anthonyla.hotaru.presentation.player.PlayerIntent
 import com.anthonyla.hotaru.presentation.player.PlayerUiState
 import com.anthonyla.hotaru.presentation.player.TrackOption
@@ -158,6 +158,15 @@ class PlayerViewModelTest {
     }
 
     @Test
+    fun `the play button retries a failed playback and pauses one that is about to play`() = runTest {
+        val stage = ApplicationHarness(backgroundScope).stage.state.value
+        fun action(state: PlayerState) = PlayerUiState(stage = stage, playerState = state).playAction
+        assertEquals(PlayAction.Retry, action(PlayerState.Error(PlaybackFailure.Unplayable)))
+        assertEquals(PlayAction.Pause, action(PlayerState.Loading))
+        assertEquals(PlayAction.Pause, action(PlayerState.Buffering))
+    }
+
+    @Test
     fun `a server stream offers every track of its source and marks the ones it plays`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
@@ -214,11 +223,11 @@ class PlayerViewModelTest {
         h.signedIn()
         val plan = h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow().plan
         // Stream 2 sat behind a track the player can't play.
-        val tracks = PlayableTracks(
-            audio = listOf(PlayableTrack("0:0", AudioStream(1, "English")), PlayableTrack("0:2", AudioStream(3, null))),
-            subtitles = listOf(PlayableTrack("2:0", SubtitleStream(4, language = "eng", displayTitle = null, delivery = SubtitleDelivery.Embed))),
+        val pickable = PickableStreams(
+            audio = listOf(AudioStream(1, "English"), AudioStream(3, null)),
+            subtitles = listOf(SubtitleStream(4, language = "eng", displayTitle = null, delivery = SubtitleDelivery.Embed)),
         )
-        val state = PlayerUiState(plan = plan, tracks = tracks, selectedTracks = TrackSelection(3, null), stage = h.stage.state.value)
+        val state = PlayerUiState(plan = plan, pickable = pickable, selectedTracks = TrackSelection(3, null), stage = h.stage.state.value)
         assertEquals(listOf("English", "Audio 2"), state.audioOptions.map { it.label })
         assertEquals(PlayerIntent.SelectAudio(3), state.audioOptions.single { it.selected }.intent)
         assertEquals(listOf("Off", "Subtitle 1"), state.subtitleOptions.map { it.label })
@@ -333,29 +342,19 @@ class PlayerViewModelTest {
     }
 
     @Test
-    fun `taking the headset off pauses playing or buffering video, and putting it on resumes only what that paused`() = runTest {
+    fun `resuming a headset pause from the controls ends it, so the next episode plays`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         val vm = playerViewModel(h)
-        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
-        val player = h.players.last
-        runCurrent()
-
-        vm.onIntent(PlayerIntent.HeadsetWorn(false))
-        assertIs<PlayerState.Paused>(player.state.value)
-        vm.onIntent(PlayerIntent.HeadsetWorn(true))
-        assertIs<PlayerState.Playing>(player.state.value)
-
-        player.pause()
+        h.playback.play(PlaybackRequest(Fixtures.episodes[0])).getOrThrow()
         runCurrent()
         vm.onIntent(PlayerIntent.HeadsetWorn(false))
-        vm.onIntent(PlayerIntent.HeadsetWorn(true))
-        assertIs<PlayerState.Paused>(player.state.value)
-
-        player.state.value = PlayerState.Buffering
+        vm.onIntent(PlayerIntent.TogglePlayPause)
         runCurrent()
-        vm.onIntent(PlayerIntent.HeadsetWorn(false))
-        vm.onIntent(PlayerIntent.HeadsetWorn(true))
-        assertIs<PlayerState.Playing>(player.state.value)
+
+        h.players.last.state.value = PlayerState.Ended
+        runCurrent()
+        assertEquals(Fixtures.episodes[1].id, h.players.last.plan.item.id)
+        assertIs<PlayerState.Playing>(h.players.last.state.value)
     }
 }
