@@ -25,6 +25,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
@@ -230,6 +231,26 @@ class RealtimeTest {
         runCurrent()
 
         assertEquals(Fixtures.episodes[2].id, h.playing())
+    }
+
+    @Test
+    fun `a remote next track that can't look up the next episode keeps playing`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        runCurrent()
+        h.playback.play(PlaybackRequest(Fixtures.episodes[1])).getOrThrow()
+        val player = h.players.last
+        var failed: AppError? = null
+        backgroundScope.launch { failed = h.playback.nextFailed.first() }
+        runCurrent()
+
+        h.fake.failNetwork = true
+        h.fake.events.emit(ServerEvent.Playstate(PlaystateCommand.NextTrack, null))
+        runCurrent()
+
+        assertEquals(Fixtures.episodes[1].id, h.playing())
+        assertFalse(player.released)
+        assertNull(failed)
     }
 
     @Test

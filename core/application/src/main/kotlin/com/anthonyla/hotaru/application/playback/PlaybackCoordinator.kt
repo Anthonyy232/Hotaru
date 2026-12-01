@@ -3,6 +3,7 @@ package com.anthonyla.hotaru.application.playback
 import com.anthonyla.hotaru.application.AppError
 import com.anthonyla.hotaru.application.failure
 import com.anthonyla.hotaru.application.flatMap
+import com.anthonyla.hotaru.application.logFailure
 import com.anthonyla.hotaru.application.map
 import com.anthonyla.hotaru.application.onFailure
 import com.anthonyla.hotaru.application.onSuccess
@@ -219,8 +220,11 @@ class PlaybackCoordinator @Inject constructor(
         _startingNext.value = true
         try {
             val following = itemAfter(owner, current.plan.item)
-            // A remote Next with nothing to follow leaves playback as it is.
-            if (requested && following is Outcome.Success && following.value == null) return
+            // A remote Next with nothing to follow, or that can't tell, leaves playback as it is.
+            if (requested && (following !is Outcome.Success || following.value == null)) {
+                following.logFailure(logger, TAG, "next item lookup")
+                return
+            }
             stopCurrent()
             following
                 .flatMap { next -> if (next == null) null.success() else prepare(owner, PlaybackRequest(next, startAt = Ticks.ZERO)).flatMap { startPlan(it, owner) } }
@@ -262,4 +266,6 @@ class PlaybackCoordinator @Inject constructor(
         _current.value?.stop()
         _current.value = null
     }
+
+    companion object { private const val TAG = "Playback" }
 }
