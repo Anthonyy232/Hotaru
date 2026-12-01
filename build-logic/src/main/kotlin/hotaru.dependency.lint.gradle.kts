@@ -7,14 +7,14 @@ val lintTask = tasks.register("dependencyLint") {
         ":core:application" to listOf(":core:domain"),
         ":core:presentation" to listOf(":core:domain", ":core:application"),
         ":infra:" to listOf(":core:domain", ":core:application"),
-        ":ui:kit" to listOf(":core:presentation"),
+        ":ui:kit" to listOf(":core:domain", ":core:presentation"),
         ":ui:screens" to listOf(":core:domain", ":core:application", ":core:presentation", ":ui:kit"),
         ":platform:" to listOf(":core:"),
-        ":app:" to listOf(":core:", ":infra:", ":ui:", ":platform:"),
+        ":app:" to listOf(":core:", ":infra:jellyfin", ":infra:persistence", ":ui:", ":platform:"),
     )
     val projectPath = project.path
     val deps = project.configurations
-        .filter { it.name in setOf("implementation", "api", "commonMainImplementation", "commonMainApi", "jvmMainImplementation", "androidMainImplementation") }
+        .filterNot { it.name.contains("test", ignoreCase = true) }
         .flatMap { cfg -> cfg.dependencies.withType(ProjectDependency::class.java).map { it.path } }
         .distinct()
     inputs.property("deps", deps)
@@ -24,7 +24,7 @@ val lintTask = tasks.register("dependencyLint") {
         if (violations.isNotEmpty()) {
             throw GradleException(
                 "Architecture violation in $projectPath: forbidden project dependencies $violations. " +
-                    "Allowed prefixes: ${rule.value}. See AGENTS.md.",
+                    "Allowed prefixes: ${rule.value}.",
             )
         }
     }
