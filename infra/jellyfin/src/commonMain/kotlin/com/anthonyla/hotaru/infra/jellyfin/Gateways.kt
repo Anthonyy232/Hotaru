@@ -73,6 +73,7 @@ import org.jellyfin.sdk.model.api.PlaybackOrder
 import org.jellyfin.sdk.model.api.PlaybackProgressInfo
 import org.jellyfin.sdk.model.api.PlaybackStartInfo
 import org.jellyfin.sdk.model.api.PlaybackStopInfo
+import org.jellyfin.sdk.model.api.PublicSystemInfo
 import org.jellyfin.sdk.model.api.QuickConnectDto
 import org.jellyfin.sdk.model.api.RepeatMode
 import org.jellyfin.sdk.model.api.SortOrder
@@ -93,24 +94,27 @@ private const val IMAGE_QUALITY = 88
 // Home rows feed the hero, which shows the synopsis and genres.
 private val HOME_FIELDS = listOf(ItemFields.OVERVIEW, ItemFields.GENRES)
 
-internal class JellyfinPublicServer(private val api: ApiClient) : PublicServer {
-    override suspend fun info(): Outcome<ServerInfo> = sdk { api.systemApi.getPublicSystemInfo().content }.flatMap { info ->
-        val id = info.id
-        val version = info.version?.let(ServerVersion::parse)
-        // Any web server can answer a candidate address; only Jellyfin reports an id and a version.
-        if (id == null || version == null) return@flatMap AppError.Network("Not a Jellyfin server").failure()
-        ServerInfo(ServerId(id), checkNotNull(info.serverName), version).success()
-    }
+// Any web server can answer a candidate address; only Jellyfin reports an id, a name and a version.
+internal fun serverInfo(info: PublicSystemInfo): Outcome<ServerInfo> {
+    val id = info.id?.ifBlank { null }
+    val name = info.serverName
+    val version = info.version?.let(ServerVersion::parse)
+    if (id == null || name == null || version == null) return AppError.Network("Not a Jellyfin server").failure()
+    return ServerInfo(ServerId(id), name, version).success()
+}
 
-    private fun session(result: AuthenticationResult): Session {
-        val user = checkNotNull(result.user)
+internal class JellyfinPublicServer(private val api: ApiClient) : PublicServer {
+    override suspend fun info(): Outcome<ServerInfo> = sdk { api.systemApi.getPublicSystemInfo().content }.flatMap(::serverInfo)
+
+    internal fun session(result: AuthenticationResult): Session {
+        val user = checkNotNull(result.user) { "authentication without User" }
         val userId = user.id.userId()
-        val account = Account(ServerId(checkNotNull(result.serverId)), userId, checkNotNull(user.name), DeviceId(api.deviceInfo.id).forUser(userId))
-        return Session(account, checkNotNull(result.accessToken))
+        val account = Account(ServerId(checkNotNull(result.serverId?.ifBlank { null }) { "authentication without ServerId" }), userId, checkNotNull(user.name) { "user without Name" }, DeviceId(api.deviceInfo.id).forUser(userId))
+        return Session(account, checkNotNull(result.accessToken) { "authentication without AccessToken" })
     }
 
     override suspend fun users(): Outcome<List<PublicUser>> = sdk {
-        api.userApi.getPublicUsers().content.map { PublicUser(it.id.userId(), checkNotNull(it.name), it.primaryImageTag?.let { tag -> api.imageApi.getUserImageUrl(it.id, tag) }) }
+        api.userApi.getPublicUsers().content.map { PublicUser(it.id.userId(), checkNotNull(it.name) { "user without Name" }, it.primaryImageTag?.let { tag -> api.imageApi.getUserImageUrl(it.id, tag) }) }
     }
 
     override suspend fun authenticateByName(username: String, password: String): Outcome<Session> = sdk {
@@ -137,7 +141,7 @@ internal class JellyfinPublicServer(private val api: ApiClient) : PublicServer {
 }
 
 internal class JellyfinAccountGateway(private val api: ApiClient, private val session: Session) : AccountGateway {
-    override suspend fun currentUser(): Outcome<Account> = sdk { session.account.copy(name = checkNotNull(api.userApi.getCurrentUser().content.name)) }
+    override suspend fun currentUser(): Outcome<Account> = sdk { session.account.copy(name = checkNotNull(api.userApi.getCurrentUser().content.name) { "user without Name" }) }
 
     override suspend fun logout(): Outcome<Unit> = sdk { api.sessionApi.reportSessionEnded() }
 }
@@ -194,7 +198,7 @@ internal class JellyfinLibraryGateway(private val api: ApiClient) : LibraryGatew
 
     override suspend fun episodes(seriesId: ItemId, seasonId: ItemId?): Outcome<List<Episode>> = sdk {
         api.showApi.getEpisodes(GetEpisodesRequest(seriesId = seriesId.uuid(), seasonId = seasonId?.uuid(), fields = listOf(ItemFields.OVERVIEW), imageTypeLimit = 1, isMissing = false))
-            .content.items.map { Mappers.item(it) as Episode }
+            .content.items.map { checkNotNull(Mappers.item(it) as? Episode) { "episode list with a ${it.type}" } }
     }
 
     override suspend fun similar(itemId: ItemId, limit: Int): Outcome<List<MediaItem>> = sdk {
@@ -245,7 +249,7 @@ internal class JellyfinPlaybackGateway(private val api: ApiClient, private val s
                 },
             )
         }
-            ?: PlaybackInfoResult.Playable(response.mediaSources.map(Mappers::source), PlaySessionId(checkNotNull(response.playSessionId)))
+            ?: PlaybackInfoResult.Playable(response.mediaSources.map(Mappers::source), PlaySessionId(checkNotNull(response.playSessionId) { "playback info without PlaySessionId" }))
     }
 
     // Media URLs carry no credentials: the player sends mediaRequestHeaders() on every request
@@ -306,7 +310,7 @@ internal class JellyfinPlaybackGateway(private val api: ApiClient, private val s
         ItemTimeline(item.chapters.orEmpty().map(Mappers::chapter), trickplay?.let { trickplay(itemId, sourceId, it) })
     }
 
-    private fun trickplay(itemId: ItemId, sourceId: MediaSourceId, info: TrickplayInfoDto): Trickplay {
+    internal fun trickplay(itemId: ItemId, sourceId: MediaSourceId, info: TrickplayInfoDto): Trickplay {
         val perSheet = info.tileWidth * info.tileHeight
         return Trickplay(
             sheets = (0 until (info.thumbnailCount + perSheet - 1) / perSheet).map {

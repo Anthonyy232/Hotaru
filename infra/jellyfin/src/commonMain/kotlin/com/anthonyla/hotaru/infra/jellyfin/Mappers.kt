@@ -75,7 +75,7 @@ internal object Mappers {
         else -> CollectionType.Mixed
     }
 
-    fun view(dto: BaseItemDto): LibraryView? = collectionType(dto.collectionType)?.let { LibraryView(dto.id.itemId(), checkNotNull(dto.name), it) }
+    fun view(dto: BaseItemDto): LibraryView? = collectionType(dto.collectionType)?.let { LibraryView(dto.id.itemId(), checkNotNull(dto.name) { "view without Name" }, it) }
 
     fun images(dto: BaseItemDto): ImageSet {
         val id = dto.id.itemId()
@@ -98,7 +98,7 @@ internal object Mappers {
         )
     }
 
-    fun person(p: BaseItemPerson): Person = Person(name = checkNotNull(p.name), role = p.role)
+    fun person(p: BaseItemPerson): Person = Person(name = checkNotNull(p.name) { "person without Name" }, role = p.role)
 
     fun kind(kind: BaseItemKind): ItemKind = when (kind) {
         BaseItemKind.MOVIE -> ItemKind.Movie
@@ -137,6 +137,7 @@ internal object Mappers {
 
     fun item(dto: BaseItemDto): MediaItem {
         val id = dto.id.itemId()
+        val name = checkNotNull(dto.name) { "item without Name" }
         val images = images(dto)
         val userData = dto.userData?.let(::userData)
         // Jellyfin reports 0 for a series it has no runtime for.
@@ -145,26 +146,26 @@ internal object Mappers {
         val genres = dto.genres.orEmpty()
         return when (dto.type) {
             BaseItemKind.MOVIE -> Movie(
-                id, checkNotNull(dto.name), dto.overview, images, userData, runtime, dto.productionYear,
+                id, name, dto.overview, images, userData, runtime, dto.productionYear,
                 dto.communityRating, dto.officialRating, genres, people,
                 taglines = dto.taglines.orEmpty(), video3DFormat = video3D(dto.video3dFormat),
             )
             BaseItemKind.SERIES -> Series(
-                id, checkNotNull(dto.name), dto.overview, images, userData, runtime, dto.productionYear,
+                id, name, dto.overview, images, userData, runtime, dto.productionYear,
                 dto.communityRating, dto.officialRating, genres, people,
             )
             BaseItemKind.SEASON -> Season(
-                id, checkNotNull(dto.name), dto.overview, images, userData, runtime, dto.productionYear,
+                id, name, dto.overview, images, userData, runtime, dto.productionYear,
                 dto.communityRating, dto.officialRating, genres, people, seriesId = checkNotNull(dto.seriesId) { "season without SeriesId" }.itemId(),
             )
             BaseItemKind.EPISODE -> Episode(
-                id, checkNotNull(dto.name), dto.overview, images, userData, runtime, dto.productionYear,
+                id, name, dto.overview, images, userData, runtime, dto.productionYear,
                 dto.communityRating, dto.officialRating, genres, people,
                 seriesId = dto.seriesId?.itemId(), seriesName = dto.seriesName, seasonId = dto.seasonId?.itemId(),
                 indexNumber = dto.indexNumber, indexNumberEnd = dto.indexNumberEnd, parentIndexNumber = dto.parentIndexNumber,
             )
             else -> GenericItem(
-                id, kind(dto.type), checkNotNull(dto.name), dto.overview, images, userData, runtime, dto.productionYear,
+                id, kind(dto.type), name, dto.overview, images, userData, runtime, dto.productionYear,
                 dto.communityRating, dto.officialRating, genres, people,
                 isFolder = dto.isFolder ?: false,
             )
@@ -197,7 +198,7 @@ internal object Mappers {
     }
 
     fun source(info: MediaSourceInfo): MediaSource = MediaSource(
-        id = MediaSourceId(requireNotNull(info.id) { "media source without id" }),
+        id = MediaSourceId(checkNotNull(info.id) { "media source without Id" }),
         name = info.name,
         runtime = info.runTimeTicks?.let(::Ticks),
         isLocalFile = info.protocol == SdkMediaProtocol.FILE && !info.isRemote,

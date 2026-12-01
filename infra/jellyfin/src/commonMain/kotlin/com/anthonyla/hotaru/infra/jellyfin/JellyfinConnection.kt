@@ -20,6 +20,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.binding
 import jakarta.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -91,7 +92,7 @@ internal class JellyfinServerConnection(
 }
 
 /** The SDK client wraps every transport failure (IO, TLS, timeout, bad payload) in an [ApiClientException] with a readable message. */
-private fun mapSdkError(e: ApiClientException): AppError = when (e) {
+internal fun mapSdkError(e: ApiClientException): AppError = when (e) {
     is InvalidStatusException -> when (e.status) {
         401 -> AppError.Unauthorized
         403 -> AppError.Forbidden
@@ -101,11 +102,18 @@ private fun mapSdkError(e: ApiClientException): AppError = when (e) {
     else -> AppError.Network(e.message)
 }
 
-/** Runs an SDK call off the caller's thread (Android forbids network on Main) and maps failures. */
+/** Off Main (Android forbids network there); a payload that breaks the server contract is a failure too. */
 internal suspend fun <T> sdk(block: suspend () -> T): Outcome<T> = withContext(Dispatchers.IO) {
     try {
         Outcome.Success(block())
     } catch (e: ApiClientException) {
         Outcome.Failure(mapSdkError(e))
+    } catch (e: CancellationException) {
+        // is an IllegalStateException: must not become a failure
+        throw e
+    } catch (e: IllegalStateException) {
+        Outcome.Failure(AppError.Network(e.message))
+    } catch (e: IllegalArgumentException) {
+        Outcome.Failure(AppError.Network(e.message))
     }
 }
