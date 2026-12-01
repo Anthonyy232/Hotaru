@@ -48,7 +48,7 @@ private val session = Session(Account(ServerId("server"), UserId("user"), "User"
 class GatewaysTest {
     @Test
     fun `a server without an id or a name is not Jellyfin`() {
-        val notJellyfin = Outcome.Failure(AppError.Network("Not a Jellyfin server"))
+        val notJellyfin = Outcome.Failure(AppError.NotJellyfin)
         val jellyfin = PublicSystemInfo(id = "0123456789abcdef0123456789abcdef", version = "10.10.7", serverName = "Home")
         assertEquals(notJellyfin, serverInfo(jellyfin.copy(id = null)))
         assertEquals(notJellyfin, serverInfo(jellyfin.copy(id = " ")))

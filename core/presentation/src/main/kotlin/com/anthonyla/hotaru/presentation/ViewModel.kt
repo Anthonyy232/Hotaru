@@ -37,6 +37,7 @@ fun AppError.userMessage(): String = when (this) {
     AppError.QuickConnectExpired -> "The Quick Connect code expired. Use Quick Connect again for a new code."
     AppError.Forbidden -> "You don't have access to this."
     AppError.NotFound -> "That item is no longer on the server."
+    AppError.NotJellyfin -> "That address isn't a Jellyfin server."
     is AppError.ServerIncompatible -> "This server is too old: Jellyfin ${ServerVersion.MINIMUM_SUPPORTED} or newer is needed (found $found)."
     AppError.BadAddress -> "Could not understand that address"
     is AppError.PlaybackUnsupported.NotPlayable -> "$itemName cannot be played"

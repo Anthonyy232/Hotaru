@@ -99,7 +99,7 @@ internal fun serverInfo(info: PublicSystemInfo): Outcome<ServerInfo> {
     val id = info.id?.ifBlank { null }
     val name = info.serverName
     val version = info.version?.let(ServerVersion::parse)
-    if (id == null || name == null || version == null) return AppError.Network("Not a Jellyfin server").failure()
+    if (id == null || name == null || version == null) return AppError.NotJellyfin.failure()
     return ServerInfo(ServerId(id), name, version).success()
 }
 
