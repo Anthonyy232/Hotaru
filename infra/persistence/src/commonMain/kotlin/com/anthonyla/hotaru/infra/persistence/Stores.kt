@@ -53,6 +53,8 @@ class RoomAccountStore(private val dao: AccountDao) : AccountStore {
     )
 }
 
+private const val KEY = "settings"
+
 @Singleton
 @ContributesBinding(AppScope::class)
 class RoomSettingsStore(private val dao: PreferenceDao) : SettingsStore {
@@ -83,6 +85,4 @@ class RoomSettingsStore(private val dao: PreferenceDao) : SettingsStore {
             stored = latest
         }
     }
-
-    companion object { private const val KEY = "settings" }
 }

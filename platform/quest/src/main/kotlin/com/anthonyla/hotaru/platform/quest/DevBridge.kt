@@ -26,6 +26,10 @@ import android.view.View
 import android.view.ViewGroup
 import java.io.File
 
+private const val ACTION = "com.anthonyla.hotaru.DEV"
+private const val STEPS = 12
+private const val EVENT_INTERVAL_MS = 16L
+
 /**
  * Debug-build adb bridge so a headset lying on a desk can be driven and screenshotted without a
  * person wearing it. Immersive panels are Presentation windows on virtual displays, which screencap cannot
@@ -154,12 +158,7 @@ class DevBridge(
         }
     }
 
-    private companion object {
-        const val ACTION = "com.anthonyla.hotaru.DEV"
-        const val TAG = "Hotaru/DevBridge"
-        const val STEPS = 12
-        const val EVENT_INTERVAL_MS = 16L
-    }
+    companion object { private const val TAG = "Hotaru/DevBridge" }
 }
 
 val Context.isDebuggable: Boolean get() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0

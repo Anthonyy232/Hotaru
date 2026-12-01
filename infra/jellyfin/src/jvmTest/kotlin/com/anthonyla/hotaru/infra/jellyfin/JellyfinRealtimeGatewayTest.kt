@@ -25,7 +25,7 @@ class JellyfinRealtimeGatewayTest {
 
     @Test
     fun `subtitle commands read -1 as off and skip an unreadable index`() {
-        val select = generalCommands.getValue(GeneralCommandType.SET_SUBTITLE_STREAM_INDEX)
+        val select = GENERAL_COMMANDS.getValue(GeneralCommandType.SET_SUBTITLE_STREAM_INDEX)
         assertEquals(ServerEvent.SelectSubtitle(null), select(mapOf("Index" to "-1")))
         assertEquals(ServerEvent.SelectSubtitle(3), select(mapOf("Index" to "3")))
         assertNull(select(mapOf("Index" to "three")))

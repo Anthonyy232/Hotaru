@@ -43,6 +43,12 @@ object DisplayTitles {
     }
 }
 
+private val PROJECTION_TAGS = listOf(
+    // Underscore and dot are common separators in file names, so they must not count as word characters.
+    Regex("""(?<![A-Za-z0-9])(360|vr360)(?![A-Za-z0-9])""", RegexOption.IGNORE_CASE) to Projection.Equirect360,
+    Regex("""(?<![A-Za-z0-9])(180|vr180)(?![A-Za-z0-9])""", RegexOption.IGNORE_CASE) to Projection.Equirect180,
+)
+
 object StereoRules {
     /** A video of unknown size, or nothing playing yet. */
     const val DEFAULT_ASPECT = 16f / 9f
@@ -63,15 +69,9 @@ object StereoRules {
         }
     }
 
-    private val projectionTags = listOf(
-        // Underscore and dot are common separators in file names, so they must not count as word characters.
-        Regex("""(?<![A-Za-z0-9])(360|vr360)(?![A-Za-z0-9])""", RegexOption.IGNORE_CASE) to Projection.Equirect360,
-        Regex("""(?<![A-Za-z0-9])(180|vr180)(?![A-Za-z0-9])""", RegexOption.IGNORE_CASE) to Projection.Equirect180,
-    )
-
     /** Projection is not a Jellyfin field, and a flat 2:1 film has an equirect frame's shape; only the name/path tags users rely on tell. */
     fun projectionFor(nameOrPath: String): Projection =
-        projectionTags.firstOrNull { (regex, _) -> regex.containsMatchIn(nameOrPath) }?.second ?: Projection.Rectilinear
+        PROJECTION_TAGS.firstOrNull { (regex, _) -> regex.containsMatchIn(nameOrPath) }?.second ?: Projection.Rectilinear
 }
 
 private val MIN_RESUME = 30.seconds.ticks

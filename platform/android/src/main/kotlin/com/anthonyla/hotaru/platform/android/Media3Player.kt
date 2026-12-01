@@ -63,6 +63,8 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
+private val POSITION_POLL_INTERVAL = 250.milliseconds
+
 @OptIn(UnstableApi::class)
 internal class Media3Player(
     context: Context,
@@ -220,10 +222,7 @@ internal class Media3Player(
         state.value = PlayerState.Idle
     }
 
-    companion object {
-        private const val TAG = "Media3Player"
-        private val POSITION_POLL_INTERVAL = 250.milliseconds
-    }
+    companion object { private const val TAG = "Media3Player" }
 }
 
 @ContributesBinding(AppScope::class)
