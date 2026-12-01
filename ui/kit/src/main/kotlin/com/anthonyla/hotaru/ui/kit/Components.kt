@@ -279,8 +279,8 @@ fun SettingRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
 }
 
 /**
- * Meta asks for 60 dp hit targets on primary controls, and the UI set draws them smaller, so Compose's touch slop around
- * [content] grows to 60 dp instead of its usual 48.
+ * Meta asks for bigger hit targets on primary controls than the UI set draws, so the minimum touch target around [content]
+ * grows to [HotaruDimens.hitTargetPrimary].
  */
 @Composable
 fun PrimaryTarget(content: @Composable () -> Unit) {

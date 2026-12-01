@@ -54,7 +54,7 @@ private fun Density.fractionAt(x: Float, width: Int): Float = ((x - TrackInset.t
 /**
  * visionOS's scrubber: a bare track at rest, which thickens and shows its thumb under the pointer, with focus or while
  * scrubbing. Left/Right keys step 2% for D-pad and gamepad.
- * A drag scrubs while it moves and seeks to where it was released. The whole 60 dp strip takes input; [bubble] (the
+ * A drag scrubs while it moves and seeks to where it was released. The whole strip takes input; [bubble] (the
  * scrub time) sits on the thumb, under [preview] of the picture there.
  */
 @Composable

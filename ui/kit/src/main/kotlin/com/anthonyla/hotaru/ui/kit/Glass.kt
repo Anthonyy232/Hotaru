@@ -27,8 +27,7 @@ private val Rim = Brush.linearGradient(0f to Color.White.copy(alpha = 0.4f), 0.3
 
 /**
  * visionOS's glass without its blur, which Horizon OS gives neither a window over the room nor a panel over video: a grey
- * the surroundings show through, lit along its rim. The window, the tab bar, panes, popovers and the player's bar are all
- * made of it.
+ * the surroundings show through, lit along its rim.
  */
 fun Modifier.glass(shape: Shape = HotaruShapes.pane): Modifier = background(Tint, shape).border(HotaruDimens.hairline, Rim, shape)
 
