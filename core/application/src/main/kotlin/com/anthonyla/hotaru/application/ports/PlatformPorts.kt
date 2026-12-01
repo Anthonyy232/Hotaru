@@ -99,7 +99,7 @@ sealed interface PlayerState {
 /** Why the player stopped: the stream from the server broke off, the media can't be read or decoded, or anything else. */
 enum class PlaybackFailure { Network, Unplayable, Other }
 
-data class PlayerTrack(val id: String, val label: String, val serverStreamIndex: Int)
+data class PlayerTrack(val id: String, val title: String?, val serverStreamIndex: Int)
 
 data class PlayerTracks(val audio: List<PlayerTrack> = emptyList(), val subtitles: List<PlayerTrack> = emptyList())
 

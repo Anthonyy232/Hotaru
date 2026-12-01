@@ -98,17 +98,18 @@ data class PlayerUiState(
     // Nothing to pick until the session knows what plays: a pick before then would be dropped.
     val audioOptions: List<TrackOption> get() {
         val selected = selectedTracks ?: return emptyList()
-        return serverStream?.let { p ->
-            p.source.audioStreams.mapIndexed { i, s -> TrackOption(s.displayTitle ?: "Audio ${i + 1}", s.index == selected.audio, PlayerIntent.SelectAudio(s.index)) }
-        } ?: tracks.audio.map { TrackOption(it.label, it.serverStreamIndex == selected.audio, PlayerIntent.SelectAudio(it.serverStreamIndex)) }
+        return trackOptions(
+            serverStream?.source?.audioStreams?.map { it.index to it.displayTitle } ?: tracks.audio.map { it.serverStreamIndex to it.title },
+            "Audio", selected.audio, PlayerIntent::SelectAudio,
+        )
     }
 
     val subtitleOptions: List<TrackOption> get() {
         val selected = selectedTracks ?: return emptyList()
-        val subtitles = serverStream?.let { p ->
-            p.source.subtitleStreams.mapIndexed { i, s -> TrackOption(s.displayTitle ?: "Subtitle ${i + 1}", s.index == selected.subtitle, PlayerIntent.SelectSubtitle(s.index)) }
-        } ?: tracks.subtitles.map { TrackOption(it.label, it.serverStreamIndex == selected.subtitle, PlayerIntent.SelectSubtitle(it.serverStreamIndex)) }
-        return listOf(TrackOption("Off", selected.subtitle == null, PlayerIntent.SelectSubtitle(null))) + subtitles
+        return listOf(TrackOption("Off", selected.subtitle == null, PlayerIntent.SelectSubtitle(null))) + trackOptions(
+            serverStream?.source?.subtitleStreams?.map { it.index to it.displayTitle } ?: tracks.subtitles.map { it.serverStreamIndex to it.title },
+            "Subtitle", selected.subtitle, PlayerIntent::SelectSubtitle,
+        )
     }
 
     val canWatchInImmersive: Boolean get() = stage.mode == StageMode.Window
@@ -132,6 +133,10 @@ data class PlayerUiState(
 }
 
 private const val SCREEN_WIDTH_SPAN = ScreenGeometry.MAX_WIDTH_METERS - ScreenGeometry.MIN_WIDTH_METERS
+
+/** Server streams by index and title; an untitled one is numbered by its place in [streams]. */
+private fun trackOptions(streams: List<Pair<Int, String?>>, kind: String, selected: Int?, intent: (Int) -> PlayerIntent) =
+    streams.mapIndexed { i, (index, title) -> TrackOption(title ?: "$kind ${i + 1}", index == selected, intent(index)) }
 
 private fun failureMessage(failure: PlaybackFailure): String = when (failure) {
     PlaybackFailure.Network -> "Lost the connection to the server."
