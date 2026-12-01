@@ -132,6 +132,7 @@ data class PlayerUiState(
 }
 
 private const val SCREEN_WIDTH_SPAN = ScreenGeometry.MAX_WIDTH_METERS - ScreenGeometry.MIN_WIDTH_METERS
+private val CONTROLS_HIDE_DELAY = 5.seconds
 
 /** Server streams by index and title; an untitled one is numbered by its place in [streams]. */
 private fun trackOptions(streams: List<Pair<Int, String?>>, kind: String, selected: Int?, intent: (Int) -> PlayerIntent) =
@@ -228,7 +229,7 @@ class PlayerViewModel @Inject constructor(
         launch { playback.tuning.collect { t -> update { it.copy(speed = t.speed, subtitleDelay = t.subtitleDelay) } } }
         launch {
             combine(state.map { it.autoHides }.distinctUntilChanged(), inputs) { autoHides, _ -> autoHides }
-                .collectLatest { autoHides -> if (autoHides) { delay(5.seconds); update { it.copy(controlsVisible = false) } } }
+                .collectLatest { autoHides -> if (autoHides) { delay(CONTROLS_HIDE_DELAY); update { it.copy(controlsVisible = false) } } }
         }
     }
 
