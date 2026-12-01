@@ -3,7 +3,6 @@ package com.anthonyla.hotaru.presentation
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.ports.PlayerState
 import com.anthonyla.hotaru.application.ports.ServerEvent
-import com.anthonyla.hotaru.domain.StageMode
 import com.anthonyla.hotaru.presentation.connect.ServerPickerIntent
 import com.anthonyla.hotaru.presentation.player.PlayerIntent
 import com.anthonyla.hotaru.testing.ApplicationHarness
@@ -16,6 +15,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.seconds
@@ -191,7 +191,7 @@ class AppShellModelTest {
         h.fake.failNetwork = true
         h.players.last.state.value = PlayerState.Ended
         runCurrent()
-        assertEquals(StageMode.Browse, h.stage.state.value.mode)
+        assertNull(h.stage.state.value.playing)
         assertEquals("Can't play the next item", shell.state.value.notices.single().header)
     }
 
@@ -210,18 +210,18 @@ class AppShellModelTest {
         runCurrent()
         shell.back()
         runCurrent()
-        assertEquals(StageMode.Browse, h.stage.state.value.mode)
+        assertNull(h.stage.state.value.playing)
         assertEquals(2, shell.backStack.stack.value.size)
 
         h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
         player.onIntent(PlayerIntent.WatchInImmersive)
         runCurrent()
-        assertEquals(StageMode.Immersive, h.stage.state.value.mode)
+        assertEquals(true, h.stage.state.value.playing?.immersive)
         assertFalse(player.state.value.canWatchInImmersive)
         assertTrue(player.state.value.canWatchInWindow)
         shell.back()
         runCurrent()
-        assertEquals(StageMode.Browse, h.stage.state.value.mode)
+        assertNull(h.stage.state.value.playing)
         assertTrue(h.players.last.released)
     }
 
@@ -236,10 +236,10 @@ class AppShellModelTest {
 
         shell.windowClosed()
         runCurrent()
-        assertEquals(StageMode.Immersive, h.stage.state.value.mode)
+        assertEquals(true, h.stage.state.value.playing?.immersive)
         shell.windowOpened()
         runCurrent()
-        assertEquals(StageMode.Window, h.stage.state.value.mode)
+        assertEquals(false, h.stage.state.value.playing?.immersive)
         shell.immersiveClosed()
         runCurrent()
         assertFalse(h.players.last.released)
@@ -247,7 +247,7 @@ class AppShellModelTest {
         shell.windowClosed()
         runCurrent()
         assertTrue(h.players.last.released)
-        assertEquals(StageMode.Browse, h.stage.state.value.mode)
+        assertNull(h.stage.state.value.playing)
 
         h.playback.play(PlaybackRequest(Fixtures.glassOrbit3D)).getOrThrow()
         shell.immersiveClosed()

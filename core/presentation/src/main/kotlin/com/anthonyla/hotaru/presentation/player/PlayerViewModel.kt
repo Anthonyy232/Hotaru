@@ -22,7 +22,6 @@ import com.anthonyla.hotaru.domain.MediaSegmentKind
 import com.anthonyla.hotaru.domain.PlaybackPlan
 import com.anthonyla.hotaru.domain.PlayMethod
 import com.anthonyla.hotaru.domain.ScreenGeometry
-import com.anthonyla.hotaru.domain.StageMode
 import com.anthonyla.hotaru.domain.StageState
 import com.anthonyla.hotaru.domain.Ticks
 import com.anthonyla.hotaru.domain.TrickplayThumbnail
@@ -112,10 +111,10 @@ data class PlayerUiState(
         )
     }
 
-    val canWatchInImmersive: Boolean get() = stage.mode == StageMode.Window
-    val canWatchInWindow: Boolean get() = stage.mode == StageMode.Immersive && plan?.needsImmersive == false
+    val canWatchInImmersive: Boolean get() = stage.playing?.immersive == false
+    val canWatchInWindow: Boolean get() = stage.isImmersive && plan?.needsImmersive == false
 
-    val canAdjustCinema: Boolean get() = stage.mode == StageMode.Immersive
+    val canAdjustCinema: Boolean get() = stage.isImmersive
     /** 180 and 360 video surround the viewer, so only a flat screen has a size. */
     val canAdjustScreen: Boolean get() = canAdjustCinema && plan?.isFlat == true
 
@@ -210,7 +209,7 @@ class PlayerViewModel @Inject constructor(
     init {
         launch {
             stage.state.collect { s ->
-                val immersive = s.mode == StageMode.Immersive
+                val immersive = s.isImmersive
                 update { it.copy(stage = s, showCinemaSettings = it.showCinemaSettings && immersive, screenHeld = it.screenHeld && immersive) }
             }
         }

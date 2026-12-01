@@ -5,8 +5,8 @@ import com.anthonyla.hotaru.application.ports.Settings
 import com.anthonyla.hotaru.application.ports.SettingsStore
 import com.anthonyla.hotaru.application.ports.VideoRenderTarget
 import com.anthonyla.hotaru.domain.PlaybackPlan
+import com.anthonyla.hotaru.domain.Playing
 import com.anthonyla.hotaru.domain.ScreenGeometry
-import com.anthonyla.hotaru.domain.StageMode
 import com.anthonyla.hotaru.domain.StageState
 import com.anthonyla.hotaru.domain.StereoRules
 import jakarta.inject.Inject
@@ -27,7 +27,7 @@ import kotlinx.coroutines.launch
 @Singleton
 class Stage @Inject constructor(private val settings: SettingsStore, scope: CoroutineScope) {
     private val _state = MutableStateFlow(
-        settings.settings.value.let { StageState(StageMode.Browse, plan = null, screenFor(it, StereoRules.DEFAULT_ASPECT), it.cinemaEnvironment) },
+        settings.settings.value.let { StageState(playing = null, screenFor(it, StereoRules.DEFAULT_ASPECT), it.cinemaEnvironment) },
     )
     val state: StateFlow<StageState> = _state.asStateFlow()
 
@@ -42,11 +42,11 @@ class Stage @Inject constructor(private val settings: SettingsStore, scope: Coro
 
     /** Content that needs immersive goes immersive; anything else stays in the current playback mode, the window when coming from browse. */
     fun show(plan: PlaybackPlan, player: MediaPlayer) {
-        val immersive = plan.needsImmersive || _state.value.mode == StageMode.Immersive
+        val immersive = plan.needsImmersive || _state.value.isImmersive
         this.player = player
         player.renderTo(surface)
         _state.update {
-            it.copy(mode = if (immersive) StageMode.Immersive else StageMode.Window, plan = plan, screen = screenFor(settings.settings.value, plan.perEyeAspect))
+            it.copy(playing = Playing(plan, immersive), screen = screenFor(settings.settings.value, plan.perEyeAspect))
         }
     }
 
@@ -56,11 +56,11 @@ class Stage @Inject constructor(private val settings: SettingsStore, scope: Coro
     }
 
     fun close() {
-        _state.update { it.copy(mode = StageMode.Browse, plan = null) }
+        _state.update { it.copy(playing = null) }
     }
 
     fun setImmersive(immersive: Boolean) {
-        _state.update { it.copy(mode = if (immersive) StageMode.Immersive else StageMode.Window) }
+        _state.update { it.copy(playing = it.playing?.copy(immersive = immersive)) }
     }
 
     fun surfaceChanged(target: VideoRenderTarget) {

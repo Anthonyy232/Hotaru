@@ -11,7 +11,6 @@ import com.anthonyla.hotaru.application.session.SessionEvent
 import com.anthonyla.hotaru.application.session.SessionManager
 import com.anthonyla.hotaru.application.stage.Stage
 import com.anthonyla.hotaru.domain.LibraryView
-import com.anthonyla.hotaru.domain.StageMode
 import com.anthonyla.hotaru.domain.Ticks
 import com.anthonyla.hotaru.presentation.player.PlayerIntent
 import com.anthonyla.hotaru.presentation.player.PlayerViewModel
@@ -101,22 +100,22 @@ class AppShellModel @Inject constructor(
 
     /** Controller B / system Back: the player while something plays, else the back stack; it never leaves the app. */
     fun back() {
-        if (stage.state.value.mode == StageMode.Browse) backStack.pop() else player.onIntent(PlayerIntent.Back)
+        if (stage.state.value.playing == null) backStack.pop() else player.onIntent(PlayerIntent.Back)
     }
 
     /** A window opened over immersive playback (from the app library) takes the playback back into the window. */
     fun windowOpened() {
-        if (stage.state.value.mode == StageMode.Immersive) player.onIntent(PlayerIntent.ExitImmersive)
+        if (stage.state.value.isImmersive) player.onIntent(PlayerIntent.ExitImmersive)
     }
 
     /** The user closed the window; nothing keeps playing without a picture. Handing over to immersive is not a close. */
     fun windowClosed() {
-        if (stage.state.value.mode != StageMode.Immersive) player.onIntent(PlayerIntent.Stop)
+        if (!stage.state.value.isImmersive) player.onIntent(PlayerIntent.Stop)
     }
 
     /** The immersive app was quit from the system; returning to the window is not a quit. */
     fun immersiveClosed() {
-        if (stage.state.value.mode == StageMode.Immersive) player.onIntent(PlayerIntent.Stop)
+        if (stage.state.value.isImmersive) player.onIntent(PlayerIntent.Stop)
     }
 
     private fun refreshViews() {

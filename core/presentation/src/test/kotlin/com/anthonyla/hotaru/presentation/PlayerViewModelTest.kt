@@ -9,7 +9,6 @@ import com.anthonyla.hotaru.application.ports.PlayerState
 import com.anthonyla.hotaru.domain.AudioStream
 import com.anthonyla.hotaru.domain.Environment
 import com.anthonyla.hotaru.domain.ScreenGeometry
-import com.anthonyla.hotaru.domain.StageMode
 import com.anthonyla.hotaru.domain.SubtitleChoice
 import com.anthonyla.hotaru.domain.SubtitleDelivery
 import com.anthonyla.hotaru.domain.SubtitleStream
@@ -87,7 +86,7 @@ class PlayerViewModelTest {
         h.playback.play(PlaybackRequest(Fixtures.neonTide)).getOrThrow()
         runCurrent()
         val stage = h.stage.state.value
-        assertEquals(StageMode.Immersive, stage.mode)
+        assertEquals(true, stage.playing?.immersive)
         assertEquals(6.5f, stage.screen.widthMeters)
         assertEquals(Environment.Dimmed, stage.environment)
 
@@ -246,7 +245,7 @@ class PlayerViewModelTest {
         runCurrent()
         vm.onIntent(PlayerIntent.Stop)
         runCurrent()
-        assertEquals(StageMode.Browse, h.stage.state.value.mode)
+        assertNull(h.stage.state.value.playing)
         advanceTimeBy(2.seconds); runCurrent()
         assertNull(h.playback.current.value)
     }

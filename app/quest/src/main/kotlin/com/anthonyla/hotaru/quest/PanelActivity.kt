@@ -11,7 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
 import com.anthonyla.hotaru.application.ports.VideoRenderTarget
 import com.anthonyla.hotaru.application.stage.Stage
-import com.anthonyla.hotaru.domain.StageMode
 import com.anthonyla.hotaru.platform.quest.DevBridge
 import com.anthonyla.hotaru.platform.quest.isDebuggable
 import com.anthonyla.hotaru.ui.kit.HotaruTheme
@@ -35,7 +34,7 @@ class PanelActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this) { graph.shell.back() }
         lifecycleScope.launch {
             // windowOpened brings immersive playback here first; after that, playback going immersive takes the viewer there.
-            graph.stage.state.map { it.mode }.dropWhile { it == StageMode.Immersive }.first { it == StageMode.Immersive }
+            graph.stage.state.map { it.isImmersive }.dropWhile { it }.first { it }
             handedOver = true
             startActivity(Intent(this@PanelActivity, ImmersiveActivity::class.java).setAction(Intent.ACTION_MAIN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             finishAndRemoveTask()

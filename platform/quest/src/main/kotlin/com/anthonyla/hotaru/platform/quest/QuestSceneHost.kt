@@ -16,7 +16,6 @@ import com.anthonyla.hotaru.domain.Environment
 import com.anthonyla.hotaru.domain.PlaybackPlan
 import com.anthonyla.hotaru.domain.Projection
 import com.anthonyla.hotaru.domain.ScreenGeometry
-import com.anthonyla.hotaru.domain.StageMode
 import com.anthonyla.hotaru.domain.StageState
 import com.anthonyla.hotaru.domain.StereoLayout
 import com.anthonyla.hotaru.presentation.AppShellModel
@@ -65,7 +64,7 @@ import com.meta.spatial.vr.LocomotionSystem
 import com.meta.spatial.vr.VRFeature
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -185,7 +184,11 @@ abstract class QuestSceneHost : AppSystemActivity() {
         fadePresence(1f)
         scope.launch {
             // A finishing activity must not rebuild the cinema if playback goes immersive again before it is destroyed.
-            stage.state.takeWhile { it.mode == StageMode.Immersive }.collect(::render)
+            stage.state.transformWhile { s ->
+                val playing = s.playing?.takeIf { it.immersive } ?: return@transformWhile false
+                emit(s to playing.plan)
+                true
+            }.collect { (state, plan) -> render(state, plan) }
             leaving = true
             fadePresence(0f) { destroyCinema(); returnToWindow() }
         }
@@ -235,9 +238,8 @@ abstract class QuestSceneHost : AppSystemActivity() {
         style = PanelStyleOptions(themeResourceId = R.style.HotaruPanelTransparent),
     )
 
-    private fun render(state: StageState) {
+    private fun render(state: StageState, plan: PlaybackPlan) {
         if (state.environment != environment) showEnvironment(state.environment)
-        val plan = checkNotNull(state.plan)
         val screen = cinema
         when {
             screen == null || plan != screen.plan -> showCinema(plan, state.screen)

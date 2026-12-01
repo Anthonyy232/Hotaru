@@ -9,7 +9,6 @@ import com.anthonyla.hotaru.application.ports.SegmentAction
 import com.anthonyla.hotaru.application.ports.VideoRenderTarget
 import com.anthonyla.hotaru.domain.MediaSourceId
 import com.anthonyla.hotaru.domain.PlaySessionId
-import com.anthonyla.hotaru.domain.StageMode
 import com.anthonyla.hotaru.domain.SubtitleChoice
 import com.anthonyla.hotaru.domain.ticks
 import com.anthonyla.hotaru.testing.ApplicationHarness
@@ -62,7 +61,7 @@ class PlaybackTest {
 
         h.playback.stop()
         assertTrue(player.released)
-        assertEquals(StageMode.Browse, h.stage.state.value.mode)
+        assertNull(h.stage.state.value.playing)
         assertNull(h.playback.current.value)
         assertEquals("progress", h.fake.reports.last().first, "closing doesn't wait for the server")
         runCurrent()
@@ -105,7 +104,7 @@ class PlaybackTest {
         assertTrue(h.secure.map.isEmpty())
         assertTrue(h.players.last.released)
         assertNull(h.playback.current.value)
-        assertEquals(StageMode.Browse, h.stage.state.value.mode)
+        assertNull(h.stage.state.value.playing)
     }
 
     @Test
@@ -132,7 +131,7 @@ class PlaybackTest {
         runCurrent()
         assertTrue(replacement.released)
         assertNull(h.playback.current.value)
-        assertEquals(StageMode.Browse, h.stage.state.value.mode)
+        assertNull(h.stage.state.value.playing)
     }
 
     @Test
@@ -152,7 +151,7 @@ class PlaybackTest {
         assertEquals(AppError.Unauthorized, assertIs<Outcome.Failure>(outcome).error)
         assertSame(first, h.players.last)
         assertNull(h.playback.current.value)
-        assertEquals(StageMode.Browse, h.stage.state.value.mode)
+        assertNull(h.stage.state.value.playing)
     }
 
     @Test
@@ -176,12 +175,12 @@ class PlaybackTest {
 
         h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
         val player = h.players.last
-        assertEquals(StageMode.Window, h.stage.state.value.mode)
+        assertEquals(false, h.stage.state.value.playing?.immersive)
         h.stage.surfaceChanged(window)
         assertEquals(window, player.target)
 
         h.playback.setImmersive(true)
-        assertEquals(StageMode.Immersive, h.stage.state.value.mode)
+        assertEquals(true, h.stage.state.value.playing?.immersive)
         h.stage.surfaceChanged(cinema)
         h.stage.surfaceDestroyed(window)
         assertEquals(cinema, player.target)
@@ -191,12 +190,12 @@ class PlaybackTest {
         h.stage.surfaceDestroyed(cinema)
         h.playback.setImmersive(false)
         h.stage.surfaceChanged(window)
-        assertEquals(StageMode.Window, h.stage.state.value.mode)
+        assertEquals(false, h.stage.state.value.playing?.immersive)
         assertEquals(window, player.target)
         assertSame(player, h.players.last)
 
         h.playback.play(PlaybackRequest(Fixtures.glassOrbit3D)).getOrThrow()
-        assertEquals(StageMode.Immersive, h.stage.state.value.mode)
+        assertEquals(true, h.stage.state.value.playing?.immersive)
         h.stage.surfaceDestroyed(window)
         h.stage.surfaceChanged(cinema)
         assertEquals(cinema, h.players.last.target)
@@ -204,7 +203,7 @@ class PlaybackTest {
         h.playback.setImmersive(false)
         assertTrue(h.players.last.released)
         assertNull(h.playback.current.value)
-        assertEquals(StageMode.Browse, h.stage.state.value.mode)
+        assertNull(h.stage.state.value.playing)
     }
 
     @Test
@@ -261,7 +260,7 @@ class PlaybackTest {
         endPlayback()
         assertEquals(e2.id, assertNotNull(h.playback.current.value).plan.item.id)
         assertTrue(first.released)
-        assertEquals(StageMode.Window, h.stage.state.value.mode)
+        assertEquals(false, h.stage.state.value.playing?.immersive)
 
         first.state.value = PlayerState.Paused; runCurrent()
         first.state.value = PlayerState.Ended; runCurrent()
@@ -269,7 +268,7 @@ class PlaybackTest {
 
         endPlayback()
         assertNull(h.playback.current.value)
-        assertEquals(StageMode.Browse, h.stage.state.value.mode)
+        assertNull(h.stage.state.value.playing)
 
         h.playback.play(PlaybackRequest(e0)).getOrThrow()
         endPlayback()
@@ -277,7 +276,7 @@ class PlaybackTest {
         h.settings.update { it.copy(autoplayNext = false) }
         endPlayback()
         assertNull(h.playback.current.value)
-        assertEquals(StageMode.Browse, h.stage.state.value.mode)
+        assertNull(h.stage.state.value.playing)
 
         h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
         h.playback.next()

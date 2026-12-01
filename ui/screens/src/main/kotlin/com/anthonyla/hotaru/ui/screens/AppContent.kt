@@ -50,7 +50,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.anthonyla.hotaru.domain.LibraryView
-import com.anthonyla.hotaru.domain.StageMode
 import com.anthonyla.hotaru.presentation.AppShellModel
 import com.anthonyla.hotaru.presentation.BackStackEntry
 import com.anthonyla.hotaru.presentation.connect.ServerPickerViewModel
@@ -102,7 +101,7 @@ fun WindowContent(shell: AppShellModel, viewModels: ScreenViewModels, player: Pl
     val shellState by shell.state.collectAsState()
     ProvideWindowLayout {
         BrowseContent(shell, shellState.views, viewModels)
-        if (state.stage.mode == StageMode.Window) WindowPlayer(player, video)
+        if (state.stage.playing?.immersive == false) WindowPlayer(player, video)
         NoticeStack(shellState.notices)
     }
 }
