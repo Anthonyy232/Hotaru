@@ -77,7 +77,7 @@ class BrowseView @Inject constructor(private val sessions: SessionManager) {
 }
 
 /** Only this full fetch fills the cache: list endpoints return partial items (no people, at most overview and genres). */
-class GetItemDetail @Inject constructor(private val sessions: SessionManager, private val cache: ItemCache) {
+class GetItem @Inject constructor(private val sessions: SessionManager, private val cache: ItemCache) {
     suspend operator fun invoke(id: ItemId): Outcome<MediaItem> = sessions.withSession { active ->
         val serverId = active.server.id
         val userId = active.account.userId
@@ -96,7 +96,7 @@ data class ItemDetail(
 )
 
 /** Everything a detail page shows; children, episodes and similar items are best effort. */
-class LoadItemDetail @Inject constructor(private val sessions: SessionManager, private val getItem: GetItemDetail) {
+class LoadItemDetail @Inject constructor(private val sessions: SessionManager, private val getItem: GetItem) {
     suspend operator fun invoke(id: ItemId): Outcome<ItemDetail> = getItem(id).flatMap { item ->
         sessions.withSession { active ->
             val library = active.connection.library

@@ -1,6 +1,6 @@
 package com.anthonyla.hotaru.application
 
-import com.anthonyla.hotaru.application.auth.SignOut
+import com.anthonyla.hotaru.application.ports.QuickConnectState
 import com.anthonyla.hotaru.application.session.SessionEvent
 import com.anthonyla.hotaru.domain.Account
 import com.anthonyla.hotaru.domain.DeviceId
@@ -14,17 +14,20 @@ import com.anthonyla.hotaru.testing.getOrThrow
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -46,6 +49,25 @@ class AuthAndServersTest {
     }
 
     @Test
+    fun `adding takes the first candidate that answers`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.connections.candidates = { listOf("http://nowhere:8096", "https://fake/", "http://fake:8096") }
+
+        val server = h.addServer("fake").getOrThrow()
+
+        assertEquals("https://fake", server.baseUrl)
+        assertEquals(listOf(server), h.servers.observeAll().first())
+    }
+
+    @Test
+    fun `adding a blank address or one with no candidate is invalid input`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        assertIs<AppError.InvalidInput>(assertIs<Outcome.Failure>(h.addServer("  ")).error)
+        h.connections.candidates = { emptyList() }
+        assertIs<AppError.InvalidInput>(assertIs<Outcome.Failure>(h.addServer("fake")).error)
+    }
+
+    @Test
     fun `password sign in stores the token per user and activates the session`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val server = h.signedIn()
@@ -60,11 +82,42 @@ class AuthAndServersTest {
     fun `switching user keeps the token, forgetting the account revokes it`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        SignOut(h.sessions)(forgetAccount = false)
+        h.signOut(forgetAccount = false)
         assertEquals(1, h.fake.validTokens.size)
         h.restoreSession().getOrThrow()
-        SignOut(h.sessions)(forgetAccount = true)
+        h.signOut(forgetAccount = true)
         assertTrue(h.fake.validTokens.isEmpty())
+    }
+
+    @Test
+    fun `picking a user of a server restores that user's own token`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.signedIn()
+        val quest = h.active.account
+        val questToken = h.secure.map.values.single()
+        h.signIn(server, "Guest", "guest").getOrThrow()
+        h.signOut(forgetAccount = false)
+
+        h.restoreSession(server.id, quest.userId).getOrThrow()
+
+        assertEquals(quest, h.active.account)
+        assertContains(h.active.connection.playback.mediaRequestHeaders().getValue("Authorization"), questToken)
+    }
+
+    @Test
+    fun `restoring at launch picks the account used last, signed in or picked`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.signedIn()
+        val quest = h.active.account
+        h.clock.advance(1.minutes)
+        h.signIn(server, "Guest", "guest").getOrThrow()
+        h.signOut(forgetAccount = false)
+        assertEquals("Guest", h.restoreSession().getOrThrow().account.name)
+
+        h.clock.advance(1.minutes)
+        h.restoreSession(server.id, quest.userId).getOrThrow()
+        h.signOut(forgetAccount = false)
+        assertEquals(quest, h.restoreSession().getOrThrow().account)
     }
 
     @Test
@@ -79,7 +132,7 @@ class AuthAndServersTest {
         advanceTimeBy(12.seconds)
         assertNull(outcome)
         h.fake.failNetwork = false
-        h.fake.quickConnectApproved = true
+        h.fake.quickConnectState = QuickConnectState.Authorized.success()
         advanceTimeBy(5.seconds)
         job.join()
         assertIs<Outcome.Success<*>>(outcome)
@@ -87,22 +140,36 @@ class AuthAndServersTest {
     }
 
     @Test
+    fun `quick connect ends when the server expires the code or fails it for another reason`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.server()
+        val code = h.connections.publicServer(server.baseUrl).quickConnectInitiate().getOrThrow()
+
+        h.fake.quickConnectState = QuickConnectState.Expired.success()
+        assertEquals(AppError.QuickConnectExpired, assertIs<Outcome.Failure>(withTimeout(1.minutes) { h.quickConnect.await(server, code) }).error)
+
+        h.fake.quickConnectState = AppError.Forbidden.failure()
+        assertEquals(AppError.Forbidden, assertIs<Outcome.Failure>(withTimeout(1.minutes) { h.quickConnect.await(server, code) }).error)
+        assertNull(h.sessions.active.value)
+    }
+
+    @Test
     fun `restore session validates the token and survives offline`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        SignOut(h.sessions)(forgetAccount = false)
+        h.signOut(forgetAccount = false)
         assertNull(h.sessions.active.value)
 
         assertIs<Outcome.Success<*>>(h.restoreSession())
         assertNotNull(h.sessions.active.value)
 
-        SignOut(h.sessions)(forgetAccount = false)
+        h.signOut(forgetAccount = false)
         h.fake.failNetwork = true
         assertIs<Outcome.Success<*>>(h.restoreSession())
         h.fake.failNetwork = false
 
         h.fake.validTokens.clear()
-        SignOut(h.sessions)(forgetAccount = false)
+        h.signOut(forgetAccount = false)
         assertIs<AppError.Unauthorized>(assertIs<Outcome.Failure>(h.restoreSession()).error)
         assertIs<SessionEvent.Unauthorized>(h.sessions.events.value)
         assertTrue(h.secure.map.isEmpty())
@@ -132,7 +199,7 @@ class AuthAndServersTest {
         val account = checkNotNull(h.sessions.active.value).account
         h.cache.put(server.id, account.userId, Fixtures.auroraDrift)
         h.fake.failNetwork = true
-        SignOut(h.sessions)(forgetAccount = true)
+        h.signOut(forgetAccount = true)
         assertNull(h.sessions.active.value)
         assertTrue(h.secure.map.isEmpty())
         assertEquals(0, h.accounts.size)
@@ -143,7 +210,7 @@ class AuthAndServersTest {
     fun `forgetting an account finishes revocation after its screen is cancelled`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        val signOut = launch(start = CoroutineStart.LAZY) { SignOut(h.sessions)(forgetAccount = true) }
+        val signOut = launch(start = CoroutineStart.LAZY) { h.signOut(forgetAccount = true) }
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             h.sessions.events.first { it is SessionEvent.SignedOut }
             signOut.cancel()

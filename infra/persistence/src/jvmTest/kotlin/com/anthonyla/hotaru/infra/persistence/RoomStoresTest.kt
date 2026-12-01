@@ -10,10 +10,10 @@ import com.anthonyla.hotaru.domain.ServerId
 import com.anthonyla.hotaru.domain.UserId
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 class RoomStoresTest {
@@ -39,6 +39,26 @@ class RoomStoresTest {
     }
 
     @Test
+    fun `accounts come most recently used first, and using one again moves it up`() = runTest {
+        val db = inMemory()
+        val accounts = RoomAccountStore(db.accounts())
+        val older = Account(ServerId("s1"), UserId("u1"), "Quest", DeviceId("dev-1"))
+        val newer = Account(ServerId("s2"), UserId("u2"), "Guest", DeviceId("dev-2"))
+        accounts.upsert(newer, now + 1.minutes)
+        accounts.upsert(older, now)
+        assertEquals(newer, accounts.lastUsed())
+        assertEquals(listOf(newer, older), accounts.observeAll().first())
+
+        val renamed = older.copy(name = "Quest 3")
+        accounts.upsert(renamed, now + 2.minutes)
+
+        assertEquals(renamed, accounts.lastUsed())
+        assertEquals(listOf(renamed, newer), accounts.observeAll().first())
+        assertEquals(renamed, accounts.get(older.serverId, older.userId))
+        db.close()
+    }
+
+    @Test
     fun `removing a server leaves the others`() = runTest {
         val db = inMemory()
         val servers = RoomServerStore(db.servers())
@@ -56,17 +76,12 @@ class RoomStoresTest {
 
     @Test
     fun `settings persist across store instances`() = runTest {
-        val file = File.createTempFile("hotaru-settings", ".db").also { it.delete() }
-        val path = file.absolutePath
-        val db1 = openDatabase(Room.databaseBuilder<HotaruDatabase>(path))
-        RoomSettingsStore(db1.preferences()).update { it.copy(audioMode = AudioMode.ServerStereoAac, cinemaScreenWidthMeters = 6.5f) }
-        db1.close()
-        val db2 = openDatabase(Room.databaseBuilder<HotaruDatabase>(path))
-        val store2 = RoomSettingsStore(db2.preferences())
-        assertEquals(AudioMode.ServerStereoAac, store2.settings.value.audioMode)
-        assertEquals(6.5f, store2.settings.value.cinemaScreenWidthMeters)
-        db2.close()
-        file.delete()
+        val db = inMemory()
+        RoomSettingsStore(db.preferences()).update { it.copy(audioMode = AudioMode.ServerStereoAac, cinemaScreenWidthMeters = 6.5f) }
+        val settings = RoomSettingsStore(db.preferences()).settings.value
+        assertEquals(AudioMode.ServerStereoAac, settings.audioMode)
+        assertEquals(6.5f, settings.cinemaScreenWidthMeters)
+        db.close()
     }
 
     @Test

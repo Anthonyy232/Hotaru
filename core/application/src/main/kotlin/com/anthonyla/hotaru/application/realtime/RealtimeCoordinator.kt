@@ -1,6 +1,6 @@
 package com.anthonyla.hotaru.application.realtime
 
-import com.anthonyla.hotaru.application.library.GetItemDetail
+import com.anthonyla.hotaru.application.library.GetItem
 import com.anthonyla.hotaru.application.library.ItemCache
 import com.anthonyla.hotaru.application.logFailure
 import com.anthonyla.hotaru.application.playback.PlaybackCoordinator
@@ -38,7 +38,7 @@ sealed interface RealtimeNotice {
 class RealtimeCoordinator @Inject constructor(
     private val sessions: SessionManager,
     private val playback: PlaybackCoordinator,
-    private val items: GetItemDetail,
+    private val getItem: GetItem,
     private val cache: ItemCache,
     private val userDataEvents: UserDataEvents,
     scope: CoroutineScope,
@@ -80,7 +80,7 @@ class RealtimeCoordinator @Inject constructor(
     }
 
     private suspend fun handlePlay(event: ServerEvent.Play) {
-        val resolved = event.itemIds.mapNotNull { items(it).getOrNull() }
+        val resolved = event.itemIds.mapNotNull { getItem(it).getOrNull() }
         if (resolved.isEmpty()) return
         // The start index counts the ids sent, not the items that resolved.
         val startId = event.itemIds[(event.startIndex ?: 0).coerceIn(0, event.itemIds.lastIndex)]

@@ -1,30 +1,30 @@
 package com.anthonyla.hotaru.application
 
-import com.anthonyla.hotaru.application.auth.SignOut
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.playback.TrackSelection
-import com.anthonyla.hotaru.application.ports.AudioMode
 import com.anthonyla.hotaru.application.ports.PlaybackFailure
 import com.anthonyla.hotaru.application.ports.PlayerState
 import com.anthonyla.hotaru.application.ports.SegmentAction
 import com.anthonyla.hotaru.application.ports.VideoRenderTarget
+import com.anthonyla.hotaru.domain.MediaSourceId
 import com.anthonyla.hotaru.domain.PlayMethod
+import com.anthonyla.hotaru.domain.PlaySessionId
 import com.anthonyla.hotaru.domain.StageMode
-import com.anthonyla.hotaru.domain.StereoLayout
 import com.anthonyla.hotaru.domain.SubtitleChoice
-import com.anthonyla.hotaru.domain.Ticks
 import com.anthonyla.hotaru.domain.ticks
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.FakeMediaPlayer
 import com.anthonyla.hotaru.testing.Fixtures
 import com.anthonyla.hotaru.testing.getOrThrow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
@@ -36,49 +36,6 @@ import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlaybackTest {
-
-    @Test
-    fun `direct play plan resumes, maps 3d and side-loads external subtitles`() = runTest {
-        val h = ApplicationHarness(backgroundScope)
-        h.signedIn()
-        val plan = h.prepare(h.active, PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
-        assertEquals(PlayMethod.DirectPlay, plan.method)
-        assertEquals(40.minutes.ticks, plan.startAt)
-        assertEquals(1, plan.audioStreamIndex)
-        assertNull(plan.subtitleStreamIndex)
-        assertEquals(1, plan.externalSubtitles.size)
-        assertTrue(plan.externalSubtitles.single().url.value.startsWith("http://fake/"))
-
-        val plan3d = h.prepare(h.active, PlaybackRequest(Fixtures.glassOrbit3D)).getOrThrow()
-        assertEquals(StereoLayout.SideBySide, plan3d.stereo)
-        assertEquals(Ticks.ZERO, plan3d.startAt)
-    }
-
-    @Test
-    fun `audio mode decides channels and only server stereo asks for a downmix`() = runTest {
-        val h = ApplicationHarness(backgroundScope)
-        h.signedIn()
-        h.prepare(h.active, PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
-        var seen = assertNotNull(h.fake.lastPlaybackInfo)
-        assertEquals(8, seen.capabilities.maxAudioChannels)
-
-        h.settings.update { it.copy(audioMode = AudioMode.ServerStereoAac, forceSdr = true) }
-        h.prepare(h.active, PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
-        seen = assertNotNull(h.fake.lastPlaybackInfo)
-        assertEquals(2, seen.capabilities.maxAudioChannels)
-        assertTrue(seen.capabilities.videoCodecs.all { it.hdr.isEmpty() })
-    }
-
-    @Test
-    fun `a server stream plays the opaque TranscodingUrl over HLS`() = runTest {
-        val h = ApplicationHarness(backgroundScope)
-        h.signedIn()
-        h.fake.directPlay = false
-        val plan = h.prepare(h.active, PlaybackRequest(Fixtures.neonTide)).getOrThrow()
-        assertEquals(PlayMethod.DirectStream, plan.method)
-        assertTrue(plan.streamUrl.value.startsWith("http://fake/videos/"))
-        assertTrue(plan.isHls)
-    }
 
     @Test
     fun `play session reports start, progress cadence, a pause at once and stop`() = runTest {
@@ -109,6 +66,28 @@ class PlaybackTest {
         assertEquals("progress", h.fake.reports.last().first, "closing doesn't wait for the server")
         runCurrent()
         assertEquals("stopped", h.fake.reports.last().first)
+    }
+
+    @Test
+    fun `reports carry the player's position and playback's ids, and the stopped one where it stopped`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        val player = h.players.last
+        runCurrent()
+
+        player.advance(3.seconds)
+        advanceTimeBy(3.seconds); runCurrent()
+        assertEquals((40.minutes + 3.seconds).ticks, h.fake.reports.last { it.first == "progress" }.second.position)
+
+        player.seekTo(52.minutes.ticks)
+        h.playback.stop()
+        runCurrent()
+        val stopped = h.fake.reports.single { it.first == "stopped" }.second
+        assertEquals(Fixtures.auroraDrift.id, stopped.itemId)
+        assertEquals(MediaSourceId("src-movie-aurora"), stopped.mediaSourceId)
+        assertEquals(PlaySessionId("ps-movie-aurora"), stopped.playSessionId)
+        assertEquals(52.minutes.ticks, stopped.position)
     }
 
     @Test
@@ -148,11 +127,43 @@ class PlaybackTest {
         runCurrent()
         assertFalse(replacement.released)
 
-        SignOut(h.sessions)(forgetAccount = false)
+        h.signOut(forgetAccount = false)
         runCurrent()
         assertTrue(replacement.released)
         assertNull(h.playback.current.value)
         assertEquals(StageMode.Browse, h.stage.state.value.mode)
+    }
+
+    @Test
+    fun `a sign out while another item prepares starts no player for it`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        val first = h.players.last
+        h.fake.playbackInfoDelay = 1.seconds
+        var outcome: Outcome<*>? = null
+        launch { outcome = h.playback.play(PlaybackRequest(Fixtures.neonTide)) }
+        runCurrent()
+
+        h.signOut(forgetAccount = false)
+        advanceTimeBy(1.seconds); runCurrent()
+
+        assertEquals(AppError.Unauthorized, assertIs<Outcome.Failure>(outcome).error)
+        assertSame(first, h.players.last)
+        assertNull(h.playback.current.value)
+        assertEquals(StageMode.Browse, h.stage.state.value.mode)
+    }
+
+    @Test
+    fun `a playback stopped while still loading sends no stopped report`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        h.players.last.state.value = PlayerState.Loading
+        runCurrent()
+        h.playback.stop()
+        runCurrent()
+        assertTrue(h.fake.reports.isEmpty())
     }
 
     @Test

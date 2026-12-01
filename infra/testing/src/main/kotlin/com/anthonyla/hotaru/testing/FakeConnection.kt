@@ -2,6 +2,7 @@ package com.anthonyla.hotaru.testing
 
 import com.anthonyla.hotaru.application.AppError
 import com.anthonyla.hotaru.application.failure
+import com.anthonyla.hotaru.application.flatMap
 import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.ports.AccountGateway
 import com.anthonyla.hotaru.application.ports.ImageUrlResolver
@@ -64,12 +65,16 @@ class FakeServer {
     val parents: MutableMap<ItemId, ItemId> = Fixtures.parents.toMutableMap()
     val users = listOf(PublicUser(UserId("user-quest"), "Quest", avatarUrl = null), PublicUser(UserId("user-guest"), "Guest", avatarUrl = null))
     val passwords = mapOf("Quest" to "quest", "Guest" to "guest")
-    var quickConnectApproved = false
+    var quickConnectState: Outcome<QuickConnectState> = QuickConnectState.Pending.success()
     val validTokens = mutableSetOf<String>()
     val reports = mutableListOf<Pair<String, PlaybackReport>>()
     val pings = mutableListOf<PlaySessionId>()
     val events = MutableSharedFlow<ServerEvent>(extraBufferCapacity = 32)
     var directPlay = true
+    /** What playback info answers for an item; by default its one local source, direct played as [directPlay] says, else streamed. */
+    var playbackInfo: (MediaItem) -> PlaybackInfoResult = { item ->
+        PlaybackInfoResult.Playable(listOf(Fixtures.source(item, directPlay = directPlay)), PlaySessionId("ps-${item.id.value}"))
+    }
     var failNetwork = false
     var lastPlaybackInfo: PlaybackInfoRequest? = null
     var views: suspend () -> List<LibraryView> = { Fixtures.views }
@@ -90,9 +95,10 @@ class FakeServer {
 
 class FakeServerConnectionFactory : ServerConnectionFactory {
     val server = FakeServer()
+    /** The URLs to try for what the user typed; only those containing "fake" answer. */
+    var candidates: (String) -> List<String> = { listOf(it) }
 
-    override fun addressCandidates(input: String): List<String> =
-        if (input.startsWith("http")) listOf(input.trimEnd('/')) else listOf("http://${input.trimEnd('/')}:8096", "https://${input.trimEnd('/')}")
+    override fun addressCandidates(input: String): List<String> = candidates(input)
 
     override fun publicServer(baseUrl: String): PublicServer = FakePublicServer(server, baseUrl)
     override fun connect(baseUrl: String, session: Session): ServerConnection = FakeServerConnection(server, baseUrl, session)
@@ -111,7 +117,7 @@ private inline fun <T> FakeServer.call(block: () -> T): Outcome<T> {
     }
 }
 
-class FakePublicServer(private val fake: FakeServer, private val baseUrl: String) : PublicServer {
+private class FakePublicServer(private val fake: FakeServer, private val baseUrl: String) : PublicServer {
     private fun session(user: PublicUser) = Session(Account(fake.id, user.id, user.name, DeviceId("fake-device").forUser(user.id)), fake.token(user))
 
     override suspend fun info(): Outcome<ServerInfo> = fake.call {
@@ -126,13 +132,11 @@ class FakePublicServer(private val fake: FakeServer, private val baseUrl: String
     }
     override suspend fun quickConnectEnabled(): Outcome<Boolean> = fake.call { true }
     override suspend fun quickConnectInitiate(): Outcome<QuickConnectCode> = fake.call { QuickConnectCode("secret-1", "123456") }
-    override suspend fun quickConnectState(secret: String): Outcome<QuickConnectState> = fake.call {
-        if (fake.quickConnectApproved) QuickConnectState.Authorized else QuickConnectState.Pending
-    }
+    override suspend fun quickConnectState(secret: String): Outcome<QuickConnectState> = fake.call { fake.quickConnectState }.flatMap { it }
     override suspend fun authenticateWithQuickConnect(secret: String): Outcome<Session> = fake.call { session(fake.users.first()) }
 }
 
-class FakeServerConnection(
+private class FakeServerConnection(
     private val fake: FakeServer,
     private val baseUrl: String,
     private val session: Session,
@@ -199,17 +203,13 @@ class FakeServerConnection(
         override suspend fun playbackInfo(request: PlaybackInfoRequest): Outcome<PlaybackInfoResult> = authed {
             delay(fake.playbackInfoDelay)
             fake.lastPlaybackInfo = request
-            val item = fake.items[request.itemId] ?: fail(AppError.NotFound)
-            PlaybackInfoResult.Playable(listOf(Fixtures.source(item, directPlay = fake.directPlay)), PlaySessionId("ps-${item.id.value}"))
+            fake.playbackInfo(fake.items[request.itemId] ?: fail(AppError.NotFound))
         }
         override fun directPlayUrl(itemId: ItemId, source: MediaSource): OpaqueUrl = OpaqueUrl("$baseUrl/Videos/${itemId.value}/stream?static=true&mediaSourceId=${source.id.value}&tag=${source.eTag}")
         override fun resolveServerUrl(url: OpaqueUrl): OpaqueUrl = OpaqueUrl(baseUrl + url.value)
         override suspend fun reportStart(report: PlaybackReport): Outcome<Unit> = authed { fake.reports += "start" to report }
         override suspend fun reportProgress(report: PlaybackReport): Outcome<Unit> = authed { fake.reports += "progress" to report }
-        override suspend fun reportStopped(report: PlaybackReport): Outcome<Unit> = authed {
-            fake.reports += "stopped" to report
-            fake.updateUserData(report.itemId) { it.copy(resumePosition = report.position) }   // the server owns resume bookkeeping
-        }
+        override suspend fun reportStopped(report: PlaybackReport): Outcome<Unit> = authed { fake.reports += "stopped" to report }
         override suspend fun ping(playSessionId: PlaySessionId): Outcome<Unit> = authed { fake.pings += playSessionId }
         override fun mediaRequestHeaders(): Map<String, String> = mapOf("Authorization" to "MediaBrowser Token=\"${session.accessToken}\"")
         override suspend fun timeline(itemId: ItemId, sourceId: MediaSourceId): Outcome<ItemTimeline> =
