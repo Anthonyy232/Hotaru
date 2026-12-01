@@ -10,9 +10,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 import kotlin.test.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -24,11 +22,10 @@ class SearchViewModelTest {
         val vm = SearchViewModel(backgroundScope, Search(h.sessions), h.userDataEvents)
         vm.onIntent(SearchIntent.QueryChanged(" a "))
         advanceTimeBy(250); runCurrent()
-        assertFalse(vm.state.value.showNoResults)
+        assertNull(vm.state.value.noResultsMessage)
         vm.onIntent(SearchIntent.QueryChanged(" zzz "))
         advanceTimeBy(250); runCurrent()
-        assertTrue(vm.state.value.showNoResults)
-        assertEquals("zzz", vm.state.value.searchedTerm)
+        assertEquals("Nothing matches “zzz”.", vm.state.value.noResultsMessage)
         vm.onIntent(SearchIntent.QueryChanged("aurora"))
         advanceTimeBy(250); runCurrent()
         assertEquals(listOf(Fixtures.auroraDrift.id), vm.state.value.results.map { it.id })

@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -56,6 +57,7 @@ class DetailViewModelTest {
         vm.onIntent(DetailIntent.Retry)
         runCurrent()
         assertEquals(Fixtures.auroraDrift.id, vm.state.value.item?.id)
+        assertFalse(vm.state.value.isFavorite)
 
         h.fake.failNetwork = true
         vm.onIntent(DetailIntent.ToggleFavorite)
@@ -65,7 +67,7 @@ class DetailViewModelTest {
         vm.onIntent(DetailIntent.ToggleFavorite)
         runCurrent()
         assertNull(vm.state.value.userDataError)
-        assertEquals(true, vm.state.value.item?.userData?.isFavorite)
+        assertTrue(vm.state.value.isFavorite)
     }
 
     @Test

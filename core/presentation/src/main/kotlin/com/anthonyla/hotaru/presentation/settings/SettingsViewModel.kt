@@ -25,6 +25,7 @@ data class SettingsState(
 ) {
     val accountLine: String get() = "${account?.name ?: "—"} on ${server?.name ?: "—"}"
     val serverAddress: String get() = server?.baseUrl.orEmpty()
+    val versionLine: String get() = "Hotaru $appVersion"
 }
 
 object SettingsOptions {

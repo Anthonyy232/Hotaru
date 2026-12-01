@@ -43,6 +43,7 @@ data class HomeState(
     val hero: Hero? = null,
     val error: String? = null,
 ) {
+    val showLoading: Boolean get() = loading && rows.isEmpty()
     val showEmpty: Boolean get() = !loading && rows.isEmpty() && error == null
 }
 

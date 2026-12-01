@@ -67,4 +67,16 @@ class HomeViewModelTest {
         assertEquals(Fixtures.auroraDrift.id, state.hero?.item?.id)
         assertEquals("Resume", state.hero?.playLabel)
     }
+
+    @Test
+    fun `the spinner shows only while there are no rows`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val vm = HomeViewModel(backgroundScope, h.loadHome, h.userDataEvents, h.realtime, h.playback)
+        assertTrue(vm.state.value.showLoading)
+        runCurrent()
+        vm.onIntent(HomeIntent.Retry)
+        assertTrue(vm.state.value.loading)
+        assertFalse(vm.state.value.showLoading)
+    }
 }
