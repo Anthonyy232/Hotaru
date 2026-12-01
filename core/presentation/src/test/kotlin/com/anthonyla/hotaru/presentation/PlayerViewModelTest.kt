@@ -9,6 +9,7 @@ import com.anthonyla.hotaru.domain.StageMode
 import com.anthonyla.hotaru.domain.SubtitleChoice
 import com.anthonyla.hotaru.domain.ticks
 import com.anthonyla.hotaru.presentation.player.PlayerIntent
+import com.anthonyla.hotaru.presentation.player.PlayerUiState
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
 import com.anthonyla.hotaru.testing.getOrThrow
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import java.util.Locale
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -194,38 +196,69 @@ class PlayerViewModelTest {
     }
 
     @Test
-    fun `a chosen speed and subtitle delay last through a restart and the next episode, and a new playback starts without them`() = runTest {
+    fun `speed and subtitle delay show, and the window's subtitle lift reaches a restarted player`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        h.fake.directPlay = false
         val vm = playerViewModel(h)
-        val (e0, e1) = Fixtures.episodes
-        h.playback.play(PlaybackRequest(e0)).getOrThrow()
+        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
         runCurrent()
         vm.onIntent(PlayerIntent.SetSpeed(1.5f))
         vm.onIntent(PlayerIntent.ShiftSubtitles((-250).milliseconds))
         vm.onIntent(PlayerIntent.LiftSubtitles(0.25f))
-        assertEquals(1.5f, h.players.last.speed)
-        assertEquals(0.25f, h.players.last.subtitleLift)
+        runCurrent()
+        assertEquals(1.5f, vm.state.value.speed)
+        assertEquals((-250).milliseconds, vm.state.value.subtitleDelay)
 
         h.playback.retry().getOrThrow()
-        runCurrent()
-        assertEquals(1.5f, h.players.last.speed)
         assertEquals(0.25f, h.players.last.subtitleLift)
+    }
 
-        h.players.last.state.value = PlayerState.Ended
-        runCurrent()
-        assertEquals(e1.id, h.players.last.plan.item.id)
-        assertEquals(1.5f, h.players.last.speed)
-        assertEquals((-250).milliseconds, h.players.last.subtitleDelay)
+    @Test
+    fun `a playback that ends while its next episode starts leaves no loading, speed or subtitle delay behind`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val vm = playerViewModel(h)
+        val (e0) = Fixtures.episodes
+        suspend fun endWhileNextStarts(nextFails: Boolean) {
+            h.playback.play(PlaybackRequest(e0)).getOrThrow()
+            runCurrent()
+            vm.onIntent(PlayerIntent.SetSpeed(1.5f))
+            vm.onIntent(PlayerIntent.ShiftSubtitles((-250).milliseconds))
+            h.fake.failNetwork = nextFails
+            h.fake.playbackInfoDelay = 2.seconds
+            h.players.last.state.value = PlayerState.Ended
+            runCurrent()
+            if (!nextFails) vm.onIntent(PlayerIntent.Stop)
+            advanceTimeBy(2.seconds); runCurrent()
+            h.fake.failNetwork = false
+            h.fake.playbackInfoDelay = Duration.ZERO
+            assertNull(h.playback.current.value)
+            assertEquals(PlayerState.Idle, vm.state.value.playerState)
 
-        vm.onIntent(PlayerIntent.Stop)
-        runCurrent()
-        h.playback.play(PlaybackRequest(e0)).getOrThrow()
-        runCurrent()
-        assertEquals(1f, h.players.last.speed)
-        assertEquals(1f, vm.state.value.speed)
-        assertEquals(Duration.ZERO, h.players.last.subtitleDelay)
+            h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+            runCurrent()
+            assertEquals(1f, h.players.last.speed)
+            assertEquals(Duration.ZERO, h.players.last.subtitleDelay)
+            assertEquals(1f, vm.state.value.speed)
+            assertEquals(Duration.ZERO, vm.state.value.subtitleDelay)
+            h.playback.stop()
+        }
+
+        endWhileNextStarts(nextFails = true)
+        endWhileNextStarts(nextFails = false)
+    }
+
+    @Test
+    fun `the subtitle delay and screen width read with a dot whatever the device's locale`() = runTest {
+        val default = Locale.getDefault()
+        Locale.setDefault(Locale.GERMANY)
+        try {
+            val state = PlayerUiState(stage = ApplicationHarness(backgroundScope).stage.state.value, subtitleDelay = 250.milliseconds)
+            assertEquals("+0.25 s", state.subtitleDelayText)
+            assertEquals("4.0 m", state.screenWidthText)
+        } finally {
+            Locale.setDefault(default)
+        }
     }
 
     @Test

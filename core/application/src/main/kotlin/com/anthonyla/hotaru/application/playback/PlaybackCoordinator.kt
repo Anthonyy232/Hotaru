@@ -8,6 +8,7 @@ import com.anthonyla.hotaru.application.onFailure
 import com.anthonyla.hotaru.application.onSuccess
 import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.ports.Logger
+import com.anthonyla.hotaru.application.ports.MediaPlayer
 import com.anthonyla.hotaru.application.ports.PlayerFactory
 import com.anthonyla.hotaru.application.ports.PlayerState
 import com.anthonyla.hotaru.application.ports.SettingsStore
@@ -32,9 +33,21 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.time.Duration
+
+/** What the viewer changed for one playback: it lasts through the next item and every restart, and a new playback starts without it. */
+data class PlaybackTuning(
+    /** 1 is normal. */
+    val speed: Float = 1f,
+    /** How much later than their own times subtitles show. */
+    val subtitleDelay: Duration = Duration.ZERO,
+    /** App-level 0..1; 0 is muted. */
+    val volume: Float = 1f,
+)
 
 /** A playback's requests go through the session that owns it, never whichever is active, so an account switch can't redirect them. */
 @Singleton
@@ -59,6 +72,12 @@ class PlaybackCoordinator @Inject constructor(
     /** Why the next item couldn't start; playback has closed. */
     val nextFailed: SharedFlow<AppError> = _nextFailed.asSharedFlow()
 
+    private val _tuning = MutableStateFlow(PlaybackTuning())
+    val tuning: StateFlow<PlaybackTuning> = _tuning.asStateFlow()
+
+    // Follows the window's controls, not the playback.
+    private var subtitleLift = 0f
+
     private var queue: List<MediaItem> = emptyList()
     private var endWatch: Job? = null
     private var advance: Job? = null
@@ -80,6 +99,9 @@ class PlaybackCoordinator @Inject constructor(
         sessions.withSession { active ->
             prepare(active, request).flatMap { plan ->
                 this.queue = queue
+                // The stopped item's last report still carries its volume.
+                stopCurrent()
+                _tuning.value = PlaybackTuning()
                 startPlan(plan, active)
             }
         }
@@ -92,11 +114,14 @@ class PlaybackCoordinator @Inject constructor(
             stage.close()
             return AppError.Unauthorized.failure()
         }
-        val player = players.create(plan, active.connection.playback.mediaRequestHeaders())
+        val player = players.create(plan, active.connection.playback.mediaRequestHeaders(), settings.settings.value.subtitleSize.scale)
+        player.tuneTo(_tuning.value)
+        player.setSubtitleLift(subtitleLift)
         val session = PlaySession(
             plan = plan,
             player = player,
             owner = active,
+            tuning = tuning,
             settings = settings,
             scope = scope,
             logger = logger,
@@ -110,6 +135,31 @@ class PlaybackCoordinator @Inject constructor(
             advance = scope.launch { mutex.withLock { if (_current.value === session) playNext() } }
         }
         return session.success()
+    }
+
+    fun setSpeed(speed: Float) = tune { it.copy(speed = speed) }
+
+    /** Later by this much, or earlier when negative. */
+    fun shiftSubtitles(by: Duration) = tune { it.copy(subtitleDelay = it.subtitleDelay + by) }
+
+    fun setVolume(volume: Float) = tune { it.copy(volume = volume) }
+
+    /** Raises subtitles by this fraction of the picture's height. */
+    fun setSubtitleLift(fraction: Float) {
+        subtitleLift = fraction
+        _current.value?.player?.setSubtitleLift(fraction)
+    }
+
+    /** A change while the next item loads reaches it when it starts. */
+    private fun tune(change: (PlaybackTuning) -> PlaybackTuning) {
+        val tuning = _tuning.updateAndGet(change)
+        _current.value?.player?.tuneTo(tuning)
+    }
+
+    private fun MediaPlayer.tuneTo(tuning: PlaybackTuning) {
+        setSpeed(tuning.speed)
+        setSubtitleDelay(tuning.subtitleDelay)
+        setVolume(tuning.volume)
     }
 
     suspend fun selectAudio(serverStreamIndex: Int): Outcome<Unit> =

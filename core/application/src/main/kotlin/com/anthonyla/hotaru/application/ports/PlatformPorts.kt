@@ -112,7 +112,6 @@ interface MediaPlayer {
     val duration: StateFlow<Ticks?>
     val buffered: StateFlow<Ticks>
     val tracks: StateFlow<PlayerTracks>
-    val volume: StateFlow<Float>
 
     /** null while no surface exists: playback (and audio) continues without a picture. */
     fun renderTo(target: VideoRenderTarget?)
@@ -133,6 +132,6 @@ interface MediaPlayer {
 }
 
 fun interface PlayerFactory {
-    /** Prepares the plan at [PlaybackPlan.startAt]; the player owns the start offset. */
-    fun create(plan: PlaybackPlan, headers: Map<String, String>): MediaPlayer
+    /** Prepares the plan at [PlaybackPlan.startAt]; the player owns the start offset. [subtitleScale] sizes the subtitles it draws. */
+    fun create(plan: PlaybackPlan, headers: Map<String, String>, subtitleScale: Float): MediaPlayer
 }
