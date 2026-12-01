@@ -53,12 +53,12 @@ class SearchViewModelTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         val vm = searchViewModel(h)
-        h.fake.failNetwork = true
+        h.fake.isOffline = true
         vm.onIntent(SearchIntent.QueryChanged("aurora"))
         advanceTimeBy(250.milliseconds); runCurrent()
         assertEquals(OFFLINE_MESSAGE, vm.state.value.error)
 
-        h.fake.failNetwork = false
+        h.fake.isOffline = false
         vm.onIntent(SearchIntent.Retry)
         runCurrent()
         assertNull(vm.state.value.error)

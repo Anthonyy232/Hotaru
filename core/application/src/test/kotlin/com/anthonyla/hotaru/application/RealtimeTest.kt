@@ -197,7 +197,7 @@ class RealtimeTest {
         h.fake.events.emit(ServerEvent.Playstate(PlaystateCommand.Stop, null))
         runCurrent()
 
-        assertTrue(h.players.last.released)
+        assertTrue(h.players.last.isReleased)
         assertNull(h.playback.current.value)
     }
 
@@ -211,7 +211,7 @@ class RealtimeTest {
         h.fake.playbackInfoDelay = 1.seconds
         ended.state.value = PlayerState.Ended
         runCurrent()
-        assertTrue(h.playback.startingNext.value)
+        assertTrue(h.playback.isStartingNext.value)
 
         h.fake.events.emit(ServerEvent.Playstate(PlaystateCommand.Stop, null))
         advanceTimeBy(1.seconds); runCurrent()
@@ -247,7 +247,7 @@ class RealtimeTest {
             h.fake.playbackInfoDelay = 1.seconds
             h.fake.events.emit(ServerEvent.Playstate(PlaystateCommand.NextTrack, null))
             runCurrent()
-            assertTrue(h.playback.startingNext.value)
+            assertTrue(h.playback.isStartingNext.value)
 
             stop()
             advanceTimeBy(1.seconds); runCurrent()
@@ -287,12 +287,12 @@ class RealtimeTest {
         backgroundScope.launch { failed = h.playback.nextFailed.first() }
         runCurrent()
 
-        h.fake.failNetwork = true
+        h.fake.isOffline = true
         h.fake.events.emit(ServerEvent.Playstate(PlaystateCommand.NextTrack, null))
         runCurrent()
 
         assertEquals(Fixtures.episodes[1].id, h.playing())
-        assertFalse(player.released)
+        assertFalse(player.isReleased)
         assertNull(failed)
     }
 
@@ -330,7 +330,7 @@ class RealtimeTest {
         assertEquals(1, report.audioStreamIndex)
         assertEquals(3, report.subtitleStreamIndex)
 
-        h.fake.directPlay = false
+        h.fake.supportsDirectPlay = false
         h.playback.play(PlaybackRequest(Fixtures.neonTide)).getOrThrow()
         val stream = h.players.last
         h.fake.events.emit(ServerEvent.SelectAudio(9))

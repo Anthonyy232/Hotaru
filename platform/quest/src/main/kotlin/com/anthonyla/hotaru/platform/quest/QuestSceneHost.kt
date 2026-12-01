@@ -130,10 +130,10 @@ abstract class QuestSceneHost : AppSystemActivity() {
     private var presenceFade: Animator? = null
     private var screenFade = 0f
     private var screenFadeIn: Animator? = null
-    private var leaving = false
+    private var isLeaving = false
     /** Set by a placement, so the panels move with it even while held still. */
-    private var replacePanels = false
-    private var placing = true
+    private var needsPanelPlacement = false
+    private var isPlacing = true
     /** Where the last flat screen was left, for the next one until Recenter. */
     private var flatPose: Pose? = null
 
@@ -149,14 +149,14 @@ abstract class QuestSceneHost : AppSystemActivity() {
 
     /** While the cinema fades out the stage is already back in the window, where Back would stop playback. */
     private fun onBack() {
-        if (!leaving) shell.back()
+        if (!isLeaving) shell.back()
     }
 
     override fun onDestroy() {
         devBridge.unregister()
         // A hand-back still fading out completes now; otherwise the viewer quit.
-        presenceFade?.let { if (leaving && it.isStarted) it.end() else it.cancel() }
-        if (!leaving) shell.immersiveClosed()
+        presenceFade?.let { if (isLeaving && it.isStarted) it.end() else it.cancel() }
+        if (!isLeaving) shell.immersiveClosed()
         environmentFade?.cancel()
         screenFadeIn?.cancel()
         cinema?.surface?.let(stage::surfaceDestroyed)
@@ -189,7 +189,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
                 emit(s to playing.plan)
                 true
             }.collect { (state, plan) -> render(state, plan) }
-            leaving = true
+            isLeaving = true
             fadePresence(0f) { destroyCinema(); returnToWindow() }
         }
     }
@@ -201,19 +201,19 @@ abstract class QuestSceneHost : AppSystemActivity() {
      */
     private inner class PlacementSystem : SystemBase() {
         override fun execute() {
-            if (!placing) return
+            if (!isPlacing) return
             val viewer = scene.getViewerPose()
             if (viewer.isApproximatelyEqual(Pose(), UNTRACKED_TOLERANCE, UNTRACKED_TOLERANCE)) return
             anchor = viewer.removePitchAndRoll()
             cinema?.let { it.entity.setComponent(Transform(cinemaPose(it.plan, it.geometry))) }
-            placing = false
-            replacePanels = true
+            isPlacing = false
+            needsPanelPlacement = true
             logger.info(TAG) { "anchored at ${anchor.t}" }
         }
     }
 
     private fun recenter() {
-        placing = true
+        isPlacing = true
         flatPose = null
     }
 
@@ -286,15 +286,15 @@ abstract class QuestSceneHost : AppSystemActivity() {
         val pose = flatPose?.takeIf { plan.isFlat } ?: cinemaPose(plan, geometry)
         screen = Cinema(plan, geometry, Entity.create(Panel(id), Transform(pose), Scale(Vector3(1f)), Visible(true)))
         if (plan.isFlat) {
-            val controlsVisible = player.state.value.controlsVisible
+            val showControls = player.state.value.showControls
             val min = geometry.copy(widthMeters = ScreenGeometry.MIN_WIDTH_METERS)
             val max = geometry.copy(widthMeters = ScreenGeometry.MAX_WIDTH_METERS)
             screen.handleScale = pose.t.distanceTo(scene.getViewerPose().t)
             screen.entity.setComponents(
                 listOf(
-                    IsdkGrabbable(enabled = controlsVisible, movementType = IsdkGrabMovementType.AxialBillboard),
+                    IsdkGrabbable(enabled = showControls, movementType = IsdkGrabMovementType.AxialBillboard),
                     IsdkPanelResize(
-                        enabled = controlsVisible,
+                        enabled = showControls,
                         resizeMode = ResizeMode.Simple,
                         minDimensions = Vector2(min.widthMeters, min.heightMeters),
                         maxDimensions = Vector2(max.widthMeters, max.heightMeters),
@@ -316,7 +316,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
     private fun destroyCinema() {
         val screen = cinema ?: return
         screen.surface?.let(stage::surfaceDestroyed)
-        if (screen.held) player.onIntent(PlayerIntent.ScreenHeld(false))
+        if (screen.isHeld) player.onIntent(PlayerIntent.ScreenHeld(false))
         if (screen.plan.isFlat) flatPose = screen.entity.getComponent<Transform>().transform
         screen.entity.destroy()
         cinema = null
@@ -328,8 +328,8 @@ abstract class QuestSceneHost : AppSystemActivity() {
         var panel: PanelSceneObject? = null
         var surface: VideoRenderTarget? = null
         var handleScale = 1f
-        var resizing = false
-        var held = false
+        var isResizing = false
+        var isHeld = false
     }
 
     /** ISDK sizes its handles for a window about a meter away; a screen [scale] meters away gets handles that much bigger, so they stay as easy to hit. */
@@ -352,13 +352,13 @@ abstract class QuestSceneHost : AppSystemActivity() {
                 else ahead(VIRTUAL_SCREEN_DISTANCE_M, rise = 0f) to VIRTUAL_SCREEN_HALF_HEIGHT_M
             val distance = face.t.distanceTo(scene.getViewerPose().t)
             // While cinema settings are open the panels hold still, so the size slider stays under the hand as the screen grows.
-            if (!ui.showCinemaSettings || replacePanels) {
+            if (!ui.showCinemaSettings || needsPanelPlacement) {
                 // The panels are laid out for UI_DISTANCE_M; scaled by the screen's distance they look that size on a screen anywhere.
                 val size = distance / UI_DISTANCE_M
                 place(controlsPanel, face * Pose(Vector3(0f, -halfHeight - (CONTROLS_GAP_M + controlsHeightMeters / 2) * size, 0f)), size)
                 place(statusPanel, face * Pose(Vector3(0f, 0f, -STATUS_LIFT_M * size)), size)
             }
-            replacePanels = false
+            needsPanelPlacement = false
 
             if (!screen.plan.isFlat) return
             val grab = screen.entity.getComponent<IsdkGrabbable>()
@@ -367,17 +367,17 @@ abstract class QuestSceneHost : AppSystemActivity() {
             val resizing = resize.activeResizeCorner != ResizeCornerState.NONE
             // Locked while the controls are hidden, so a stray pinch (hand tracking in low light) cannot move the screen; a grab
             // or resize under way still finishes.
-            val unlocked = ui.controlsVisible || grabbed || resizing
+            val unlocked = ui.showControls || grabbed || resizing
             if (grab.enabled != unlocked) {
                 grab.enabled = unlocked
                 resize.enabled = unlocked
                 screen.entity.setComponents(listOf(grab, resize))
             }
-            if (screen.resizing && !resizing) player.onIntent(PlayerIntent.ScreenResized(width))
-            screen.resizing = resizing
+            if (screen.isResizing && !resizing) player.onIntent(PlayerIntent.ScreenResized(width))
+            screen.isResizing = resizing
             val held = grabbed || resizing
-            if (screen.held != held) {
-                screen.held = held
+            if (screen.isHeld != held) {
+                screen.isHeld = held
                 player.onIntent(PlayerIntent.ScreenHeld(held))
             }
             if (!resizing && !grabbed && abs(distance / screen.handleScale - 1f) > HANDLE_RESCALE_STEP) {
@@ -428,9 +428,9 @@ abstract class QuestSceneHost : AppSystemActivity() {
             setDuration(FADE_MS)
             addUpdateListener { step(it.animatedValue as Float) }
             addListener(object : AnimatorListenerAdapter() {
-                private var cancelled = false
-                override fun onAnimationCancel(animation: Animator) { cancelled = true }
-                override fun onAnimationEnd(animation: Animator) { if (!cancelled) then() }
+                private var isCancelled = false
+                override fun onAnimationCancel(animation: Animator) { isCancelled = true }
+                override fun onAnimationEnd(animation: Animator) { if (!isCancelled) then() }
             })
             start()
         }

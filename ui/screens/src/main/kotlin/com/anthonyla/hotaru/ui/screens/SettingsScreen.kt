@@ -49,8 +49,8 @@ internal fun SettingsScreen(vm: SettingsViewModel) {
                         Text(state.serverAddress, color = HotaruColors.TextSecondary, style = SpatialTheme.typography.body2)
                     }
                     FlowRow(Modifier.padding(HotaruDimens.lg), horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap), verticalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap)) {
-                        SecondaryButton("Switch user", { vm.onIntent(SettingsIntent.SignOut(forget = false)) })
-                        DestructiveButton("Sign out and forget", { vm.onIntent(SettingsIntent.SignOut(forget = true)) })
+                        SecondaryButton("Switch user", { vm.onIntent(SettingsIntent.SignOut(forgetAccount = false)) })
+                        DestructiveButton("Sign out and forget", { vm.onIntent(SettingsIntent.SignOut(forgetAccount = true)) })
                     }
                 }
 

@@ -67,9 +67,9 @@ class PlaybackCoordinator @Inject constructor(
     private val _current = MutableStateFlow<PlaySession?>(null)
     val current: StateFlow<PlaySession?> = _current.asStateFlow()
 
-    private val _startingNext = MutableStateFlow(false)
+    private val _isStartingNext = MutableStateFlow(false)
     /** True while the next item is looked up and prepared; [current] is null from when the item before it stops until the next one starts. */
-    val startingNext: StateFlow<Boolean> = _startingNext.asStateFlow()
+    val isStartingNext: StateFlow<Boolean> = _isStartingNext.asStateFlow()
 
     private val _nextFailed = MutableSharedFlow<AppError>(extraBufferCapacity = 1)
     /** Why the next item couldn't start; playback has closed. */
@@ -86,11 +86,11 @@ class PlaybackCoordinator @Inject constructor(
     // Every pending move to the next item, so a stop cancels them all.
     private val advances = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
 
-    private var starting = false
+    private var isStarting = false
     // Only set while starting: the headset came off, or a pause arrived, before the item could start.
     private var startHold: StartHold? = null
     // The headset paused the current item, so putting it back on resumes it.
-    private var headsetHeld = false
+    private var isHeadsetHeld = false
 
     private enum class StartHold { Headset, Pause }
 
@@ -98,7 +98,7 @@ class PlaybackCoordinator @Inject constructor(
         scope.launch {
             sessions.active.collect {
                 // A next item starting or queued for the old session would only fail.
-                val advancing = _startingNext.value
+                val advancing = _isStartingNext.value
                 advances.coroutineContext.cancelChildren()
                 mutex.withLock {
                     val current = _current.value
@@ -125,13 +125,13 @@ class PlaybackCoordinator @Inject constructor(
     }
 
     private suspend fun <T> whileStarting(block: suspend () -> T): T {
-        starting = true
-        return try { block() } finally { starting = false; startHold = null }
+        isStarting = true
+        return try { block() } finally { isStarting = false; startHold = null }
     }
 
     /** [play] is false for a start that stays paused whatever the headset does. */
     private suspend fun startPlan(plan: PlaybackPlan, active: ActiveSession, play: Boolean = true): Outcome<PlaySession> {
-        val held = play && (headsetHeld || startHold == StartHold.Headset)
+        val held = play && (isHeadsetHeld || startHold == StartHold.Headset)
         val paused = !play || held || startHold == StartHold.Pause
         stopCurrent()
         // Preparing suspends, so the session may have changed since the request.
@@ -154,7 +154,7 @@ class PlaybackCoordinator @Inject constructor(
         if (!paused) player.play()
         stage.show(plan, player)
         _current.value = session
-        headsetHeld = held
+        isHeadsetHeld = held
         endWatch = scope.launch {
             player.state.first { it is PlayerState.Ended }
             // Not a child of the watch: advancing stops this session, and stopping cancels the watch.
@@ -169,12 +169,12 @@ class PlaybackCoordinator @Inject constructor(
         if (!worn) {
             if (player != null && player.state.value.let { it is PlayerState.Playing || it is PlayerState.Buffering || it is PlayerState.Loading }) {
                 player.pause()
-                headsetHeld = true
+                isHeadsetHeld = true
             }
-            if (starting && startHold == null) startHold = StartHold.Headset
+            if (isStarting && startHold == null) startHold = StartHold.Headset
         } else {
-            if (headsetHeld) player?.play()
-            headsetHeld = false
+            if (isHeadsetHeld) player?.play()
+            isHeadsetHeld = false
             if (startHold == StartHold.Headset) startHold = null
         }
     }
@@ -182,15 +182,15 @@ class PlaybackCoordinator @Inject constructor(
     /** The viewer's or a remote client's pause; an item that is starting starts paused. */
     fun pause() {
         _current.value?.player?.pause()
-        headsetHeld = false
-        if (starting) startHold = StartHold.Pause
+        isHeadsetHeld = false
+        if (isStarting) startHold = StartHold.Pause
     }
 
     /** The viewer's or a remote client's resume, which also ends the headset's hold. */
     fun resume() {
         _current.value?.player?.play()
-        headsetHeld = false
-        if (starting) startHold = null
+        isHeadsetHeld = false
+        if (isStarting) startHold = null
     }
 
     fun togglePlayPause() = if (_current.value?.player?.state?.value is PlayerState.Paused) resume() else pause()
@@ -243,7 +243,7 @@ class PlaybackCoordinator @Inject constructor(
     suspend fun retry(): Outcome<Unit> = mutex.withLock {
         val session = _current.value ?: return@withLock Unit.success()
         // The viewer asked for it, so the headset no longer holds it.
-        headsetHeld = false
+        isHeadsetHeld = false
         restart(session, session.selection.value ?: session.plan.selection)
     }
 
@@ -256,7 +256,7 @@ class PlaybackCoordinator @Inject constructor(
             audioStreamIndex = selection.audio,
             subtitles = selection.subtitle?.let(SubtitleChoice::Stream) ?: SubtitleChoice.Off,
         )
-        prepare(session.owner, request).flatMap { startPlan(it, session.owner, play = session.player.state.value !is PlayerState.Paused || headsetHeld) }.map { }
+        prepare(session.owner, request).flatMap { startPlan(it, session.owner, play = session.player.state.value !is PlayerState.Paused || isHeadsetHeld) }.map { }
     }
 
     /** A remote client's NextTrack: what the end of playback does, whatever the autoplay setting. */
@@ -273,7 +273,7 @@ class PlaybackCoordinator @Inject constructor(
             close()
             return
         }
-        _startingNext.value = true
+        _isStartingNext.value = true
         try {
             whileStarting {
                 val following = itemAfter(owner, current.plan.item)
@@ -290,7 +290,7 @@ class PlaybackCoordinator @Inject constructor(
                     .onFailure { close(); _nextFailed.tryEmit(it) }
             }
         } finally {
-            _startingNext.value = false
+            _isStartingNext.value = false
         }
     }
 
@@ -316,7 +316,7 @@ class PlaybackCoordinator @Inject constructor(
     private fun close() {
         stopCurrent()
         stage.close()
-        headsetHeld = false
+        isHeadsetHeld = false
     }
 
     private fun stopCurrent() {

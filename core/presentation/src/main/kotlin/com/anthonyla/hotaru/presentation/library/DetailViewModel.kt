@@ -31,7 +31,7 @@ data class DetailState(
     val episodes: List<Episode> = emptyList(),
     val similar: List<MediaItem> = emptyList(),
     val selectedSeasonId: ItemId? = null,
-    val loading: Boolean = true,
+    val isLoading: Boolean = true,
     val error: String? = null,
     /** A favorite or played change failed. */
     val userDataError: String? = null,
@@ -136,17 +136,17 @@ class DetailViewModel(
     }
 
     private fun refresh() {
-        update { it.copy(loading = true, error = null) }
+        update { it.copy(isLoading = true, error = null) }
         launch {
             when (val r = loadDetail(current.itemId)) {
                 is Outcome.Success -> {
                     val d = r.value
                     update { st ->
-                        val loaded = st.copy(item = d.item, children = d.children, episodes = d.episodes, similar = d.similar, loading = false)
+                        val loaded = st.copy(item = d.item, children = d.children, episodes = d.episodes, similar = d.similar, isLoading = false)
                         loaded.copy(selectedSeasonId = loaded.nextUp?.seasonId ?: d.children.firstOrNull { it is Season }?.id)
                     }
                 }
-                is Outcome.Failure -> update { it.copy(loading = false, error = r.error.userMessage()) }
+                is Outcome.Failure -> update { it.copy(isLoading = false, error = r.error.userMessage()) }
             }
         }
     }

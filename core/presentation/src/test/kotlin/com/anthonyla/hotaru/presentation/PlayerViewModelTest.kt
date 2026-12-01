@@ -48,7 +48,7 @@ class PlayerViewModelTest {
         player.duration.value = 100.minutes.ticks
         runCurrent()
         assertEquals(listOf(0f, 0.2f, 0.4f, 0.6f, 0.8f), vm.state.value.chapterFractions)
-        assertEquals("Off", vm.state.value.subtitleOptions.first { it.selected }.label)
+        assertEquals("Off", vm.state.value.subtitleOptions.first { it.isSelected }.label)
 
         vm.onIntent(PlayerIntent.Scrub(0.25f))
         assertEquals("25:00", vm.state.value.positionText)
@@ -81,7 +81,7 @@ class PlayerViewModelTest {
 
         vm.onIntent(PlayerIntent.Back)
         assertFalse(vm.state.value.showCinemaSettings)
-        assertTrue(vm.state.value.controlsVisible)
+        assertTrue(vm.state.value.showControls)
 
         h.playback.play(PlaybackRequest(Fixtures.neonTide)).getOrThrow()
         runCurrent()
@@ -105,7 +105,7 @@ class PlayerViewModelTest {
         h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
         val player = h.players.last
         player.state.value = PlayerState.Buffering
-        fun after(seconds: Int): Boolean { advanceTimeBy(seconds.seconds); runCurrent(); return vm.state.value.controlsVisible }
+        fun after(seconds: Int): Boolean { advanceTimeBy(seconds.seconds); runCurrent(); return vm.state.value.showControls }
 
         assertTrue(after(10))
         player.state.value = PlayerState.Playing
@@ -147,12 +147,12 @@ class PlayerViewModelTest {
 
         player.state.value = PlayerState.Error(PlaybackFailure.Network)
         runCurrent()
-        assertTrue(vm.state.value.controlsVisible)
+        assertTrue(vm.state.value.showControls)
         assertEquals("Lost the connection to the server.", vm.state.value.error)
 
         vm.onIntent(PlayerIntent.TogglePlayPause)
         runCurrent()
-        assertTrue(player.released)
+        assertTrue(player.isReleased)
         assertTrue(vm.state.value.isPlaying)
         assertNull(vm.state.value.error)
     }
@@ -170,13 +170,13 @@ class PlayerViewModelTest {
     fun `a server stream offers every track of its source and marks the ones it plays`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        h.fake.directPlay = false
+        h.fake.supportsDirectPlay = false
         val vm = playerViewModel(h)
         h.playback.play(PlaybackRequest(Fixtures.neonTide, subtitles = SubtitleChoice.Stream(4))).getOrThrow()
         h.players.last.listTracks()
         runCurrent()
         assertEquals(listOf("English - EAC3 5.1", "French - AAC"), vm.state.value.audioOptions.map { it.label })
-        assertEquals("English (PGS)", vm.state.value.subtitleOptions.single { it.selected }.label)
+        assertEquals("English (PGS)", vm.state.value.subtitleOptions.single { it.isSelected }.label)
         assertEquals("a0", h.players.last.selectedAudio)
         assertNull(h.players.last.selectedSubtitle, "the server put these subtitles in the picture")
         assertFalse(vm.state.value.canDelaySubtitles)
@@ -184,8 +184,8 @@ class PlayerViewModelTest {
         vm.onIntent(vm.state.value.audioOptions.last().intent)
         runCurrent()
         assertEquals(2, h.players.last.plan.audioStreamIndex)
-        assertEquals("French - AAC", vm.state.value.audioOptions.single { it.selected }.label)
-        assertEquals("English (PGS)", vm.state.value.subtitleOptions.single { it.selected }.label)
+        assertEquals("French - AAC", vm.state.value.audioOptions.single { it.isSelected }.label)
+        assertEquals("English (PGS)", vm.state.value.subtitleOptions.single { it.isSelected }.label)
     }
 
     @Test
@@ -199,7 +199,7 @@ class PlayerViewModelTest {
         assertTrue(vm.state.value.subtitleOptions.isEmpty(), "no Off to tap before the player has tracks")
         h.players.last.listTracks()
         runCurrent()
-        fun selected(options: List<TrackOption>) = options.single { it.selected }.label
+        fun selected(options: List<TrackOption>) = options.single { it.isSelected }.label
         assertEquals("English - EAC3 5.1", selected(vm.state.value.audioOptions))
         assertEquals("Off", selected(vm.state.value.subtitleOptions))
         assertFalse(vm.state.value.canDelaySubtitles)
@@ -229,7 +229,7 @@ class PlayerViewModelTest {
         )
         val state = PlayerUiState(plan = plan, pickable = pickable, selectedTracks = TrackSelection(3, null), stage = h.stage.state.value)
         assertEquals(listOf("English", "Audio 2"), state.audioOptions.map { it.label })
-        assertEquals(PlayerIntent.SelectAudio(3), state.audioOptions.single { it.selected }.intent)
+        assertEquals(PlayerIntent.SelectAudio(3), state.audioOptions.single { it.isSelected }.intent)
         assertEquals(listOf("Off", "Subtitle 1"), state.subtitleOptions.map { it.label })
     }
 
@@ -288,13 +288,13 @@ class PlayerViewModelTest {
             runCurrent()
             vm.onIntent(PlayerIntent.SetSpeed(1.5f))
             vm.onIntent(PlayerIntent.ShiftSubtitles((-250).milliseconds))
-            h.fake.failNetwork = nextFails
+            h.fake.isOffline = nextFails
             h.fake.playbackInfoDelay = 2.seconds
             h.players.last.state.value = PlayerState.Ended
             runCurrent()
             if (!nextFails) vm.onIntent(PlayerIntent.Stop)
             advanceTimeBy(2.seconds); runCurrent()
-            h.fake.failNetwork = false
+            h.fake.isOffline = false
             h.fake.playbackInfoDelay = Duration.ZERO
             assertNull(h.playback.current.value)
             assertEquals(PlayerState.Idle, vm.state.value.playerState)
@@ -325,17 +325,17 @@ class PlayerViewModelTest {
     fun `a failed track change shows why until a change works`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        h.fake.directPlay = false
+        h.fake.supportsDirectPlay = false
         val vm = playerViewModel(h)
         h.playback.play(PlaybackRequest(Fixtures.neonTide)).getOrThrow()
         runCurrent()
 
-        h.fake.failNetwork = true
+        h.fake.isOffline = true
         vm.onIntent(PlayerIntent.SelectAudio(2))
         runCurrent()
         assertEquals(OFFLINE_MESSAGE, vm.state.value.error)
 
-        h.fake.failNetwork = false
+        h.fake.isOffline = false
         vm.onIntent(PlayerIntent.SelectAudio(2))
         runCurrent()
         assertNull(vm.state.value.error)

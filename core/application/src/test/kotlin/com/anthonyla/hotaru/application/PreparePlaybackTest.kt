@@ -70,7 +70,7 @@ class PreparePlaybackTest {
     fun `a server stream plays the opaque TranscodingUrl over HLS`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        h.fake.directPlay = false
+        h.fake.supportsDirectPlay = false
         val plan = h.prepare(h.active, PlaybackRequest(Fixtures.neonTide)).getOrThrow()
         assertEquals(PlayMethod.DirectStream, plan.method)
         assertEquals("http://fake/videos/movie-neon/master.m3u8?PlaySessionId=ps1&TranscodeReasons=AudioCodecNotSupported", plan.streamUrl.value)

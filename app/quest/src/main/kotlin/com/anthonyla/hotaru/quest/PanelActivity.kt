@@ -24,7 +24,7 @@ class PanelActivity : ComponentActivity() {
     private val graph get() = (application as HotaruApp).graph
     private val devBridge = DevBridge(this, "window", { window.decorView }, mapOf("back" to { graph.shell.back() }))
     /** Finishing to hand over to immersive is not a close; its onDestroy can come after the mode has moved on. */
-    private var handedOver = false
+    private var isHandedOver = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -35,7 +35,7 @@ class PanelActivity : ComponentActivity() {
         lifecycleScope.launch {
             // windowOpened brings immersive playback here first; after that, playback going immersive takes the viewer there.
             graph.stage.state.map { it.isImmersive }.dropWhile { it }.first { it }
-            handedOver = true
+            isHandedOver = true
             startActivity(Intent(this@PanelActivity, ImmersiveActivity::class.java).setAction(Intent.ACTION_MAIN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             finishAndRemoveTask()
         }
@@ -46,7 +46,7 @@ class PanelActivity : ComponentActivity() {
 
     override fun onDestroy() {
         devBridge.unregister()
-        if (isFinishing && !handedOver) graph.shell.windowClosed()
+        if (isFinishing && !isHandedOver) graph.shell.windowClosed()
         super.onDestroy()
     }
 

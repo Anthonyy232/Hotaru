@@ -28,7 +28,7 @@ data class SignInState(
     val username: String = "",
     val password: String = "",
     val showPassword: Boolean = false,
-    val busy: Boolean = false,
+    val isBusy: Boolean = false,
     val error: String? = null,
 ) {
     val effectiveUsername: String get() = selectedUser?.name ?: username
@@ -87,16 +87,16 @@ class SignInViewModel(
 
     /** A user with a saved account here resumes it; any other, or a second tap on the selected one, goes to the password form. */
     private fun selectUser(user: PublicUser) {
-        if (current.busy) return
+        if (current.isBusy) return
         if (current.selectedUser?.id == user.id) {
             update { it.copy(selectedUser = null, error = null) }
             return
         }
-        update { it.copy(selectedUser = user, showPassword = true, busy = true, error = null) }
+        update { it.copy(selectedUser = user, showPassword = true, isBusy = true, error = null) }
         launch {
             when (restore(current.server.id, user.id)) {
                 is Outcome.Success -> quickConnectJob?.cancel()
-                is Outcome.Failure -> update { it.copy(busy = false) }
+                is Outcome.Failure -> update { it.copy(isBusy = false) }
             }
         }
     }
@@ -117,12 +117,12 @@ class SignInViewModel(
     }
 
     private fun submit() {
-        if (current.busy) return
-        update { it.copy(busy = true, error = null) }
+        if (current.isBusy) return
+        update { it.copy(isBusy = true, error = null) }
         launch {
             when (val r = signIn(current.server, current.effectiveUsername, current.password)) {
                 is Outcome.Success -> quickConnectJob?.cancel()
-                is Outcome.Failure -> update { it.copy(busy = false, error = signInMessage(r.error)) }
+                is Outcome.Failure -> update { it.copy(isBusy = false, error = signInMessage(r.error)) }
             }
         }
     }

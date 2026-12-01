@@ -17,11 +17,11 @@ class LibraryTest {
         h.signedIn()
         val aurora = Fixtures.auroraDrift.id
         assertTrue(h.loadHome().getOrThrow().any { row -> row.items.any { it.id == aurora } })
-        h.fake.failNetwork = true
+        h.fake.isOffline = true
         assertIs<Outcome.Failure>(h.getItem(aurora))
-        h.fake.failNetwork = false
+        h.fake.isOffline = false
         val first = h.getItem(aurora).getOrThrow()
-        h.fake.failNetwork = true
+        h.fake.isOffline = true
         assertEquals(first, h.getItem(aurora).getOrThrow())
     }
 
@@ -31,7 +31,7 @@ class LibraryTest {
         val server = h.signedIn()
         h.getItem(Fixtures.auroraDrift.id).getOrThrow()
         h.signIn(server, "Guest", "guest").getOrThrow()
-        h.fake.failNetwork = true
+        h.fake.isOffline = true
         assertIs<Outcome.Failure>(h.getItem(Fixtures.auroraDrift.id))
     }
 
@@ -39,7 +39,7 @@ class LibraryTest {
     fun `home keeps the rows that loaded when another row fails`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        h.fake.failNextUp = true
+        h.fake.isNextUpFailing = true
         val rows = h.loadHome().getOrThrow()
         assertTrue(rows.none { it is HomeRow.NextUp })
         assertTrue(rows.any { it is HomeRow.Resume })

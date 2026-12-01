@@ -28,7 +28,7 @@ sealed interface Route {
 sealed interface ScreenEffect {
     data class OpenItem(val id: ItemId) : ScreenEffect
     /** [queue] is what autoplay follows. */
-    data class Play(val item: MediaItem, val fromStart: Boolean = false, val queue: List<MediaItem> = emptyList()) : ScreenEffect
+    data class Play(val item: MediaItem, val isFromStart: Boolean = false, val queue: List<MediaItem> = emptyList()) : ScreenEffect
     data class SignIn(val server: Server) : ScreenEffect
 }
 

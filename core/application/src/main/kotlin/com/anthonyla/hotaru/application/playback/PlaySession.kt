@@ -115,7 +115,7 @@ class PlaySession(
     }
 
     private val skippedSegments = mutableSetOf<MediaSegment>()
-    private var started = false
+    private var hasStarted = false
     private val job = scope.launch {
         launch { reportingLoop() }
         launch { loadExtras() }
@@ -159,13 +159,13 @@ class PlaySession(
         job.cancel()
         val last = report(player.position.value, paused = true)
         player.release()
-        if (started) scope.launch { gateway.reportStopped(last).logFailure(logger, TAG, "report stopped") }
+        if (hasStarted) scope.launch { gateway.reportStopped(last).logFailure(logger, TAG, "report stopped") }
     }
 
     private suspend fun reportingLoop() {
         // A restart can begin paused; it reports from then on, so its transcode is kept alive.
         val ready = player.state.first { it is PlayerState.Playing || it is PlayerState.Paused }
-        started = true
+        hasStarted = true
         gateway.reportStart(report(player.position.value, paused = ready is PlayerState.Paused)).logFailure(logger, TAG, "report start")
         while (true) {
             val running = player.state.value.isRunning

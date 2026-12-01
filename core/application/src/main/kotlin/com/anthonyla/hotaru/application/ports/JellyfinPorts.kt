@@ -56,7 +56,7 @@ enum class LibrarySort { Name, DateAdded, ReleaseDate }
 data class ItemQuery(
     val parentId: ItemId? = null,
     val kinds: Set<ItemKind> = emptySet(),
-    val recursive: Boolean = true,
+    val isRecursive: Boolean = true,
     val isPlayed: Boolean? = null,
     val isFavorite: Boolean? = null,
     val sort: LibrarySort = LibrarySort.Name,

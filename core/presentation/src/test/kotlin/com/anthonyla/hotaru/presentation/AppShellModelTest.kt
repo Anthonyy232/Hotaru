@@ -51,11 +51,11 @@ class AppShellModelTest {
         val shell = shell(h)
         shell.start()
         h.signedIn()
-        h.fake.failNetwork = true
+        h.fake.isOffline = true
         runCurrent()
         assertEquals(listOf<Route>(Route.Home), shell.backStack.stack.value.map { it.route })
         assertEquals(emptyList(), shell.state.value.views)
-        h.fake.failNetwork = false
+        h.fake.isOffline = false
         h.fake.events.emit(ServerEvent.Connection(isConnected = true))
         runCurrent()
         assertEquals(Fixtures.views, shell.state.value.views)
@@ -144,7 +144,7 @@ class AppShellModelTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         val shell = shell(h)
-        h.fake.failNetwork = true
+        h.fake.isOffline = true
         shell.handle(ScreenEffect.Play(Fixtures.auroraDrift))
         runCurrent()
         assertEquals(ShellNotice("Can't play", OFFLINE_MESSAGE), shell.state.value.notices.single())
@@ -188,7 +188,7 @@ class AppShellModelTest {
         h.playback.play(PlaybackRequest(Fixtures.episodes[0])).getOrThrow()
         runCurrent()
 
-        h.fake.failNetwork = true
+        h.fake.isOffline = true
         h.players.last.state.value = PlayerState.Ended
         runCurrent()
         assertNull(h.stage.state.value.playing)
@@ -222,7 +222,7 @@ class AppShellModelTest {
         shell.back()
         runCurrent()
         assertNull(h.stage.state.value.playing)
-        assertTrue(h.players.last.released)
+        assertTrue(h.players.last.isReleased)
     }
 
     @Test
@@ -242,16 +242,16 @@ class AppShellModelTest {
         assertEquals(false, h.stage.state.value.playing?.isImmersive)
         shell.immersiveClosed()
         runCurrent()
-        assertFalse(h.players.last.released)
+        assertFalse(h.players.last.isReleased)
 
         shell.windowClosed()
         runCurrent()
-        assertTrue(h.players.last.released)
+        assertTrue(h.players.last.isReleased)
         assertNull(h.stage.state.value.playing)
 
         h.playback.play(PlaybackRequest(Fixtures.glassOrbit3D)).getOrThrow()
         shell.immersiveClosed()
         runCurrent()
-        assertTrue(h.players.last.released)
+        assertTrue(h.players.last.isReleased)
     }
 }

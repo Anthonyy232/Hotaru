@@ -105,7 +105,7 @@ internal fun WindowPlayer(vm: PlayerViewModel, video: @Composable (Modifier) -> 
     var barHeight by remember { mutableIntStateOf(0) }
     val barInset = HotaruDimens.xl
     val barInsetPx = with(LocalDensity.current) { barInset.roundToPx() }
-    val covered = if (state.controlsVisible && pictureHeight > 0) (barHeight + barInsetPx - (windowHeight - pictureHeight) / 2f) / pictureHeight else 0f
+    val covered = if (state.showControls && pictureHeight > 0) (barHeight + barInsetPx - (windowHeight - pictureHeight) / 2f) / pictureHeight else 0f
     val lift = covered.coerceIn(0f, MAX_SUBTITLE_LIFT)
     LaunchedEffect(lift) { vm.onIntent(PlayerIntent.LiftSubtitles(lift)) }
     DisposableEffect(Unit) { onDispose { vm.onIntent(PlayerIntent.LiftSubtitles(0f)) } }
@@ -116,7 +116,7 @@ internal fun WindowPlayer(vm: PlayerViewModel, video: @Composable (Modifier) -> 
         Column(Modifier.align(Alignment.BottomCenter).padding(barInset).widthIn(max = BarMaxWidth).keepTaps(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(HotaruDimens.md)) {
             state.skipSegmentLabel?.let { label -> SkipButton(label, vm) }
             AnimatedVisibility(
-                state.controlsVisible,
+                state.showControls,
                 enter = controlsEnter(above = false),
                 exit = controlsExit(above = false),
             ) {
@@ -161,7 +161,7 @@ fun CinemaControls(vm: PlayerViewModel, onRecenter: () -> Unit) {
         ToggleControlsArea(vm)
         Column(Modifier.fillMaxSize().padding(HotaruDimens.md), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(HotaruDimens.md)) {
             AnimatedVisibility(
-                state.controlsVisible,
+                state.showControls,
                 Modifier.keepTaps(),
                 enter = controlsEnter(above = true),
                 exit = controlsExit(above = true),
@@ -169,7 +169,7 @@ fun CinemaControls(vm: PlayerViewModel, onRecenter: () -> Unit) {
                 ControlBar(state, vm)
             }
             state.skipSegmentLabel?.let { label -> Box(Modifier.keepTaps()) { SkipButton(label, vm) } }
-            AnimatedVisibility(state.controlsVisible, Modifier.weight(1f, fill = false).keepTaps(), enter = fadeIn(tween(HotaruMotion.standardMs)), exit = fadeOut(tween(HotaruMotion.quickMs))) {
+            AnimatedVisibility(state.showControls, Modifier.weight(1f, fill = false).keepTaps(), enter = fadeIn(tween(HotaruMotion.standardMs)), exit = fadeOut(tween(HotaruMotion.quickMs))) {
                 Column(horizontalAlignment = Alignment.End) {
                     if (state.showTrackPicker) TrackPicker(state, vm)
                     if (state.showCinemaSettings) CinemaSettings(state, vm, onRecenter)
@@ -313,11 +313,11 @@ private fun TrackColumn(title: String, options: List<TrackOption>, modifier: Mod
                         .fillMaxWidth()
                         .heightIn(min = HotaruDimens.hitTarget)
                         .clip(HotaruShapes.group)
-                        .selectable(t.selected, role = Role.RadioButton) { onIntent(t.intent) }
+                        .selectable(t.isSelected, role = Role.RadioButton) { onIntent(t.intent) }
                         .padding(horizontal = HotaruDimens.md),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.md),
                 ) {
-                    Icon(SpatialIcons.Regular.CheckAlt, null, tint = if (t.selected) HotaruColors.Glow else Color.Transparent, modifier = Modifier.size(HotaruDimens.icon))
+                    Icon(SpatialIcons.Regular.CheckAlt, null, tint = if (t.isSelected) HotaruColors.Glow else Color.Transparent, modifier = Modifier.size(HotaruDimens.icon))
                     Text(t.label, style = SpatialTheme.typography.body1, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }

@@ -44,13 +44,13 @@ class LibraryViewViewModelTest {
         runCurrent()
         assertEquals(60, vm.state.value.items.size)
 
-        h.fake.failNetwork = true
+        h.fake.isOffline = true
         vm.onIntent(LibraryViewIntent.Scrolled(59))
         runCurrent()
         assertEquals(OFFLINE_MESSAGE, vm.state.value.nextPageError)
-        h.fake.failNetwork = false
+        h.fake.isOffline = false
         vm.onIntent(LibraryViewIntent.Scrolled(60))
-        assertFalse(vm.state.value.loadingMore)
+        assertFalse(vm.state.value.isLoadingMore)
 
         // A library scan adds an item that sorts first, so the next page starts with the last item already shown.
         addMovie("A New Arrival")

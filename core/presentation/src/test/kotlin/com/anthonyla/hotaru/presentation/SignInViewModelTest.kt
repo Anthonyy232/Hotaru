@@ -71,13 +71,13 @@ class SignInViewModelTest {
         val server = h.server()
         val vm = signInViewModel(h, server)
         runCurrent()
-        h.fake.failNetwork = true
+        h.fake.isOffline = true
         vm.onIntent(SignInIntent.UseQuickConnect)
         runCurrent()
         assertEquals(OFFLINE_MESSAGE, vm.state.value.error)
         assertTrue(vm.state.value.canUseQuickConnect)
 
-        h.fake.failNetwork = false
+        h.fake.isOffline = false
         vm.onIntent(SignInIntent.UseQuickConnect)
         runCurrent()
         assertNull(vm.state.value.error)
@@ -115,7 +115,7 @@ class SignInViewModelTest {
         vm.onIntent(SignInIntent.UsernameChanged(" "))
         vm.onIntent(SignInIntent.Submit)
         runCurrent()
-        assertFalse(vm.state.value.busy)
+        assertFalse(vm.state.value.isBusy)
         assertNull(vm.state.value.error)
     }
 }
