@@ -319,7 +319,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
             val width = screen.baseWidth * screen.entity.getComponent<Scale>().scale.x
             val (face, halfHeight) =
                 if (screen.plan.isFlat) pose to geometry.copy(widthMeters = width).heightMeters / 2
-                else ahead(VIRTUAL_SCREEN_DISTANCE_M, 0f) to VIRTUAL_SCREEN_HALF_HEIGHT_M
+                else ahead(VIRTUAL_SCREEN_DISTANCE_M, rise = 0f) to VIRTUAL_SCREEN_HALF_HEIGHT_M
             val distance = face.t.distanceTo(scene.getViewerPose().t)
             // While cinema settings are open the panels hold still, so the size slider stays under the hand as the screen grows.
             if (!ui.showCinemaSettings || replacePanels) {
@@ -414,12 +414,12 @@ abstract class QuestSceneHost : AppSystemActivity() {
     /** Scales color with alpha, which fades a premultiplied layer evenly. */
     private fun layerAlpha(panel: PanelSceneObject, alpha: Float) = checkNotNull(panel.layer).setColorScaleBias(Vector4(alpha), Vector4(0f))
 
-    /** A pose [forward] meters along the viewer's gaze (+Z), [drop] meters below eye level. A panel shows its -Z face, so the anchor's own yaw faces the viewer. */
-    private fun ahead(forward: Float, drop: Float): Pose = anchor * Pose(Vector3(0f, -drop, forward))
+    /** A pose [forward] meters along the viewer's gaze (+Z), [rise] meters above eye level. A panel shows its -Z face, so the anchor's own yaw faces the viewer. */
+    private fun ahead(forward: Float, rise: Float): Pose = anchor * Pose(Vector3(0f, rise, forward))
 
-    /** The screen sits at the viewing distance; 180/360 video is centred on the viewer. */
+    /** The screen sits at the viewing distance, raised by [SCREEN_LIFT] of its height; 180/360 video is centred on the viewer. */
     private fun cinemaPose(plan: PlaybackPlan, g: ScreenGeometry): Pose =
-        if (plan.isFlat) ahead(g.distanceMeters, drop = -g.heightMeters * 0.05f) else ahead(0f, 0f)
+        if (plan.isFlat) ahead(g.distanceMeters, rise = g.heightMeters * SCREEN_LIFT) else ahead(0f, rise = 0f)
 
     override fun onSpatialShutdown() { scope.cancel(); super.onSpatialShutdown() }
 
@@ -427,6 +427,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
         const val TAG = "Hotaru/QuestScene"        // same prefix as AndroidLogger, so one logcat filter covers the app
         const val EYE_HEIGHT = 1.45f             // until the first tracked frame
         const val UNTRACKED_TOLERANCE = 1e-4f    // a viewer pose this close to identity is not tracked yet
+        const val SCREEN_LIFT = 0.05f            // of the screen's height, its centre above eye level
         const val UI_DISTANCE_M = 1.1f           // the distance the panels' sizes are meant for
         const val DP_PER_METER = 833f            // 48 dp spans 3° at 1.1 m
         const val CONTROLS_GAP_M = 0.04f         // 2° between the screen's bottom edge and the controls
