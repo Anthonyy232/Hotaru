@@ -12,6 +12,7 @@ import com.anthonyla.hotaru.domain.SubtitleChoice
 import com.anthonyla.hotaru.domain.SubtitleDelivery
 import com.anthonyla.hotaru.domain.SubtitleStream
 import com.anthonyla.hotaru.domain.ticks
+import com.anthonyla.hotaru.presentation.player.PlayAction
 import com.anthonyla.hotaru.presentation.player.PlayerIntent
 import com.anthonyla.hotaru.presentation.player.PlayerUiState
 import com.anthonyla.hotaru.presentation.player.TrackOption
@@ -154,6 +155,15 @@ class PlayerViewModelTest {
         assertTrue(player.released)
         assertTrue(vm.state.value.isPlaying)
         assertNull(vm.state.value.error)
+    }
+
+    @Test
+    fun `the play button retries a failed playback and pauses one that is about to play`() = runTest {
+        val stage = ApplicationHarness(backgroundScope).stage.state.value
+        fun action(state: PlayerState) = PlayerUiState(stage = stage, playerState = state).playAction
+        assertEquals(PlayAction.Retry, action(PlayerState.Error(PlaybackFailure.Unplayable)))
+        assertEquals(PlayAction.Pause, action(PlayerState.Loading))
+        assertEquals(PlayAction.Pause, action(PlayerState.Buffering))
     }
 
     @Test

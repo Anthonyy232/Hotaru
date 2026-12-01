@@ -45,6 +45,9 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.DurationUnit
 
+/** What the play button does; Retry starts a failed playback over. */
+enum class PlayAction(val label: String) { Retry("Retry"), Pause("Pause"), Play("Play") }
+
 /** A row in the track picker and what choosing it does. */
 data class TrackOption(val label: String, val selected: Boolean, val intent: PlayerIntent)
 
@@ -77,10 +80,13 @@ data class PlayerUiState(
     val title: String get() = plan?.item?.let(DisplayTitles::headline).orEmpty()
     val subtitle: String? get() = plan?.item?.let { item -> (item as? Episode)?.let(DisplayTitles::episodeTitle) ?: item.productionYear?.toString() }
     val isPlaying: Boolean get() = playerState is PlayerState.Playing
-    /** The play button pauses: playing, or about to once it has loaded or buffered. */
+    /** Playing, or about to once it has loaded or buffered. */
     val canPause: Boolean get() = isPlaying || isBuffering
-    /** Play starts a failed playback over. */
-    val canRetry: Boolean get() = playerState is PlayerState.Error
+    val playAction: PlayAction get() = when {
+        playerState is PlayerState.Error -> PlayAction.Retry
+        canPause -> PlayAction.Pause
+        else -> PlayAction.Play
+    }
     val isBuffering: Boolean get() = playerState is PlayerState.Buffering || playerState is PlayerState.Loading
     private val shownPosition: Ticks get() = scrubPosition ?: position
     val positionText: String get() = DisplayTitles.clock(shownPosition)
@@ -262,7 +268,7 @@ class PlayerViewModel @Inject constructor(
                 if (current.showTrackPicker || current.showCinemaSettings) update { it.copy(showTrackPicker = false, showCinemaSettings = false) }
                 else onIntent(PlayerIntent.Stop)
             PlayerIntent.TogglePlayPause -> {
-                if (current.canRetry) launch { playback.retry().onFailure(::showRestartError) } else player?.togglePlayPause()
+                if (current.playAction == PlayAction.Retry) launch { playback.retry().onFailure(::showRestartError) } else player?.togglePlayPause()
                 showControls()
             }
             PlayerIntent.ToggleControls -> if (current.controlsVisible) hideControls() else showControls()

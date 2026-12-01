@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.DpSize
 import com.anthonyla.hotaru.presentation.CinemaOptions
+import com.anthonyla.hotaru.presentation.player.PlayAction
 import com.anthonyla.hotaru.presentation.player.PlayerIntent
 import com.anthonyla.hotaru.presentation.player.PlayerOptions
 import com.anthonyla.hotaru.presentation.player.PlayerUiState
@@ -260,12 +261,12 @@ private fun ControlBar(state: PlayerUiState, vm: PlayerViewModel) {
                 Text(state.remainingText, style = SpatialTheme.typography.body1Strong, color = HotaruColors.TextSecondary, textAlign = TextAlign.End, modifier = Modifier.widthIn(min = ReadoutWidth))
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap)) {
-                val (playIcon, playLabel) = when {
-                    state.canRetry -> SpatialIcons.Regular.Refresh to "Retry"
-                    state.canPause -> SpatialIcons.Regular.Pause to "Pause"
-                    else -> SpatialIcons.Regular.Play to "Play"
+                val playIcon = when (state.playAction) {
+                    PlayAction.Retry -> SpatialIcons.Regular.Refresh
+                    PlayAction.Pause -> SpatialIcons.Regular.Pause
+                    PlayAction.Play -> SpatialIcons.Regular.Play
                 }
-                PrimaryTarget { PrimaryCircleButton({ Icon(playIcon, playLabel) }, { vm.onIntent(PlayerIntent.TogglePlayPause) }) }
+                PrimaryTarget { PrimaryCircleButton({ Icon(playIcon, state.playAction.label) }, { vm.onIntent(PlayerIntent.TogglePlayPause) }) }
                 IconAction(SpatialIcons.Regular.TenSecondsBackward, "Back 10 seconds") { vm.onIntent(PlayerIntent.SeekBy((-10).seconds)) }
                 IconAction(SpatialIcons.Regular.TenSecondsForward, "Forward 10 seconds") { vm.onIntent(PlayerIntent.SeekBy(10.seconds)) }
                 Spacer(Modifier.weight(1f))
