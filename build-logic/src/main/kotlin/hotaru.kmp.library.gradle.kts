@@ -11,7 +11,7 @@ plugins {
 val libs = the<LibrariesForLibs>()
 
 kotlin {
-    jvmToolchain(21)
+    jvmToolchain(HotaruAndroid.JVM_TOOLCHAIN)
     jvm()
     android {
         namespace = project.hotaruNamespace

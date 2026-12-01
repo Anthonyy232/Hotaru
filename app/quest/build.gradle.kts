@@ -50,7 +50,7 @@ android {
 }
 
 kotlin {
-    jvmToolchain(21)
+    jvmToolchain(HotaruAndroid.JVM_TOOLCHAIN)
 }
 
 dependencies {
