@@ -225,6 +225,7 @@ class PlaybackCoordinator @Inject constructor(
             following
                 .flatMap { next -> if (next == null) null.success() else prepare(owner, PlaybackRequest(next, startAt = Ticks.ZERO)).flatMap { startPlan(it, owner) } }
                 .onSuccess { if (it == null) stage.close() }
+                // Not emit, which could suspend under the lock.
                 .onFailure { stage.close(); _nextFailed.tryEmit(it) }
         } finally {
             _startingNext.value = false
