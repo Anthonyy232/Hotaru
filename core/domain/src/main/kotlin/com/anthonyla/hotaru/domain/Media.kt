@@ -97,8 +97,10 @@ data class PlaybackPlan(
     val deliveredAudio: List<AudioStream> get() = if (isServerStream) source.audioStreams.filter { it.index == audioStreamIndex } else source.audioStreams
     /** The subtitles inside the delivered media, in its order; [externalSubtitles] are side-loaded after them. */
     val streamSubtitles: List<SubtitleStream> get() = source.subtitleStreams.filter { it.delivery == SubtitleDelivery.Embed || it.delivery == SubtitleDelivery.Hls }
+    /** A screen in front of the viewer; 180 and 360 video surround them instead. */
+    val isFlat: Boolean get() = projection == Projection.Rectilinear
     /** Stereo and 180/360 video only look right in the immersive cinema; flat 2D also plays in the window. */
-    val needsImmersive: Boolean get() = stereo != StereoLayout.Mono || projection != Projection.Rectilinear
+    val needsImmersive: Boolean get() = stereo != StereoLayout.Mono || !isFlat
 }
 
 data class Chapter(val name: String?, val start: Ticks)

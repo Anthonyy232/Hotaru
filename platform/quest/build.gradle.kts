@@ -4,6 +4,7 @@ plugins {
 
 dependencies {
     api(projects.core.application)
+    api(projects.core.presentation)
     implementation(libs.spatial.sdk)
     implementation(libs.spatial.sdk.vr)
     // QuestSceneHost extends AppSystemActivity, so subclasses compile against the toolkit (which exposes the core SDK).

@@ -19,6 +19,9 @@ import com.anthonyla.hotaru.domain.ScreenGeometry
 import com.anthonyla.hotaru.domain.StageMode
 import com.anthonyla.hotaru.domain.StageState
 import com.anthonyla.hotaru.domain.StereoLayout
+import com.anthonyla.hotaru.presentation.AppShellModel
+import com.anthonyla.hotaru.presentation.player.PlayerIntent
+import com.anthonyla.hotaru.presentation.player.PlayerViewModel
 import com.meta.spatial.compose.ComposeFeature
 import com.meta.spatial.compose.ComposeViewPanelRegistration
 import com.meta.spatial.core.Entity
@@ -62,7 +65,6 @@ import com.meta.spatial.vr.LocomotionSystem
 import com.meta.spatial.vr.VRFeature
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -71,34 +73,16 @@ import kotlin.math.roundToInt
 abstract class QuestSceneHost : AppSystemActivity() {
 
     protected abstract val stage: Stage
+    protected abstract val player: PlayerViewModel
+    protected abstract val shell: AppShellModel
     /** The size [ControlsPanel] is laid out for. */
     protected abstract val controlsPanelSize: DpSize
     @Composable protected abstract fun ControlsPanel(recenter: () -> Unit)
+    /** The size [StatusPanel] is laid out for. */
+    protected abstract val statusPanelSize: DpSize
     @Composable protected abstract fun StatusPanel()
 
-    /** While the controls are hidden the screen is locked, so a stray pinch (hand tracking in low light) cannot move it. */
-    protected abstract val controlsVisible: Flow<Boolean>
-
-    /** While cinema settings are open the panels hold still, so the size slider stays under the hand as the screen grows. */
-    protected abstract val cinemaSettingsOpen: Flow<Boolean>
-
-    /** Controller B / system Back. */
-    protected abstract fun back()
-
-    /** A pinch or trigger click on the screen. */
-    protected abstract fun screenTapped()
-
-    /** The screen was grabbed to move or resize it, or let go. */
-    protected abstract fun screenHeld(held: Boolean)
-
-    protected abstract fun screenResized(widthMeters: Float)
-
-    protected abstract fun headsetWorn(worn: Boolean)
-
     protected abstract fun returnToWindow()
-
-    /** The viewer quit the cinema from the system. Finishing after [returnToWindow] is not a quit. */
-    protected abstract fun quit()
 
     private val controlsWidthMeters get() = controlsPanelSize.width.value / DP_PER_METER
     private val controlsHeightMeters get() = controlsPanelSize.height.value / DP_PER_METER
@@ -120,8 +104,6 @@ abstract class QuestSceneHost : AppSystemActivity() {
     private var screenFade = 0f
     private var screenFadeIn: Animator? = null
     private var leaving = false
-    private var controlsShown = false
-    private var settingsOpen = false
     /** Set by a placement, so the panels move with it even while held still. */
     private var replacePanels = false
     private var placing = true
@@ -140,14 +122,14 @@ abstract class QuestSceneHost : AppSystemActivity() {
 
     /** While the cinema fades out the stage is already back in the window, where Back would stop playback. */
     private fun onBack() {
-        if (!leaving) back()
+        if (!leaving) shell.back()
     }
 
     override fun onDestroy() {
         devBridge.unregister()
         // A hand-back still fading out completes now; otherwise the viewer quit.
         presenceFade?.let { if (leaving && it.isStarted) it.end() else it.cancel() }
-        if (!leaving) quit()
+        if (!leaving) shell.immersiveClosed()
         environmentFade?.cancel()
         screenFadeIn?.cancel()
         cinema?.surface?.let(stage::surfaceDestroyed)
@@ -156,25 +138,23 @@ abstract class QuestSceneHost : AppSystemActivity() {
 
     override fun onHMDMounted() {
         super.onHMDMounted()
-        headsetWorn(true)
+        player.onIntent(PlayerIntent.HeadsetWorn(true))
     }
 
     override fun onHMDUnmounted() {
         super.onHMDUnmounted()
-        headsetWorn(false)
+        player.onIntent(PlayerIntent.HeadsetWorn(false))
     }
 
     override fun onSceneReady() {
         super.onSceneReady()
         systemManager.findSystem<LocomotionSystem>().enableLocomotion(false)
-        scene.setLightingEnvironment(ambientColor = Vector3(0.22f), sunColor = Vector3(0.0f), sunDirection = -Vector3(1f, 3f, 2f))
+        scene.setLightingEnvironment(ambientColor = Vector3(AMBIENT_LIGHT), sunColor = Vector3(0.0f), sunDirection = -Vector3(1f, 3f, 2f))
         controlsPanel = Entity.create(Panel(R.id.hotaru_controls_panel), Transform(), Scale(Vector3(1f)), Visible(true))
         statusPanel = Entity.create(Panel(R.id.hotaru_status_panel), Transform(), Scale(Vector3(1f)), Visible(true))
         systemManager.registerSystem(PlacementSystem())
-        systemManager.registerSystem(FollowSystem())
+        systemManager.registerSystem(FollowAndGrabSystem())
         fadePresence(1f)
-        scope.launch { controlsVisible.collect { controlsShown = it } }
-        scope.launch { cinemaSettingsOpen.collect { settingsOpen = it } }
         scope.launch {
             // A finishing activity must not rebuild the cinema if playback goes immersive again before it is destroyed.
             stage.state.takeWhile { it.mode == StageMode.Immersive }.collect(::render)
@@ -192,7 +172,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
         override fun execute() {
             if (!placing) return
             val viewer = scene.getViewerPose()
-            if (viewer.isApproximatelyEqual(Pose(), 1e-4f, 1e-4f)) return
+            if (viewer.isApproximatelyEqual(Pose(), UNTRACKED_TOLERANCE, UNTRACKED_TOLERANCE)) return
             anchor = viewer.removePitchAndRoll()
             cinema?.let { it.entity.setComponent(Transform(cinemaPose(it.plan, it.geometry))) }
             placing = false
@@ -216,7 +196,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
         ComposeViewPanelRegistration(
             R.id.hotaru_status_panel,
             composeViewCreator = { _, ctx -> ComposeView(ctx).apply { setContent { StatusPanel() } } },
-            settingsCreator = { uiPanelSettings(STATUS_SIZE_M, STATUS_SIZE_M) },
+            settingsCreator = { uiPanelSettings(statusPanelSize.width.value / DP_PER_METER, statusPanelSize.height.value / DP_PER_METER) },
             panelSetupWithComposeView = { _, panel, _ -> statusObject = panel; applyAlpha() },
         ),
     )
@@ -233,19 +213,21 @@ abstract class QuestSceneHost : AppSystemActivity() {
         val screen = cinema
         when {
             screen == null || plan != screen.plan -> showCinema(plan, state.screen)
-            screen.grabbable && state.screen != screen.geometry -> resizeCinema(screen, state.screen)
+            screen.plan.isFlat && state.screen != screen.geometry -> resizeCinema(screen, state.screen)
         }
     }
 
     private fun showCinema(plan: PlaybackPlan, geometry: ScreenGeometry) {
-        val grabbable = plan.projection == Projection.Rectilinear
         destroyCinema()
         // The panel callbacks fire on a later frame, once the entity below exists.
         lateinit var screen: Cinema
         val id = R.id.hotaru_cinema_panel
         val stereo = when (plan.stereo) { StereoLayout.SideBySide -> StereoMode.LeftRight; StereoLayout.TopBottom -> StereoMode.UpDown; StereoLayout.Mono -> StereoMode.None }
         val video = plan.source.videoStream
-        val px = PixelDisplayOptions(width = (video?.width ?: 1920).coerceIn(640, 4096), height = (video?.height ?: 1080).coerceIn(360, 4096))
+        val px = PixelDisplayOptions(
+            width = (video?.width ?: DEFAULT_VIDEO_WIDTH_PX).coerceIn(MIN_VIDEO_WIDTH_PX, MAX_VIDEO_SIDE_PX),
+            height = (video?.height ?: DEFAULT_VIDEO_HEIGHT_PX).coerceIn(MIN_VIDEO_HEIGHT_PX, MAX_VIDEO_SIDE_PX),
+        )
         registerPanel(
             VideoSurfacePanelRegistration(
                 id,
@@ -253,36 +235,39 @@ abstract class QuestSceneHost : AppSystemActivity() {
                 settingsCreator = {
                     MediaPanelSettings(
                         shape = when (plan.projection) {
-                            Projection.Equirect180 -> Equirect180ShapeOptions(radius = 50f)
-                            Projection.Equirect360 -> Equirect360ShapeOptions(radius = 300f)
+                            Projection.Equirect180 -> Equirect180ShapeOptions(radius = EQUIRECT_180_RADIUS_M)
+                            Projection.Equirect360 -> Equirect360ShapeOptions(radius = EQUIRECT_360_RADIUS_M)
                             Projection.Rectilinear -> QuadShapeOptions(width = geometry.widthMeters, height = geometry.heightMeters)
                         },
                         display = px,
-                        rendering = MediaPanelRenderOptions(stereoMode = stereo, zIndex = if (plan.projection == Projection.Rectilinear) 0 else -1),
+                        rendering = MediaPanelRenderOptions(stereoMode = stereo, zIndex = if (plan.isFlat) 0 else -1),
                     )
                 },
                 panelSetup = { panel, _ ->
                     screen.panel = panel
                     panel.addInputListener(object : InputListener {
-                        override fun onClick(receiver: SceneObject, hitInfo: HitInfo, sourceOfInput: Entity) = screenTapped()
+                        override fun onClick(receiver: SceneObject, hitInfo: HitInfo, sourceOfInput: Entity) = player.onIntent(PlayerIntent.ToggleControls)
                     })
                     screenFadeIn?.cancel()
                     screenFadeIn = fade(0f, 1f, { screenFade = it; applyAlpha() })
                 },
             ),
         )
-        val pose = flatPose?.takeIf { grabbable } ?: cinemaPose(plan, geometry)
-        screen = Cinema(plan, geometry, grabbable, Entity.create(Panel(id), Transform(pose), Scale(Vector3(1f)), Visible(true)))
-        if (grabbable) {
+        val pose = flatPose?.takeIf { plan.isFlat } ?: cinemaPose(plan, geometry)
+        screen = Cinema(plan, geometry, Entity.create(Panel(id), Transform(pose), Scale(Vector3(1f)), Visible(true)))
+        if (plan.isFlat) {
+            val controlsVisible = player.state.value.controlsVisible
+            val min = geometry.copy(widthMeters = ScreenGeometry.MIN_WIDTH_METERS)
+            val max = geometry.copy(widthMeters = ScreenGeometry.MAX_WIDTH_METERS)
             screen.handleScale = pose.t.distanceTo(scene.getViewerPose().t)
             screen.entity.setComponents(
                 listOf(
-                    IsdkGrabbable(enabled = controlsShown, movementType = IsdkGrabMovementType.AxialBillboard),
+                    IsdkGrabbable(enabled = controlsVisible, movementType = IsdkGrabMovementType.AxialBillboard),
                     IsdkPanelResize(
-                        enabled = controlsShown,
+                        enabled = controlsVisible,
                         resizeMode = ResizeMode.Simple,
-                        minDimensions = Vector2(ScreenGeometry.MIN_WIDTH_METERS, ScreenGeometry.MIN_WIDTH_METERS / geometry.aspectRatio),
-                        maxDimensions = Vector2(ScreenGeometry.MAX_WIDTH_METERS, ScreenGeometry.MAX_WIDTH_METERS / geometry.aspectRatio),
+                        minDimensions = Vector2(min.widthMeters, min.heightMeters),
+                        maxDimensions = Vector2(max.widthMeters, max.heightMeters),
                     ),
                     grabHandles(screen.handleScale),
                 ),
@@ -301,13 +286,13 @@ abstract class QuestSceneHost : AppSystemActivity() {
     private fun destroyCinema() {
         val screen = cinema ?: return
         screen.surface?.let(stage::surfaceDestroyed)
-        if (screen.held) screenHeld(false)
-        if (screen.grabbable) flatPose = screen.entity.getComponent<Transform>().transform
+        if (screen.held) player.onIntent(PlayerIntent.ScreenHeld(false))
+        if (screen.plan.isFlat) flatPose = screen.entity.getComponent<Transform>().transform
         screen.entity.destroy()
         cinema = null
     }
 
-    private class Cinema(val plan: PlaybackPlan, var geometry: ScreenGeometry, val grabbable: Boolean, val entity: Entity) {
+    private class Cinema(val plan: PlaybackPlan, var geometry: ScreenGeometry, val entity: Entity) {
         /** The width the mesh was registered at; the screen resizes by scaling from it. */
         val baseWidth = geometry.widthMeters
         var panel: PanelSceneObject? = null
@@ -325,17 +310,19 @@ abstract class QuestSceneHost : AppSystemActivity() {
         scaleFactor = Vector2(scale)
     }
 
-    private inner class FollowSystem : SystemBase() {
+    private inner class FollowAndGrabSystem : SystemBase() {
         override fun execute() {
             val screen = cinema ?: return
+            val ui = player.state.value
             val geometry = screen.geometry
             val pose = screen.entity.getComponent<Transform>().transform
-            val scale = screen.entity.getComponent<Scale>().scale.x
+            val width = screen.baseWidth * screen.entity.getComponent<Scale>().scale.x
             val (face, halfHeight) =
-                if (screen.grabbable) pose to screen.baseWidth * scale / geometry.aspectRatio / 2
-                else ahead(VIRTUAL_SCREEN_DISTANCE_M, 0f) to VIRTUAL_SCREEN_HALF_HEIGHT_M
+                if (screen.plan.isFlat) pose to geometry.copy(widthMeters = width).heightMeters / 2
+                else ahead(VIRTUAL_SCREEN_DISTANCE_M, rise = 0f) to VIRTUAL_SCREEN_HALF_HEIGHT_M
             val distance = face.t.distanceTo(scene.getViewerPose().t)
-            if (!settingsOpen || replacePanels) {
+            // While cinema settings are open the panels hold still, so the size slider stays under the hand as the screen grows.
+            if (!ui.showCinemaSettings || replacePanels) {
                 // The panels are laid out for UI_DISTANCE_M; scaled by the screen's distance they look that size on a screen anywhere.
                 val size = distance / UI_DISTANCE_M
                 place(controlsPanel, face * Pose(Vector3(0f, -halfHeight - (CONTROLS_GAP_M + controlsHeightMeters / 2) * size, 0f)), size)
@@ -343,34 +330,35 @@ abstract class QuestSceneHost : AppSystemActivity() {
             }
             replacePanels = false
 
-            if (!screen.grabbable) return
+            if (!screen.plan.isFlat) return
             val grab = screen.entity.getComponent<IsdkGrabbable>()
             val resize = screen.entity.getComponent<IsdkPanelResize>()
             val grabbed = grab.grabState != IsdkGrabState.NotGrabbed
             val resizing = resize.activeResizeCorner != ResizeCornerState.NONE
-            // A grab or resize under way finishes even if the controls hide meanwhile.
-            val unlocked = controlsShown || grabbed || resizing
+            // Locked while the controls are hidden, so a stray pinch (hand tracking in low light) cannot move the screen; a grab
+            // or resize under way still finishes.
+            val unlocked = ui.controlsVisible || grabbed || resizing
             if (grab.enabled != unlocked) {
                 grab.enabled = unlocked
                 resize.enabled = unlocked
                 screen.entity.setComponents(listOf(grab, resize))
             }
-            if (screen.resizing && !resizing) screenResized(screen.baseWidth * scale)
+            if (screen.resizing && !resizing) player.onIntent(PlayerIntent.ScreenResized(width))
             screen.resizing = resizing
             val held = grabbed || resizing
             if (screen.held != held) {
                 screen.held = held
-                screenHeld(held)
+                player.onIntent(PlayerIntent.ScreenHeld(held))
             }
-            if (!resizing && !grabbed && abs(distance / screen.handleScale - 1f) > 0.1f) {
+            if (!resizing && !grabbed && abs(distance / screen.handleScale - 1f) > HANDLE_RESCALE_STEP) {
                 screen.handleScale = distance
                 screen.entity.setComponent(grabHandles(distance))
             }
         }
 
         private fun place(panel: Entity, target: Pose, size: Float) {
-            if (!panel.getComponent<Transform>().transform.isApproximatelyEqual(target, 0.002f, 0.2f)) panel.setComponent(Transform(target))
-            if (abs(panel.getComponent<Scale>().scale.x / size - 1f) > 0.01f) panel.setComponent(Scale(Vector3(size)))
+            if (!panel.getComponent<Transform>().transform.isApproximatelyEqual(target, PANEL_MOVE_TOLERANCE_M, PANEL_TURN_TOLERANCE)) panel.setComponent(Transform(target))
+            if (abs(panel.getComponent<Scale>().scale.x / size - 1f) > PANEL_SCALE_TOLERANCE) panel.setComponent(Scale(Vector3(size)))
         }
     }
 
@@ -426,26 +414,41 @@ abstract class QuestSceneHost : AppSystemActivity() {
     /** Scales color with alpha, which fades a premultiplied layer evenly. */
     private fun layerAlpha(panel: PanelSceneObject, alpha: Float) = checkNotNull(panel.layer).setColorScaleBias(Vector4(alpha), Vector4(0f))
 
-    /** A pose [forward] meters along the viewer's gaze (+Z), [drop] meters below eye level. A panel shows its -Z face, so the anchor's own yaw faces the viewer. */
-    private fun ahead(forward: Float, drop: Float): Pose = anchor * Pose(Vector3(0f, -drop, forward))
+    /** A pose [forward] meters along the viewer's gaze (+Z), [rise] meters above eye level. A panel shows its -Z face, so the anchor's own yaw faces the viewer. */
+    private fun ahead(forward: Float, rise: Float): Pose = anchor * Pose(Vector3(0f, rise, forward))
 
-    /** The screen sits at the viewing distance; 180/360 video is centred on the viewer. */
+    /** The screen sits at the viewing distance, raised by [SCREEN_LIFT] of its height; 180/360 video is centred on the viewer. */
     private fun cinemaPose(plan: PlaybackPlan, g: ScreenGeometry): Pose =
-        if (plan.projection == Projection.Rectilinear) ahead(g.distanceMeters, drop = -g.heightMeters * 0.05f) else ahead(0f, 0f)
+        if (plan.isFlat) ahead(g.distanceMeters, rise = g.heightMeters * SCREEN_LIFT) else ahead(0f, rise = 0f)
 
     override fun onSpatialShutdown() { scope.cancel(); super.onSpatialShutdown() }
 
     private companion object {
         const val TAG = "Hotaru/QuestScene"        // same prefix as AndroidLogger, so one logcat filter covers the app
         const val EYE_HEIGHT = 1.45f             // until the first tracked frame
+        const val UNTRACKED_TOLERANCE = 1e-4f    // a viewer pose this close to identity is not tracked yet
+        const val SCREEN_LIFT = 0.05f            // of the screen's height, its centre above eye level
         const val UI_DISTANCE_M = 1.1f           // the distance the panels' sizes are meant for
         const val DP_PER_METER = 833f            // 48 dp spans 3° at 1.1 m
-        const val STATUS_SIZE_M = 120 / DP_PER_METER
         const val CONTROLS_GAP_M = 0.04f         // 2° between the screen's bottom edge and the controls
         const val STATUS_LIFT_M = 0.05f          // in front of the screen, clear of its surface
         // 180/360 video has no screen to attach to: the panels sit as on one 2 m ahead whose bottom is 10° down.
         const val VIRTUAL_SCREEN_DISTANCE_M = 2f
         const val VIRTUAL_SCREEN_HALF_HEIGHT_M = 0.35f
+        const val EQUIRECT_180_RADIUS_M = 50f
+        const val EQUIRECT_360_RADIUS_M = 300f
+        // The video surface when the stream gives no size, and its bounds.
+        const val DEFAULT_VIDEO_WIDTH_PX = 1920
+        const val DEFAULT_VIDEO_HEIGHT_PX = 1080
+        const val MIN_VIDEO_WIDTH_PX = 640
+        const val MIN_VIDEO_HEIGHT_PX = 360
+        const val MAX_VIDEO_SIDE_PX = 4096
+        const val HANDLE_RESCALE_STEP = 0.1f     // the handles resize once the screen's distance strays this fraction from theirs
+        // How far a panel may stray from its target before it is moved or rescaled.
+        const val PANEL_MOVE_TOLERANCE_M = 0.002f
+        const val PANEL_TURN_TOLERANCE = 0.2f
+        const val PANEL_SCALE_TOLERANCE = 0.01f
+        const val AMBIENT_LIGHT = 0.22f
         const val DIMMED_LEVEL = 0.3f
         const val FADE_MS = 250L
     }
