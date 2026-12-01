@@ -55,7 +55,7 @@ class SearchViewModel(@Assisted scope: CoroutineScope, private val search: Searc
         launch { state.map { Search.term(it.query) }.debounce(250.milliseconds).distinctUntilChanged().collect(::runSearch) }
         launch {
             userDataEvents.changes.collect { (id, data) ->
-                update { st -> st.copy(results = st.results.map { it.withUserData(id, data) }) }
+                update { st -> st.copy(results = st.results.withUserData(id, data)) }
             }
         }
     }

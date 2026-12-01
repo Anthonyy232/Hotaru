@@ -101,9 +101,9 @@ class DetailViewModel(
                 update { st ->
                     st.copy(
                         item = st.item?.withUserData(id, data),
-                        children = st.children.map { it.withUserData(id, data) },
-                        episodes = st.episodes.map { if (it.id == id) it.copy(userData = data) else it },
-                        similar = st.similar.map { it.withUserData(id, data) },
+                        children = st.children.withUserData(id, data),
+                        episodes = st.episodes.withUserData(id, data),
+                        similar = st.similar.withUserData(id, data),
                     )
                 }
             }
