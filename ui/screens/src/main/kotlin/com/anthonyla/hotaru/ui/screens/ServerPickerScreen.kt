@@ -129,7 +129,7 @@ private fun Tile(modifier: Modifier = Modifier, content: @Composable RowScope.()
             .background(HotaruColors.Fill)
             .then(modifier)
             .padding(horizontal = HotaruDimens.lg, vertical = HotaruDimens.sm),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.lg), content = content,
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap), content = content,
     )
 }
 

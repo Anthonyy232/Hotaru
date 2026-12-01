@@ -15,7 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.meta.spatial.uiset.theme.SpatialTheme
 
 /** A labelled segmented control: the options share a recessed track, and the chosen one is raised out of it. */
@@ -29,7 +28,7 @@ fun <T> ChoiceRow(label: String, options: List<Pair<T, String>>, selected: T, on
                 Box(
                     Modifier
                         .weight(1f)
-                        .heightIn(min = 40.dp)
+                        .heightIn(min = HotaruDimens.hitTarget - HotaruDimens.xs * 2)
                         .selectableFill(current, HotaruShapes.pill, Role.RadioButton) { onSelect(value) }
                         .padding(horizontal = HotaruDimens.sm),
                     contentAlignment = Alignment.Center,

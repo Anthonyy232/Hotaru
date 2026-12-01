@@ -22,7 +22,6 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 
 private val Tint = Brush.verticalGradient(listOf(Color(0xD6585450), Color(0xD6423E3A)))
 
@@ -34,7 +33,7 @@ private val Rim = Brush.linearGradient(0f to Color.White.copy(alpha = 0.4f), 0.3
  * the surroundings show through, lit along its rim. The window, the tab bar, panes, popovers and the player's bar are all
  * made of it.
  */
-fun Modifier.glass(shape: Shape = HotaruShapes.pane): Modifier = background(Tint, shape).border(1.dp, Rim, shape)
+fun Modifier.glass(shape: Shape = HotaruShapes.pane): Modifier = background(Tint, shape).border(HotaruDimens.hairline, Rim, shape)
 
 /**
  * A screen whose content scrolls under its bar and fades out there, which is how visionOS keeps a toolbar readable without
@@ -66,5 +65,5 @@ fun FloatingBarScreen(bar: @Composable () -> Unit, fade: Boolean = true, content
 /** Between the rows of a group. */
 @Composable
 fun Separator() {
-    Box(Modifier.padding(horizontal = HotaruDimens.lg).fillMaxWidth().height(1.dp).background(HotaruColors.Separator))
+    Box(Modifier.padding(horizontal = HotaruDimens.lg).fillMaxWidth().height(HotaruDimens.hairline).background(HotaruColors.Separator))
 }

@@ -52,7 +52,7 @@ import com.meta.spatial.uiset.theme.SpatialTheme
 internal fun SignInScreen(vm: SignInViewModel, onBack: () -> Unit) {
     val state by vm.state.collectAsState()
     CenteredPane(maxWidth = 820) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.lg)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap)) {
             BackButton(onBack)
             Column {
                 Text(state.server.name, style = SpatialTheme.typography.headline1Strong)

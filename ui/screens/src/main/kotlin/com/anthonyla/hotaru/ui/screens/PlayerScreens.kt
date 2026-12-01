@@ -210,6 +210,8 @@ private val RoomyBarWidth = 860.dp
 /** Low enough to stay inside the cinema's controls panel, where the bar is at the top. */
 private val ScrubPreviewHeight = 64.dp
 
+private val ReadoutWidth = 64.dp
+
 /** visionOS's player ornament: one pane of glass with the title over the scrubber and the transport under it. */
 @Composable
 private fun ControlBar(state: PlayerUiState, vm: PlayerViewModel) {
@@ -224,7 +226,7 @@ private fun ControlBar(state: PlayerUiState, vm: PlayerViewModel) {
         ) {
             TitleRow(state, vm)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.md)) {
-                Text(state.positionText, style = SpatialTheme.typography.body1Strong, modifier = Modifier.widthIn(min = 64.dp))
+                Text(state.positionText, style = SpatialTheme.typography.body1Strong, modifier = Modifier.widthIn(min = ReadoutWidth))
                 SeekBar(
                     progress = state.progress, label = "Playback position", buffered = state.bufferedFraction,
                     chapterFractions = state.chapterFractions,
@@ -236,7 +238,7 @@ private fun ControlBar(state: PlayerUiState, vm: PlayerViewModel) {
                     onSeek = { vm.onIntent(PlayerIntent.SeekTo(it)) },
                     modifier = Modifier.weight(1f),
                 )
-                Text(state.remainingText, style = SpatialTheme.typography.body1Strong, color = HotaruColors.TextSecondary, textAlign = TextAlign.End, modifier = Modifier.widthIn(min = 64.dp))
+                Text(state.remainingText, style = SpatialTheme.typography.body1Strong, color = HotaruColors.TextSecondary, textAlign = TextAlign.End, modifier = Modifier.widthIn(min = ReadoutWidth))
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap)) {
                 val (playIcon, playLabel) = when {
@@ -317,7 +319,7 @@ private fun CinemaSettings(state: PlayerUiState, vm: PlayerViewModel, onRecenter
             Row(Modifier.padding(horizontal = HotaruDimens.lg), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.lg)) {
                 Text("Screen size", style = SpatialTheme.typography.body1, modifier = Modifier.width(140.dp))
                 SpatialSliderMedium(onChanged = { vm.onIntent(PlayerIntent.ResizeScreen(it)) }, modifier = Modifier.weight(1f), value = state.screenSizeFraction)
-                Text(state.screenWidthText, color = HotaruColors.TextSecondary, style = SpatialTheme.typography.body1Strong, modifier = Modifier.width(64.dp), textAlign = TextAlign.End)
+                Text(state.screenWidthText, color = HotaruColors.TextSecondary, style = SpatialTheme.typography.body1Strong, modifier = Modifier.width(ReadoutWidth), textAlign = TextAlign.End)
             }
         }
         ChoiceRow("Surroundings", CinemaOptions.environment, state.stage.environment) { vm.onIntent(PlayerIntent.SetEnvironment(it)) }

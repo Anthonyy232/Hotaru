@@ -21,8 +21,10 @@ private const val Letters =
         "M588 120 V160 A40 40 0 0 0 668 160 V120 M668 120 V200"
 private const val Light = "M93 193 A17 17 0 1 0 127 193 A17 17 0 1 0 93 193 Z"
 
+private val WordmarkHeight = 48.dp
+
 /** The name as drawn in `branding/hotaru-wordmark.svg`, cropped to its letters, in the logo's own warm white. */
-private val Vector = ImageVector.Builder(defaultWidth = 213.dp, defaultHeight = 48.dp, viewportWidth = 658f, viewportHeight = 148f).apply {
+private val Vector = ImageVector.Builder(defaultWidth = 213.dp, defaultHeight = WordmarkHeight, viewportWidth = 658f, viewportHeight = 148f).apply {
     addGroup(translationX = -20f, translationY = -62f)
     addPath(addPathNodes(Letters), stroke = SolidColor(Color(0xFFFFF6E8)), strokeLineWidth = 20f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
     addPath(addPathNodes(Light), fill = SolidColor(HotaruColors.Glow))
@@ -31,5 +33,5 @@ private val Vector = ImageVector.Builder(defaultWidth = 213.dp, defaultHeight = 
 
 @Composable
 fun Wordmark(modifier: Modifier = Modifier) {
-    Image(Vector, "Hotaru", modifier.height(48.dp))
+    Image(Vector, "Hotaru", modifier.height(WordmarkHeight))
 }

@@ -123,6 +123,8 @@ fun MediaStill(item: MediaItem, content: MediaCardContent) {
     }
 }
 
+private val BadgeSize = 28.dp
+
 @Composable
 private fun Badges(item: MediaItem, modifier: Modifier = Modifier) {
     val data = item.userData ?: return
@@ -130,7 +132,7 @@ private fun Badges(item: MediaItem, modifier: Modifier = Modifier) {
         if (data.isFavorite) Badge(SpatialIcons.Regular.HeartOn, HotaruColors.Red)
         if (data.played) Badge(SpatialIcons.Regular.CheckAlt, HotaruColors.Glow)
         data.unplayedItemCount?.takeIf { it > 0 }?.let { count ->
-            Box(Modifier.height(28.dp).glass(HotaruShapes.pill).padding(horizontal = HotaruDimens.md), contentAlignment = Alignment.Center) {
+            Box(Modifier.height(BadgeSize).glass(HotaruShapes.pill).padding(horizontal = HotaruDimens.md), contentAlignment = Alignment.Center) {
                 Text(count.toString(), style = SpatialTheme.typography.body2Strong)
             }
         }
@@ -139,7 +141,7 @@ private fun Badges(item: MediaItem, modifier: Modifier = Modifier) {
 
 @Composable
 private fun Badge(icon: ImageVector, tint: Color) {
-    Box(Modifier.size(28.dp).glass(HotaruShapes.pill), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(BadgeSize).glass(HotaruShapes.pill), contentAlignment = Alignment.Center) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
     }
 }
@@ -206,7 +208,7 @@ fun CodeDisplay(code: String) {
 
 @Composable
 fun Tag(text: String) {
-    Box(Modifier.border(1.dp, HotaruColors.TextSecondary, HotaruShapes.tag).padding(horizontal = HotaruDimens.sm, vertical = 2.dp)) {
+    Box(Modifier.border(HotaruDimens.hairline, HotaruColors.TextSecondary, HotaruShapes.tag).padding(horizontal = HotaruDimens.sm, vertical = 2.dp)) {
         Text(text, style = SpatialTheme.typography.body2Strong, color = HotaruColors.TextSecondary)
     }
 }
