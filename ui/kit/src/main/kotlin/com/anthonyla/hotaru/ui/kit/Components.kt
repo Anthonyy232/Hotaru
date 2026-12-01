@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -37,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -177,6 +179,10 @@ fun ToggleIconButton(icon: ImageVector, label: String, checked: Boolean, onClick
     val iconContent: @Composable () -> Unit = { Icon(icon, contentDescription = null) }
     if (checked) PrimaryCircleButton(iconContent, onClick, semantics) else SecondaryCircleButton(iconContent, onClick, semantics)
 }
+
+/** One of a group's options, filled while it is the chosen one. */
+fun Modifier.selectableFill(selected: Boolean, shape: Shape, role: Role, onClick: () -> Unit): Modifier =
+    clip(shape).background(if (selected) HotaruColors.FillSelected else Color.Transparent).selectable(selected, role = role, onClick = onClick)
 
 @Composable
 fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit, role: Role = Role.RadioButton) {
