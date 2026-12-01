@@ -2,6 +2,7 @@ package com.anthonyla.hotaru.domain
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -16,6 +17,16 @@ class DisplayTitlesTest {
         assertEquals("S01E02 · Pilot", DisplayTitles.episodeTitle(ep))
         assertEquals("S01E02-03", DisplayTitles.episodeCode(ep.copy(indexNumberEnd = 3)))
         assertEquals("Signal Lost · S01E02", DisplayTitles.episodeContext(ep))
+    }
+
+    @Test
+    fun `an episode without a season or number has no code and falls back to its names`() {
+        val unnumbered = ep.copy(parentIndexNumber = null)
+        assertNull(DisplayTitles.episodeCode(unnumbered))
+        assertNull(DisplayTitles.episodeCode(ep.copy(indexNumber = null)))
+        assertEquals("Pilot", DisplayTitles.episodeTitle(unnumbered))
+        assertEquals("Signal Lost", DisplayTitles.episodeContext(unnumbered))
+        assertNull(DisplayTitles.episodeContext(unnumbered.copy(seriesName = null)))
     }
 
     @Test

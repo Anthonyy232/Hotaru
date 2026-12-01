@@ -14,7 +14,7 @@ class StereoRulesTest {
     }
 
     @Test
-    fun `infers projection from tags and shape`() {
+    fun `infers projection from 360 and 180 name tags only`() {
         assertEquals(Projection.Equirect360, StereoRules.projectionFor("Trip_360_SBS.mp4"))
         assertEquals(Projection.Equirect180, StereoRules.projectionFor("Concert VR180.mkv"))
         assertEquals(Projection.Rectilinear, StereoRules.projectionFor("Aurora Drift (2024).mp4"))
