@@ -22,7 +22,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 
 /** What the fake server's failures read as. */
-internal const val OFFLINE_MESSAGE = "Can't reach the server: fake offline"
+internal const val OFFLINE_MESSAGE = "Can't reach the server: fake offline."
 
 internal fun TestScope.playerViewModel(h: ApplicationHarness) = PlayerViewModel(backgroundScope, h.playback, h.stage, h.settings)
 

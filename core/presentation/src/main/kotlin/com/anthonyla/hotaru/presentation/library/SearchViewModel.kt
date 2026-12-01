@@ -18,6 +18,8 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlin.time.Duration.Companion.milliseconds
 
+private val SEARCH_DEBOUNCE = 250.milliseconds
+
 data class SearchState(
     val query: String = "",
     val results: List<MediaItem> = emptyList(),
@@ -52,7 +54,7 @@ class SearchViewModel(@Assisted scope: CoroutineScope, private val search: Searc
     private var searchJob: Job? = null
 
     init {
-        launch { state.map { Search.term(it.query) }.debounce(250.milliseconds).distinctUntilChanged().collect(::runSearch) }
+        launch { state.map { Search.term(it.query) }.debounce(SEARCH_DEBOUNCE).distinctUntilChanged().collect(::runSearch) }
         launch {
             userDataEvents.changes.collect { (id, data) ->
                 update { st -> st.copy(results = st.results.withUserData(id, data)) }

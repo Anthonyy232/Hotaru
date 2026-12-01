@@ -1,8 +1,8 @@
 package com.anthonyla.hotaru.testing
 
-import com.anthonyla.hotaru.application.auth.QuickConnect
 import com.anthonyla.hotaru.application.auth.RestoreSession
 import com.anthonyla.hotaru.application.auth.SignInWithPassword
+import com.anthonyla.hotaru.application.auth.SignInWithQuickConnect
 import com.anthonyla.hotaru.application.library.GetItem
 import com.anthonyla.hotaru.application.library.ItemCache
 import com.anthonyla.hotaru.application.library.LoadHome
@@ -38,7 +38,7 @@ class ApplicationHarness(scope: CoroutineScope) {
     val sessions = SessionManager(connections, servers, accounts, secure, cache, clock, NoopLogger)
     val addServer = AddServer(connections, servers, clock)
     val signIn = SignInWithPassword(sessions, connections)
-    val quickConnect = QuickConnect(sessions, connections)
+    val quickConnect = SignInWithQuickConnect(sessions, connections)
     val restoreSession = RestoreSession(sessions, servers, accounts, clock)
     val loadHome = LoadHome(sessions)
     val getItem = GetItem(sessions, cache)

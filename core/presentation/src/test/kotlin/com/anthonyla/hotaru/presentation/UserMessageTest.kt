@@ -18,4 +18,13 @@ class UserMessageTest {
         assertTrue(messages.none { it.isBlank() })
         assertEquals(messages.size, messages.distinct().size)
     }
+
+    @Test
+    fun `a network detail ends the sentence with one full stop`() {
+        assertEquals("Can't reach the server: timeout.", AppError.Network("timeout").userMessage())
+        assertEquals(
+            "Can't reach the server: Trust anchor for certification path not found.",
+            AppError.Network("Trust anchor for certification path not found.").userMessage(),
+        )
+    }
 }

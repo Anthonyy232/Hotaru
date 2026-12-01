@@ -140,7 +140,7 @@ class AuthAndServersTest {
         val server = h.server()
         val code = h.connections.publicServer(server.baseUrl).quickConnectInitiate().getOrThrow()
         var outcome: Outcome<*>? = null
-        val job = launch { outcome = h.quickConnect.await(server, code) }
+        val job = launch { outcome = h.quickConnect(server, code) }
         advanceTimeBy(12.seconds)
         h.fake.failNetwork = true
         advanceTimeBy(12.seconds)
@@ -160,10 +160,10 @@ class AuthAndServersTest {
         val code = h.connections.publicServer(server.baseUrl).quickConnectInitiate().getOrThrow()
 
         h.fake.quickConnectState = QuickConnectState.Expired.success()
-        assertEquals(AppError.QuickConnectExpired, assertIs<Outcome.Failure>(withTimeout(1.minutes) { h.quickConnect.await(server, code) }).error)
+        assertEquals(AppError.QuickConnectExpired, assertIs<Outcome.Failure>(withTimeout(1.minutes) { h.quickConnect(server, code) }).error)
 
         h.fake.quickConnectState = AppError.Forbidden.failure()
-        assertEquals(AppError.Forbidden, assertIs<Outcome.Failure>(withTimeout(1.minutes) { h.quickConnect.await(server, code) }).error)
+        assertEquals(AppError.Forbidden, assertIs<Outcome.Failure>(withTimeout(1.minutes) { h.quickConnect(server, code) }).error)
         assertNull(h.sessions.active.value)
     }
 

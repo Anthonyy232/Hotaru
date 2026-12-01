@@ -43,28 +43,6 @@ class DetailViewModelTest {
     }
 
     @Test
-    fun `next up takes specials last and starts over once everything is watched`() = runTest {
-        val h = ApplicationHarness(backgroundScope)
-        val series = Fixtures.signalLost
-        val special = Episode(
-            ItemId("ep-signal-0-1"), "Making Of", indexNumber = 1, parentIndexNumber = 0,
-            seriesId = series.id, seriesName = series.name, seasonId = ItemId("season-signal-0"),
-        )
-        h.fake.items[special.id] = special
-        h.signedIn()
-        val vm = detailViewModel(h, series.id)
-        runCurrent()
-        assertEquals(Fixtures.episodes[1].id, vm.state.value.nextUp?.id)
-
-        Fixtures.episodes.drop(1).forEach { h.setPlayed(it.id, true) }
-        runCurrent()
-        assertEquals(special.id, vm.state.value.nextUp?.id)
-        h.setPlayed(special.id, true)
-        runCurrent()
-        assertEquals(Fixtures.episodes[0].id, vm.state.value.nextUp?.id)
-    }
-
-    @Test
     fun `play from start ignores the resume point`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()

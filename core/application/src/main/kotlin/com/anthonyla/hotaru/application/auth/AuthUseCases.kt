@@ -34,10 +34,10 @@ class SignInWithPassword @Inject constructor(private val sessions: SessionManage
 
 /**
  * Polls until the code is approved on another device or the server expires it
- * ([AppError.QuickConnectExpired]), treating network failures as still pending; cancel the coroutine running [await] to abort.
+ * ([AppError.QuickConnectExpired]), treating network failures as still pending; cancel the coroutine running [invoke] to abort.
  */
-class QuickConnect @Inject constructor(private val sessions: SessionManager, private val connections: ServerConnectionFactory) {
-    suspend fun await(server: Server, code: QuickConnectCode): Outcome<ActiveSession> {
+class SignInWithQuickConnect @Inject constructor(private val sessions: SessionManager, private val connections: ServerConnectionFactory) {
+    suspend operator fun invoke(server: Server, code: QuickConnectCode): Outcome<ActiveSession> {
         val publicServer = connections.publicServer(server.baseUrl)
         while (true) {
             when (val state = publicServer.quickConnectState(code.secret)) {

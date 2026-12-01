@@ -34,6 +34,7 @@ private const val SIMILAR_LIMIT = 12
 private const val SEARCH_LIMIT = 40
 private const val FOLDER_CHILDREN_LIMIT = 500
 private const val PAGE_SIZE = 60
+private const val MIN_SEARCH_LENGTH = 2
 
 /** Rows are best effort, but when every row request fails Home has nothing to show and fails with the first error. */
 class LoadHome @Inject constructor(private val sessions: SessionManager) {
@@ -121,6 +122,6 @@ class Search @Inject constructor(private val sessions: SessionManager) {
 
     companion object {
         /** The term to search for [query]; null when it is too short to search. */
-        fun term(query: String): String? = query.trim().takeIf { it.length >= 2 }
+        fun term(query: String): String? = query.trim().takeIf { it.length >= MIN_SEARCH_LENGTH }
     }
 }

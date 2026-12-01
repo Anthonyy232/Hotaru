@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filter
 import kotlin.time.Duration.Companion.seconds
 
+private val REFRESH_DEBOUNCE = 1.seconds
+
 data class HomeRowState(val id: String, val title: String, val items: List<MediaItem>)
 
 private fun HomeRow.toState(): HomeRowState = when (this) {
@@ -76,7 +78,7 @@ class HomeViewModel(
         refresh()
         launch {
             // Continue Watching and Next Up follow what was watched. Playing here reports progress every few seconds, so wait for it to stop.
-            userDataEvents.changes.filter { playback.current.value == null }.debounce(1.seconds).collect { refresh(silent = true) }
+            userDataEvents.changes.filter { playback.current.value == null }.debounce(REFRESH_DEBOUNCE).collect { refresh(silent = true) }
         }
         launch {
             realtime.notices.collect {

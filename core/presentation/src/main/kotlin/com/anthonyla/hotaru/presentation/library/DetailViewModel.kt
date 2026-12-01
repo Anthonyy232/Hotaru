@@ -10,6 +10,7 @@ import com.anthonyla.hotaru.domain.DisplayTitles
 import com.anthonyla.hotaru.domain.Episode
 import com.anthonyla.hotaru.domain.ItemId
 import com.anthonyla.hotaru.domain.MediaItem
+import com.anthonyla.hotaru.domain.nextUp
 import com.anthonyla.hotaru.domain.ResumePolicy
 import com.anthonyla.hotaru.domain.Season
 import com.anthonyla.hotaru.domain.Series
@@ -41,11 +42,7 @@ data class DetailState(
 
     val childCards: List<MediaItem> get() = if (item is Series) emptyList() else children
 
-    /** The first unwatched episode, taking specials (season 0, which the server lists first) last. */
-    val nextUp: Episode? get() {
-        val inOrder = episodes.sortedBy { it.parentIndexNumber == 0 }
-        return inOrder.firstOrNull { it.userData?.played != true } ?: inOrder.firstOrNull()
-    }
+    val nextUp: Episode? get() = episodes.nextUp()
     val summary: ItemSummary? get() = item?.let(ItemSummary::of)
     val isFavorite: Boolean get() = item?.userData?.isFavorite == true
     val isPlayed: Boolean get() = item?.userData?.played == true

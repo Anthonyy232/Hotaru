@@ -89,7 +89,7 @@ internal class JellyfinRealtimeGateway(private val api: ApiClient, private val l
         api.webSocket.subscribe<ServerRestartingMessage>().map { ServerEvent.ServerStopping },
         api.webSocket.subscribe<ServerShuttingDownMessage>().map { ServerEvent.ServerStopping },
         api.webSocket.state.map { ServerEvent.Connection(it is SocketApiState.Connected) },
-    ).catch { e -> logger.warn("Realtime", { "socket stream failed: ${e.message}" }, e) }
+    ).catch { e -> logger.warn(TAG, { "socket stream failed: ${e.message}" }, e) }
 
     override suspend fun postCapabilities(): Outcome<Unit> = sdk {
         api.sessionApi.postFullCapabilities(
@@ -101,4 +101,6 @@ internal class JellyfinRealtimeGateway(private val api: ApiClient, private val l
             ),
         )
     }
+
+    companion object { private const val TAG = "Realtime" }
 }

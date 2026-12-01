@@ -75,7 +75,9 @@ class JellyfinConnectionFactory(
     override fun discover(): Flow<DiscoveredServer> =
         jellyfin.discovery.discoverLocalServers()
             .map { DiscoveredServer(id = it.id, name = it.name, address = it.address) }
-            .catch { e -> logger.warn("Discovery", { "local discovery failed: ${e.message}" }, e) }
+            .catch { e -> logger.warn(TAG, { "local discovery failed: ${e.message}" }, e) }
+
+    companion object { private const val TAG = "Discovery" }
 }
 
 internal class JellyfinServerConnection(
@@ -92,7 +94,7 @@ internal class JellyfinServerConnection(
 }
 
 /** The SDK client wraps every transport failure (IO, TLS, timeout, bad payload) in an [ApiClientException] with a readable message. */
-internal fun mapSdkError(e: ApiClientException): AppError = when (e) {
+private fun mapSdkError(e: ApiClientException): AppError = when (e) {
     is InvalidStatusException -> when (e.status) {
         401 -> AppError.Unauthorized
         403 -> AppError.Forbidden

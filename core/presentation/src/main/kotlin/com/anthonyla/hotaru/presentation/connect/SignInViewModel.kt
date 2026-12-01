@@ -1,9 +1,9 @@
 package com.anthonyla.hotaru.presentation.connect
 
 import com.anthonyla.hotaru.application.AppError
-import com.anthonyla.hotaru.application.auth.QuickConnect
 import com.anthonyla.hotaru.application.auth.RestoreSession
 import com.anthonyla.hotaru.application.auth.SignInWithPassword
+import com.anthonyla.hotaru.application.auth.SignInWithQuickConnect
 import com.anthonyla.hotaru.application.onFailure
 import com.anthonyla.hotaru.application.onSuccess
 import com.anthonyla.hotaru.application.Outcome
@@ -52,7 +52,7 @@ class SignInViewModel(
     @Assisted scope: CoroutineScope,
     @Assisted server: Server,
     connections: ServerConnectionFactory,
-    private val quickConnect: QuickConnect,
+    private val quickConnect: SignInWithQuickConnect,
     private val signIn: SignInWithPassword,
     private val restore: RestoreSession,
 ) : ViewModel<SignInState, SignInIntent>(SignInState(server), scope) {
@@ -107,7 +107,7 @@ class SignInViewModel(
             when (val code = publicServer.quickConnectInitiate()) {
                 is Outcome.Success -> {
                     update { it.copy(quickConnectCode = code.value, error = null) }
-                    quickConnect.await(current.server, code.value).onFailure { e ->
+                    quickConnect(current.server, code.value).onFailure { e ->
                         update { it.copy(quickConnectCode = null, error = signInMessage(e)) }
                     }
                 }
