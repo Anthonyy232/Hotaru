@@ -78,6 +78,8 @@ abstract class QuestSceneHost : AppSystemActivity() {
     /** The size [ControlsPanel] is laid out for. */
     protected abstract val controlsPanelSize: DpSize
     @Composable protected abstract fun ControlsPanel(recenter: () -> Unit)
+    /** The size [StatusPanel] is laid out for. */
+    protected abstract val statusPanelSize: DpSize
     @Composable protected abstract fun StatusPanel()
 
     protected abstract fun returnToWindow()
@@ -194,7 +196,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
         ComposeViewPanelRegistration(
             R.id.hotaru_status_panel,
             composeViewCreator = { _, ctx -> ComposeView(ctx).apply { setContent { StatusPanel() } } },
-            settingsCreator = { uiPanelSettings(STATUS_SIZE_M, STATUS_SIZE_M) },
+            settingsCreator = { uiPanelSettings(statusPanelSize.width.value / DP_PER_METER, statusPanelSize.height.value / DP_PER_METER) },
             panelSetupWithComposeView = { _, panel, _ -> statusObject = panel; applyAlpha() },
         ),
     )
@@ -421,7 +423,6 @@ abstract class QuestSceneHost : AppSystemActivity() {
         const val EYE_HEIGHT = 1.45f             // until the first tracked frame
         const val UI_DISTANCE_M = 1.1f           // the distance the panels' sizes are meant for
         const val DP_PER_METER = 833f            // 48 dp spans 3° at 1.1 m
-        const val STATUS_SIZE_M = 120 / DP_PER_METER
         const val CONTROLS_GAP_M = 0.04f         // 2° between the screen's bottom edge and the controls
         const val STATUS_LIFT_M = 0.05f          // in front of the screen, clear of its surface
         // 180/360 video has no screen to attach to: the panels sit as on one 2 m ahead whose bottom is 10° down.

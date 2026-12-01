@@ -11,6 +11,7 @@ import com.anthonyla.hotaru.ui.kit.HotaruTheme
 import com.anthonyla.hotaru.ui.screens.CinemaControls
 import com.anthonyla.hotaru.ui.screens.CinemaControlsSize
 import com.anthonyla.hotaru.ui.screens.CinemaStatus
+import com.anthonyla.hotaru.ui.screens.CinemaStatusSize
 
 class ImmersiveActivity : QuestSceneHost() {
     private val graph get() = (application as HotaruApp).graph
@@ -20,6 +21,7 @@ class ImmersiveActivity : QuestSceneHost() {
 
     override val controlsPanelSize = CinemaControlsSize
     @Composable override fun ControlsPanel(recenter: () -> Unit) = HotaruTheme { CinemaControls(player, recenter) }
+    override val statusPanelSize = CinemaStatusSize
     @Composable override fun StatusPanel() = HotaruTheme { CinemaStatus(player) }
 
     /** Horizon OS hybrid-app hand-off: Home reopens the panel window from this pending intent. */

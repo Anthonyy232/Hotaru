@@ -132,6 +132,9 @@ private const val MaxSubtitleLift = 0.4f
 /** The immersive controls panel: narrower than [RoomyBarWidth], so its bar shows icons only. */
 val CinemaControlsSize = DpSize(640.dp, 680.dp)
 
+/** The immersive status panel, centred on the screen: room for the buffering spinner. */
+val CinemaStatusSize = DpSize(120.dp, 120.dp)
+
 /**
  * The immersive controls panel, which the scene keeps just under the screen: the bar on top so it sits against the screen's
  * bottom edge, the skip button and the popovers below it. A pinch on the screen shows and hides it. The empty space, kept
