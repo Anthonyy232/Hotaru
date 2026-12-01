@@ -4,6 +4,7 @@ import com.anthonyla.hotaru.domain.DisplayTitles
 import com.anthonyla.hotaru.domain.Episode
 import com.anthonyla.hotaru.domain.MediaItem
 import com.anthonyla.hotaru.domain.Movie
+import java.util.Locale
 
 data class ItemSummary(
     val title: String,
@@ -29,7 +30,7 @@ data class ItemSummary(
                 year = item.productionYear?.takeIf { episode == null }?.toString(),
                 runtime = DisplayTitles.runtime(item.runtime),
                 officialRating = item.officialRating,
-                communityRating = item.communityRating?.let { "★ %.1f".format(it) },
+                communityRating = item.communityRating?.let { "★ %.1f".format(Locale.ROOT, it) },
                 is3D = (item as? Movie)?.video3DFormat != null,
                 genres = item.genres.take(3).joinToString(" · ").ifEmpty { null },
                 cast = item.people.take(6).joinToString("  ·  ") { p -> p.role?.let { "${p.name} as $it" } ?: p.name }.ifEmpty { null },
