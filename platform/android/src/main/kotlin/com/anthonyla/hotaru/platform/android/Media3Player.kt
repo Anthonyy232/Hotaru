@@ -40,8 +40,6 @@ import com.anthonyla.hotaru.application.ports.PlayerFactory
 import com.anthonyla.hotaru.application.ports.PlayerState
 import com.anthonyla.hotaru.application.ports.PlayerTrack
 import com.anthonyla.hotaru.application.ports.PlayerTracks
-import com.anthonyla.hotaru.application.ports.SettingsStore
-import com.anthonyla.hotaru.application.ports.SubtitleSize
 import com.anthonyla.hotaru.application.ports.VideoRenderTarget
 import com.anthonyla.hotaru.domain.PlaybackPlan
 import com.anthonyla.hotaru.domain.Ticks
@@ -69,7 +67,7 @@ internal class Media3Player(
     private val logger: Logger,
     private val plan: PlaybackPlan,
     headers: Map<String, String>,
-    subtitleSize: SubtitleSize,
+    subtitleScale: Float,
 ) : MediaPlayer {
     override val state = MutableStateFlow<PlayerState>(PlayerState.Loading)
     override val position = MutableStateFlow(plan.startAt)
@@ -85,7 +83,7 @@ internal class Media3Player(
     private val assParsers = AssSubtitleParserFactory(ass)
     private val subtitleDelayUs = AtomicLong()
     // The effect costs every frame a pass through Media3's GL pipeline.
-    private val subtitleOverlay = if (subtitleStreams.isEmpty()) null else SubtitleOverlay(context, plan.stereo, plan.projection, plan.perEyeAspect, subtitleSize.scale, ass, subtitleDelayUs)
+    private val subtitleOverlay = if (subtitleStreams.isEmpty()) null else SubtitleOverlay(context, plan.stereo, plan.projection, plan.perEyeAspect, subtitleScale, ass, subtitleDelayUs)
     private val scope = CoroutineScope(Dispatchers.Main.immediate)
 
     private val player: ExoPlayer = ExoPlayer.Builder(context)
@@ -218,9 +216,9 @@ internal class Media3Player(
 }
 
 @ContributesBinding(AppScope::class)
-class Media3PlayerFactory(private val context: Context, private val okHttp: OkHttpClient, private val logger: Logger, private val settings: SettingsStore) : PlayerFactory {
-    override fun create(plan: PlaybackPlan, headers: Map<String, String>): MediaPlayer =
-        Media3Player(context, okHttp, logger, plan, headers, settings.settings.value.subtitleSize)
+class Media3PlayerFactory(private val context: Context, private val okHttp: OkHttpClient, private val logger: Logger) : PlayerFactory {
+    override fun create(plan: PlaybackPlan, headers: Map<String, String>, subtitleScale: Float): MediaPlayer =
+        Media3Player(context, okHttp, logger, plan, headers, subtitleScale)
 }
 
 /** Media3 has no subtitle delay, so the text renderer is told a position [delayUs] behind the real one. */

@@ -145,5 +145,5 @@ class FakeMediaPlayer(val plan: PlaybackPlan, val headers: Map<String, String>) 
 class FakePlayerFactory : PlayerFactory {
     lateinit var last: FakeMediaPlayer
         private set
-    override fun create(plan: PlaybackPlan, headers: Map<String, String>): MediaPlayer = FakeMediaPlayer(plan, headers).also { last = it }
+    override fun create(plan: PlaybackPlan, headers: Map<String, String>, subtitleScale: Float): MediaPlayer = FakeMediaPlayer(plan, headers).also { last = it }
 }

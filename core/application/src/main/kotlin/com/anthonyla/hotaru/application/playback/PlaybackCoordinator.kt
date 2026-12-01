@@ -114,7 +114,7 @@ class PlaybackCoordinator @Inject constructor(
             stage.close()
             return AppError.Unauthorized.failure()
         }
-        val player = players.create(plan, active.connection.playback.mediaRequestHeaders())
+        val player = players.create(plan, active.connection.playback.mediaRequestHeaders(), settings.settings.value.subtitleSize.scale)
         player.tuneTo(_tuning.value)
         player.setSubtitleLift(subtitleLift)
         val session = PlaySession(
