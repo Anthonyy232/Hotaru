@@ -51,7 +51,7 @@ import com.meta.spatial.uiset.theme.SpatialTheme
 @Composable
 internal fun SignInScreen(vm: SignInViewModel, onBack: () -> Unit) {
     val state by vm.state.collectAsState()
-    CenteredPane(maxWidth = 820) {
+    CenteredPane(maxWidth = 820.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap)) {
             BackButton(onBack)
             Column {

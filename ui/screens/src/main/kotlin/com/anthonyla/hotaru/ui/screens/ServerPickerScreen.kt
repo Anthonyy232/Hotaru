@@ -52,7 +52,7 @@ import com.meta.spatial.uiset.theme.SpatialTheme
 internal fun ServerPickerScreen(vm: ServerPickerViewModel) {
     val state by vm.state.collectAsState()
     var removing by remember { mutableStateOf<ServerId?>(null) }
-    CenteredPane(maxWidth = 760) {
+    CenteredPane(maxWidth = 760.dp) {
         Column(verticalArrangement = Arrangement.spacedBy(HotaruDimens.sm)) {
             Wordmark()
             Text("Connect to your Jellyfin server", style = SpatialTheme.typography.body1, color = HotaruColors.TextSecondary)

@@ -63,11 +63,11 @@ fun SeekBar(
     label: String,
     onScrub: (Float?) -> Unit,          // null when the gesture ends
     onSeek: (Float) -> Unit,
-    modifier: Modifier = Modifier,
     buffered: Float,
     chapterFractions: List<Float>,
     bubble: String?,
     preview: (@Composable () -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
     // The gesture detectors outlive recompositions; read the latest callbacks, not the first ones.
     val currentOnScrub by rememberUpdatedState(onScrub)

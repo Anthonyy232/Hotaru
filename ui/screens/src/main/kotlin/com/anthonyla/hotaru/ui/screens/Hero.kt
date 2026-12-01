@@ -43,7 +43,7 @@ internal fun HeroHeader(item: MediaItem, content: @Composable BoxScope.() -> Uni
 internal fun headline() = if (LocalWindowLayout.current.let { it.short || !it.wide }) SpatialTheme.typography.headline1Strong else DisplayStyle
 
 @Composable
-private fun HeroBackdrop(item: MediaItem, modifier: Modifier = Modifier) {
+private fun HeroBackdrop(item: MediaItem, modifier: Modifier) {
     Box(
         modifier
             .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)

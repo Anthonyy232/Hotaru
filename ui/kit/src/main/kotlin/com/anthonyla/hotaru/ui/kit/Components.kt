@@ -158,9 +158,10 @@ fun MediaRow(
     title: String,
     items: List<MediaItem>,
     onItemClick: (MediaItem) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val layout = LocalWindowLayout.current
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(HotaruDimens.lg)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(HotaruDimens.lg)) {
         Text(title, style = SpatialTheme.typography.headline3Strong, modifier = Modifier.padding(horizontal = HotaruDimens.gutter))
         LazyRow(contentPadding = PaddingValues(horizontal = HotaruDimens.gutter), horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap)) {
             items(items, key = { it.id.value }) { item ->

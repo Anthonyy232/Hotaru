@@ -32,6 +32,6 @@ private val Vector = ImageVector.Builder(defaultWidth = 213.dp, defaultHeight = 
 }.build()
 
 @Composable
-fun Wordmark(modifier: Modifier = Modifier) {
-    Image(Vector, "Hotaru", modifier.height(WordmarkHeight))
+fun Wordmark() {
+    Image(Vector, "Hotaru", Modifier.height(WordmarkHeight))
 }
