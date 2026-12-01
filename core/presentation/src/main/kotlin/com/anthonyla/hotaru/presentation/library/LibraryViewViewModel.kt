@@ -80,7 +80,7 @@ class LibraryViewViewModel(
         }
         launch {
             userDataEvents.changes.collect { (id, data) ->
-                update { st -> st.copy(items = st.items.map { it.withUserData(id, data) }) }
+                update { st -> st.copy(items = st.items.withUserData(id, data)) }
             }
         }
     }

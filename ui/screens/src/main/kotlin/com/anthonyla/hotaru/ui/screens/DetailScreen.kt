@@ -81,7 +81,7 @@ internal fun DetailScreen(vm: DetailViewModel, onBack: () -> Unit) {
                 }
                 return@LazyColumn
             }
-            item(key = "header") { DetailHeader(item, summary, state.playLabel, state.canPlay, state.canPlayFromStart, padding, vm::onIntent) }
+            item(key = "header") { DetailHeader(item, summary, state.playLabel, state.canPlay, state.canPlayFromStart, state.isFavorite, state.isPlayed, padding, vm::onIntent) }
             state.userDataError?.let { item(key = "userDataError") { ErrorLine(it, Modifier.padding(horizontal = HotaruDimens.gutter)) } }
             if (state.seasons.isNotEmpty()) {
                 item(key = "seasons") { SeasonTabs(state.seasons, state.selectedSeasonId) { vm.onIntent(DetailIntent.SelectSeason(it.id)) } }
@@ -100,6 +100,8 @@ private fun DetailHeader(
     playLabel: String,
     canPlay: Boolean,
     canPlayFromStart: Boolean,
+    isFavorite: Boolean,
+    isPlayed: Boolean,
     bar: PaddingValues,
     onIntent: (DetailIntent) -> Unit,
 ) {
@@ -119,8 +121,8 @@ private fun DetailHeader(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap), verticalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap)) {
                     PrimaryTarget { PrimaryButton(playLabel, { onIntent(DetailIntent.Play) }, isEnabled = canPlay, leading = { Icon(SpatialIcons.Regular.Play, null) }) }
                     if (canPlayFromStart) SecondaryButton("From start", { onIntent(DetailIntent.PlayFromStart) }, leading = { Icon(SpatialIcons.Regular.Replay, null) })
-                    ToggleIconButton(SpatialIcons.Regular.HeartOn, "Favorite", checked = item.userData?.isFavorite == true) { onIntent(DetailIntent.ToggleFavorite) }
-                    ToggleIconButton(SpatialIcons.Regular.CheckAlt, "Played", checked = item.userData?.played == true) { onIntent(DetailIntent.TogglePlayed) }
+                    ToggleIconButton(SpatialIcons.Regular.HeartOn, "Favorite", checked = isFavorite) { onIntent(DetailIntent.ToggleFavorite) }
+                    ToggleIconButton(SpatialIcons.Regular.CheckAlt, "Played", checked = isPlayed) { onIntent(DetailIntent.TogglePlayed) }
                 }
                 item.overview?.let { Text(it, style = SpatialTheme.typography.body1, modifier = Modifier.widthIn(max = HotaruDimens.readingWidth)) }
                 summary.cast?.let { Text(it, style = SpatialTheme.typography.body2, color = HotaruColors.TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis) }
@@ -153,7 +155,7 @@ private fun EpisodeRow(episode: Episode, onClick: () -> Unit) {
         Column(Modifier.weight(1f).padding(vertical = HotaruDimens.xs), verticalArrangement = Arrangement.spacedBy(HotaruDimens.xs)) {
             Text(content.title, style = SpatialTheme.typography.headline3Strong, maxLines = 2, overflow = TextOverflow.Ellipsis)
             content.runtime?.let { Text(it, style = SpatialTheme.typography.body2, color = HotaruColors.TextSecondary) }
-            content.overview?.let {
+            episode.overview?.let {
                 Text(it, style = SpatialTheme.typography.body2, color = HotaruColors.TextSecondary, maxLines = if (layout.wide) 3 else 2, overflow = TextOverflow.Ellipsis)
             }
         }

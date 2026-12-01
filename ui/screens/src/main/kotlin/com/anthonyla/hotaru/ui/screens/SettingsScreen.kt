@@ -78,7 +78,7 @@ internal fun SettingsScreen(vm: SettingsViewModel) {
                     ChoiceRow("Surroundings", CinemaOptions.environment, s.cinemaEnvironment) { v -> set { it.copy(cinemaEnvironment = v) } }
                 }
 
-                Text("Hotaru ${state.appVersion}", color = HotaruColors.TextSecondary, style = SpatialTheme.typography.body2, modifier = Modifier.padding(start = HotaruDimens.lg, bottom = HotaruDimens.section))
+                Text(state.versionLine, color = HotaruColors.TextSecondary, style = SpatialTheme.typography.body2, modifier = Modifier.padding(start = HotaruDimens.lg, bottom = HotaruDimens.section))
             }
         }
     }

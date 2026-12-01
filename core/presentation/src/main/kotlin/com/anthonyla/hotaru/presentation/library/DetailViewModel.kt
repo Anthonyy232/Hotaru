@@ -47,6 +47,8 @@ data class DetailState(
         return inOrder.firstOrNull { it.userData?.played != true } ?: inOrder.firstOrNull()
     }
     val summary: ItemSummary? get() = item?.let(ItemSummary::of)
+    val isFavorite: Boolean get() = item?.userData?.isFavorite == true
+    val isPlayed: Boolean get() = item?.userData?.played == true
     val playTarget: MediaItem? get() {
         val item = item ?: return null
         return if (item.isPlayable) item else nextUp ?: children.firstOrNull { it.isPlayable }
@@ -99,9 +101,9 @@ class DetailViewModel(
                 update { st ->
                     st.copy(
                         item = st.item?.withUserData(id, data),
-                        children = st.children.map { it.withUserData(id, data) },
-                        episodes = st.episodes.map { if (it.id == id) it.copy(userData = data) else it },
-                        similar = st.similar.map { it.withUserData(id, data) },
+                        children = st.children.withUserData(id, data),
+                        episodes = st.episodes.withUserData(id, data),
+                        similar = st.similar.withUserData(id, data),
                     )
                 }
             }
@@ -113,8 +115,8 @@ class DetailViewModel(
         when (intent) {
             DetailIntent.Play -> current.playTarget?.let { play(it, fromStart = false) }
             DetailIntent.PlayFromStart -> current.playTarget?.let { play(it, fromStart = true) }
-            DetailIntent.ToggleFavorite -> item?.let { i -> changeUserData { setFavorite(i.id, i.userData?.isFavorite != true) } }
-            DetailIntent.TogglePlayed -> item?.let { i -> changeUserData { setPlayed(i.id, i.userData?.played != true) } }
+            DetailIntent.ToggleFavorite -> item?.let { i -> val favorite = !current.isFavorite; changeUserData { setFavorite(i.id, favorite) } }
+            DetailIntent.TogglePlayed -> item?.let { i -> val played = !current.isPlayed; changeUserData { setPlayed(i.id, played) } }
             is DetailIntent.OpenChild -> if (intent.item.isPlayable) play(intent.item, fromStart = false) else emit(ScreenEffect.OpenItem(intent.item.id))
             is DetailIntent.SelectSeason -> update { it.copy(selectedSeasonId = intent.seasonId) }
             is DetailIntent.OpenSimilar -> emit(ScreenEffect.OpenItem(intent.item.id))

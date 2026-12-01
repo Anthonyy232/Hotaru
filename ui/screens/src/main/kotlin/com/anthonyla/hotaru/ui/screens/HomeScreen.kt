@@ -37,7 +37,7 @@ internal fun HomeScreen(vm: HomeViewModel) {
     val state by vm.state.collectAsState()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = if (state.hero == null) HotaruDimens.gutter else 0.dp, bottom = HotaruDimens.section), verticalArrangement = Arrangement.spacedBy(HotaruDimens.gutter)) {
         state.hero?.let { hero -> item(key = "hero") { HomeHero(hero, onPlay = { vm.onIntent(HomeIntent.Play(hero.item)) }, onDetails = { vm.onIntent(HomeIntent.Open(hero.item)) }) } }
-        if (state.loading && state.rows.isEmpty()) item { Loading() }
+        if (state.showLoading) item { Loading() }
         state.error?.let { err -> item { ErrorLine(err, Modifier.padding(horizontal = HotaruDimens.gutter), onRetry = { vm.onIntent(HomeIntent.Retry) }) } }
         items(state.rows, key = { it.id }) { row -> MediaRow(row.title, row.items, onItemClick = { vm.onIntent(HomeIntent.Open(it)) }) }
         if (state.showEmpty) item { EmptyState("Your library is empty", "Add media on the server and it will show up here.") }

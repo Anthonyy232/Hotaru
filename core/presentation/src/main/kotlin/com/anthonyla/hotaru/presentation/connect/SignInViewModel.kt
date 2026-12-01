@@ -31,6 +31,7 @@ data class SignInState(
     val error: String? = null,
 ) {
     val effectiveUsername: String get() = selectedUser?.name ?: username
+    val canSubmit: Boolean get() = effectiveUsername.isNotBlank()
 
     /** The code to show; null while the password form is shown. */
     val shownQuickConnectCode: QuickConnectCode? get() = quickConnectCode?.takeIf { !showPassword }
@@ -114,7 +115,7 @@ class SignInViewModel(
     }
 
     private fun submit() {
-        if (current.busy) return
+        if (current.busy || !current.canSubmit) return
         update { it.copy(busy = true, error = null) }
         launch {
             when (val r = signIn(current.server, current.effectiveUsername, current.password)) {
