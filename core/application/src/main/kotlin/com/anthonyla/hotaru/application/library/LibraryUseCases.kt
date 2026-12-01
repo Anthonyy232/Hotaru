@@ -28,9 +28,7 @@ sealed interface HomeRow {
     data class Latest(val view: LibraryView, override val items: List<MediaItem>) : HomeRow
 }
 
-data class HomeContent(val rows: List<HomeRow>) {
-    val hero: MediaItem? get() = rows.asSequence().flatMap { it.items.asSequence() }.firstOrNull { it.images.backdrop != null }
-}
+data class HomeContent(val rows: List<HomeRow>)
 
 private const val HOME_ROW_LIMIT = 20
 private const val LATEST_ROW_LIMIT = 16
