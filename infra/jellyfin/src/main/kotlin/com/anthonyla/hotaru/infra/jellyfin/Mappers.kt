@@ -178,7 +178,7 @@ internal object Mappers {
             index = s.index, displayTitle = s.displayTitle,
         )
         MediaStreamType.SUBTITLE -> SubtitleStream(
-            index = s.index, language = s.language, title = s.title, displayTitle = s.displayTitle,
+            index = s.index, language = s.language, displayTitle = s.displayTitle,
             delivery = when (s.deliveryMethod) {
                 SubtitleDeliveryMethod.ENCODE -> SubtitleDelivery.Encode
                 SubtitleDeliveryMethod.EMBED -> SubtitleDelivery.Embed

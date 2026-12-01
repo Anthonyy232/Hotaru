@@ -30,7 +30,6 @@ data class AudioStream(
 data class SubtitleStream(
     override val index: Int,
     val language: String?,
-    val title: String? = null,
     val displayTitle: String?,
     val delivery: SubtitleDelivery?,
     val deliveryUrl: OpaqueUrl? = null,
