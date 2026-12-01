@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SearchViewModelTest {
@@ -21,16 +22,16 @@ class SearchViewModelTest {
         h.signedIn()
         val vm = SearchViewModel(backgroundScope, Search(h.sessions), h.userDataEvents)
         vm.onIntent(SearchIntent.QueryChanged(" a "))
-        advanceTimeBy(250); runCurrent()
+        advanceTimeBy(250.milliseconds); runCurrent()
         assertNull(vm.state.value.noResultsMessage)
         vm.onIntent(SearchIntent.QueryChanged(" zzz "))
-        advanceTimeBy(250); runCurrent()
+        advanceTimeBy(250.milliseconds); runCurrent()
         assertEquals("Nothing matches “zzz”.", vm.state.value.noResultsMessage)
         vm.onIntent(SearchIntent.QueryChanged("aurora"))
-        advanceTimeBy(250); runCurrent()
+        advanceTimeBy(250.milliseconds); runCurrent()
         assertEquals(listOf(Fixtures.auroraDrift.id), vm.state.value.results.map { it.id })
         vm.onIntent(SearchIntent.QueryChanged("si"))
-        advanceTimeBy(250); runCurrent()
+        advanceTimeBy(250.milliseconds); runCurrent()
         assertEquals(listOf(Fixtures.signalLost.id), vm.state.value.posterResults.map { it.id })
         assertEquals(listOf(Fixtures.episodes[2].id), vm.state.value.episodeResults.map { it.id })
     }
@@ -42,7 +43,7 @@ class SearchViewModelTest {
         val vm = SearchViewModel(backgroundScope, Search(h.sessions), h.userDataEvents)
         h.fake.failNetwork = true
         vm.onIntent(SearchIntent.QueryChanged("aurora"))
-        advanceTimeBy(250); runCurrent()
+        advanceTimeBy(250.milliseconds); runCurrent()
         assertEquals("Can't reach the server: fake offline", vm.state.value.error)
 
         h.fake.failNetwork = false
