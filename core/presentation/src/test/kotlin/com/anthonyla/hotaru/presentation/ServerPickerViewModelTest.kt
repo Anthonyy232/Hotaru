@@ -23,7 +23,7 @@ class ServerPickerViewModelTest {
         vm.onIntent(ServerPickerIntent.AddressChanged(" "))
         vm.onIntent(ServerPickerIntent.Connect)
         runCurrent()
-        assertFalse(vm.state.value.busy)
+        assertFalse(vm.state.value.isBusy)
         assertNull(vm.state.value.error)
     }
 
@@ -33,13 +33,13 @@ class ServerPickerViewModelTest {
         val vm = serverPickerViewModel(h)
         val effects = effectsOf(vm)
         vm.onIntent(ServerPickerIntent.AddressChanged("fake"))
-        h.fake.failNetwork = true
+        h.fake.isOffline = true
         vm.onIntent(ServerPickerIntent.Connect)
         runCurrent()
         assertEquals(OFFLINE_MESSAGE, vm.state.value.error)
-        assertFalse(vm.state.value.busy)
+        assertFalse(vm.state.value.isBusy)
 
-        h.fake.failNetwork = false
+        h.fake.isOffline = false
         vm.onIntent(ServerPickerIntent.Connect)
         vm.onIntent(ServerPickerIntent.Connect)
         runCurrent()

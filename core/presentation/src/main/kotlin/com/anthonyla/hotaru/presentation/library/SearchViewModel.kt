@@ -23,13 +23,13 @@ private val SEARCH_DEBOUNCE = 250.milliseconds
 data class SearchState(
     val query: String = "",
     val results: List<MediaItem> = emptyList(),
-    val searching: Boolean = false,
+    val isSearching: Boolean = false,
     /** The term [results] answer; null while the query is too short to search. */
     val searchedTerm: String? = null,
     val error: String? = null,
 ) {
     /** Null unless a searched term found nothing. */
-    val noResultsMessage: String? get() = searchedTerm?.takeIf { !searching && results.isEmpty() }?.let { "Nothing matches “$it”." }
+    val noResultsMessage: String? get() = searchedTerm?.takeIf { !isSearching && results.isEmpty() }?.let { "Nothing matches “$it”." }
 
     val posterResults: List<MediaItem> get() = results.filterNot { it.hasLandscapeCard }
     val episodeResults: List<MediaItem> get() = results.filter { it.hasLandscapeCard }
@@ -73,14 +73,14 @@ class SearchViewModel(@Assisted scope: CoroutineScope, private val search: Searc
     private fun runSearch(term: String?) {
         searchJob?.cancel()
         if (term == null) {
-            update { it.copy(results = emptyList(), searching = false, searchedTerm = null, error = null) }
+            update { it.copy(results = emptyList(), isSearching = false, searchedTerm = null, error = null) }
             return
         }
-        update { it.copy(searching = true, error = null) }
+        update { it.copy(isSearching = true, error = null) }
         searchJob = launch {
             when (val r = search(term)) {
-                is Outcome.Success -> update { it.copy(results = r.value, searching = false, searchedTerm = term) }
-                is Outcome.Failure -> update { it.copy(results = emptyList(), searching = false, searchedTerm = null, error = r.error.userMessage()) }
+                is Outcome.Success -> update { it.copy(results = r.value, isSearching = false, searchedTerm = term) }
+                is Outcome.Failure -> update { it.copy(results = emptyList(), isSearching = false, searchedTerm = null, error = r.error.userMessage()) }
             }
         }
     }

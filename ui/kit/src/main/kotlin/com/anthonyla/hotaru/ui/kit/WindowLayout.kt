@@ -17,11 +17,11 @@ import androidx.window.core.layout.WindowSizeClass
 data class WindowLayout(val width: Dp, val height: Dp) {
     private val sizeClass = WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(width.value, height.value)
 
-    val wide: Boolean get() = sizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
+    val isWide: Boolean get() = sizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
 
-    val short: Boolean get() = !sizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
+    val isShort: Boolean get() = !sizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
 
-    val posterWidth: Dp get() = if (wide) 196.dp else 168.dp
+    val posterWidth: Dp get() = if (isWide) 196.dp else 168.dp
     fun cardWidth(landscape: Boolean): Dp = if (landscape) posterWidth * 1.6f else posterWidth
 
     val heroHeight: Dp get() = (height * 0.6f).coerceAtMost(560.dp)

@@ -25,7 +25,7 @@ data class ServerPickerState(
     val accounts: List<Account> = emptyList(),
     val discovered: List<DiscoveredServer> = emptyList(),
     val address: String = "",
-    val busy: Boolean = false,
+    val isBusy: Boolean = false,
     val error: String? = null,
 ) {
     val canConnect: Boolean get() = address.isNotBlank()
@@ -76,7 +76,7 @@ class ServerPickerViewModel(
             is ServerPickerIntent.AddressChanged -> update { it.copy(address = intent.value, error = null) }
             ServerPickerIntent.Connect -> if (current.canConnect) connect(current.address)
             is ServerPickerIntent.ConnectDiscovered -> connect(intent.server.address)
-            is ServerPickerIntent.Pick -> if (!current.busy) {
+            is ServerPickerIntent.Pick -> if (!current.isBusy) {
                 val last = current.lastAccountFor(intent.server)
                 if (last != null) resume(intent.server, last.userId) else emit(ScreenEffect.SignIn(intent.server))
             }
@@ -85,24 +85,24 @@ class ServerPickerViewModel(
     }
 
     private fun connect(address: String) {
-        if (current.busy) return
-        update { it.copy(busy = true, error = null) }
+        if (current.isBusy) return
+        update { it.copy(isBusy = true, error = null) }
         launch {
             when (val result = add(address)) {
                 is Outcome.Success -> {
-                    update { it.copy(busy = false) }
+                    update { it.copy(isBusy = false) }
                     emit(ScreenEffect.SignIn(result.value))
                 }
-                is Outcome.Failure -> update { it.copy(busy = false, error = result.error.userMessage()) }
+                is Outcome.Failure -> update { it.copy(isBusy = false, error = result.error.userMessage()) }
             }
         }
     }
 
     private fun resume(server: Server, userId: UserId) {
-        update { it.copy(busy = true, error = null) }
+        update { it.copy(isBusy = true, error = null) }
         launch {
             restore(server.id, userId).onFailure { emit(ScreenEffect.SignIn(server)) }
-            update { it.copy(busy = false) }
+            update { it.copy(isBusy = false) }
         }
     }
 }

@@ -42,8 +42,8 @@ class ActiveSession internal constructor(
 
 sealed interface SessionEvent {
     data class SignedIn(val session: ActiveSession) : SessionEvent
-    /** Without [forgotAccount] the user is switching to another account on [server]. */
-    data class SignedOut(val server: Server, val forgotAccount: Boolean) : SessionEvent
+    /** Without [isAccountForgotten] the user is switching to another account on [server]. */
+    data class SignedOut(val server: Server, val isAccountForgotten: Boolean) : SessionEvent
     /** The server rejected our token. Presentation shows the sign-in flow once. */
     data class Unauthorized(val server: Server) : SessionEvent
 }
@@ -111,7 +111,7 @@ class SessionManager @Inject constructor(
             servers.remove(server.id)
             if (_active.value?.server?.id == server.id) {
                 _active.value = null
-                _events.value = SessionEvent.SignedOut(server, forgotAccount = true)
+                _events.value = SessionEvent.SignedOut(server, isAccountForgotten = true)
             }
             forgotten
         }

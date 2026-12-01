@@ -75,7 +75,7 @@ internal fun DetailScreen(vm: DetailViewModel, onBack: () -> Unit) {
             if (item == null || summary == null) {
                 item {
                     Box(Modifier.padding(padding)) {
-                        if (state.loading) Loading()
+                        if (state.isLoading) Loading()
                         else state.error?.let { ErrorLine(it, Modifier.padding(horizontal = HotaruDimens.gutter), onRetry = { vm.onIntent(DetailIntent.Retry) }) }
                     }
                 }
@@ -108,7 +108,7 @@ private fun DetailHeader(
     val layout = LocalWindowLayout.current
     HeroHeader(item) {
         Row(Modifier.padding(bar).padding(horizontal = HotaruDimens.gutter).padding(bottom = HotaruDimens.gutter), horizontalArrangement = Arrangement.spacedBy(HotaruDimens.gutter)) {
-            if (layout.wide && !item.hasLandscapeCard) {
+            if (layout.isWide && !item.hasLandscapeCard) {
                 ServerImage(item.images.primary, Modifier.width(layout.posterWidth).aspectRatio(cardAspectRatio(landscape = false)).clip(HotaruShapes.card), placeholderIcon = placeholderIcon(item.kind))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(HotaruDimens.lg)) {
@@ -156,7 +156,7 @@ private fun EpisodeRow(episode: Episode, onClick: () -> Unit) {
             Text(content.title, style = SpatialTheme.typography.headline3Strong, maxLines = 2, overflow = TextOverflow.Ellipsis)
             content.runtime?.let { Text(it, style = SpatialTheme.typography.body2, color = HotaruColors.TextSecondary) }
             episode.overview?.let {
-                Text(it, style = SpatialTheme.typography.body2, color = HotaruColors.TextSecondary, maxLines = if (layout.wide) 3 else 2, overflow = TextOverflow.Ellipsis)
+                Text(it, style = SpatialTheme.typography.body2, color = HotaruColors.TextSecondary, maxLines = if (layout.isWide) 3 else 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }

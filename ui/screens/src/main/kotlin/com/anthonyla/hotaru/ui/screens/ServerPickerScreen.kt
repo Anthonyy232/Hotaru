@@ -67,7 +67,7 @@ internal fun ServerPickerScreen(vm: ServerPickerViewModel) {
                         if (removing == server.id) {
                             ConfirmRemoveTile(server.removePrompt(), onRemove = { vm.onIntent(ServerPickerIntent.Remove(server)) }, onCancel = { removing = null })
                         } else {
-                            ListTile(SpatialIcons.Regular.Computer, server.name, server.baseUrl, enabled = !state.busy, onClick = { vm.onIntent(ServerPickerIntent.Pick(server)) }) {
+                            ListTile(SpatialIcons.Regular.Computer, server.name, server.baseUrl, enabled = !state.isBusy, onClick = { vm.onIntent(ServerPickerIntent.Pick(server)) }) {
                                 state.lastAccountFor(server)?.let { Text(it.name, style = SpatialTheme.typography.body2, color = HotaruColors.TextSecondary) }
                                 IconAction(SpatialIcons.Regular.Trash, server.removeLabel()) { removing = server.id }
                             }
@@ -80,7 +80,7 @@ internal fun ServerPickerScreen(vm: ServerPickerViewModel) {
         if (state.discovered.isNotEmpty()) {
             Section("Found on your network") {
                 Column(verticalArrangement = Arrangement.spacedBy(HotaruDimens.sm)) {
-                    state.discovered.forEach { d -> ListTile(icon = SpatialIcons.Regular.WifiOn, title = d.name, subtitle = d.address, enabled = !state.busy, onClick = { vm.onIntent(ServerPickerIntent.ConnectDiscovered(d)) }) }
+                    state.discovered.forEach { d -> ListTile(icon = SpatialIcons.Regular.WifiOn, title = d.name, subtitle = d.address, enabled = !state.isBusy, onClick = { vm.onIntent(ServerPickerIntent.ConnectDiscovered(d)) }) }
                 }
             }
         }
@@ -95,7 +95,7 @@ internal fun ServerPickerScreen(vm: ServerPickerViewModel) {
                 placeholder = "192.168.1.10:8096 or https://jellyfin.example.com",
                 keyboardType = KeyboardType.Uri,
             )
-            if (state.busy) Spinner()
+            if (state.isBusy) Spinner()
             else PrimaryTarget { PrimaryButton("Connect", { vm.onIntent(ServerPickerIntent.Connect) }, isEnabled = state.canConnect) }
         }
         state.error?.let { ErrorLine(it) }

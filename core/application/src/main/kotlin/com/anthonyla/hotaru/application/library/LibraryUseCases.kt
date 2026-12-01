@@ -60,7 +60,7 @@ class BrowseView @Inject constructor(private val sessions: SessionManager) {
     suspend operator fun invoke(view: LibraryView, sort: LibrarySort, unplayedOnly: Boolean, favoritesOnly: Boolean, startIndex: Int): Outcome<Page<MediaItem>> {
         val kinds = view.collectionType.browseKinds
         val query = ItemQuery(
-            parentId = view.id, kinds = kinds, recursive = kinds.isNotEmpty(),
+            parentId = view.id, kinds = kinds, isRecursive = kinds.isNotEmpty(),
             isPlayed = if (unplayedOnly) false else null,
             isFavorite = if (favoritesOnly) true else null,
             sort = sort, startIndex = startIndex, limit = PAGE_SIZE,
@@ -98,7 +98,7 @@ class LoadItemDetail @Inject constructor(private val sessions: SessionManager, p
                     when {
                         !item.isFolder -> emptyList()
                         item is Series -> library.seasons(item.id).getOrNull().orEmpty()
-                        else -> library.items(ItemQuery(parentId = item.id, recursive = false, limit = FOLDER_CHILDREN_LIMIT)).getOrNull()?.items.orEmpty()
+                        else -> library.items(ItemQuery(parentId = item.id, isRecursive = false, limit = FOLDER_CHILDREN_LIMIT)).getOrNull()?.items.orEmpty()
                     }
                 }
                 val episodes = async { if (item is Series) library.episodes(item.id).getOrNull().orEmpty() else emptyList() }

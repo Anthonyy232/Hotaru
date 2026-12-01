@@ -64,7 +64,7 @@ class AppShellModel @Inject constructor(
                     is SessionEvent.SignedIn -> { backStack.replaceAll(Route.Home); refreshViews() }
                     is SessionEvent.SignedOut -> {
                         backStack.replaceAll(Route.ServerPicker)
-                        if (!event.forgotAccount) handle(ScreenEffect.SignIn(event.server))
+                        if (!event.isAccountForgotten) handle(ScreenEffect.SignIn(event.server))
                     }
                     is SessionEvent.Unauthorized -> { backStack.replaceAll(Route.ServerPicker); handle(ScreenEffect.SignIn(event.server)) }
                 }
@@ -89,7 +89,7 @@ class AppShellModel @Inject constructor(
             is ScreenEffect.SignIn -> backStack.push(Route.SignIn(effect.server))
             // A Play while one starts is a double tap.
             is ScreenEffect.Play -> if (starting?.isActive != true) starting = scope.launch {
-                playback.play(PlaybackRequest(effect.item, startAt = if (effect.fromStart) Ticks.ZERO else null), effect.queue)
+                playback.play(PlaybackRequest(effect.item, startAt = if (effect.isFromStart) Ticks.ZERO else null), effect.queue)
                     .onFailure { notice("Can't play", it.userMessage()) }
             }
         }

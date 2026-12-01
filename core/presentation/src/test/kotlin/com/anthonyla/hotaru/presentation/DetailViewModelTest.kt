@@ -87,22 +87,22 @@ class DetailViewModelTest {
     fun `a failed detail load can be retried, and a failed favorite says why`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        h.fake.failNetwork = true
+        h.fake.isOffline = true
         val vm = detailViewModel(h, Fixtures.auroraDrift.id)
         runCurrent()
         assertEquals(OFFLINE_MESSAGE, vm.state.value.error)
 
-        h.fake.failNetwork = false
+        h.fake.isOffline = false
         vm.onIntent(DetailIntent.Retry)
         runCurrent()
         assertEquals(Fixtures.auroraDrift.id, vm.state.value.item?.id)
         assertFalse(vm.state.value.isFavorite)
 
-        h.fake.failNetwork = true
+        h.fake.isOffline = true
         vm.onIntent(DetailIntent.ToggleFavorite)
         runCurrent()
         assertEquals(OFFLINE_MESSAGE, vm.state.value.userDataError)
-        h.fake.failNetwork = false
+        h.fake.isOffline = false
         vm.onIntent(DetailIntent.ToggleFavorite)
         runCurrent()
         assertNull(vm.state.value.userDataError)

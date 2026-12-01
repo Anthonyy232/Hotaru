@@ -35,7 +35,7 @@ class HomeViewModelTest {
         runCurrent()
 
         assertTrue(cancelled)
-        assertFalse(vm.state.value.loading)
+        assertFalse(vm.state.value.isLoading)
         assertEquals(Fixtures.auroraDrift.id, vm.state.value.hero?.item?.id)
     }
 
@@ -44,14 +44,14 @@ class HomeViewModelTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         // The server drops right after listing the libraries.
-        h.fake.views = { Fixtures.views.also { h.fake.failNetwork = true } }
+        h.fake.views = { Fixtures.views.also { h.fake.isOffline = true } }
         val vm = homeViewModel(h)
         runCurrent()
         assertEquals(OFFLINE_MESSAGE, vm.state.value.error)
         assertFalse(vm.state.value.showEmpty)
 
         h.fake.views = { Fixtures.views }
-        h.fake.failNetwork = false
+        h.fake.isOffline = false
         h.fake.events.emit(ServerEvent.Connection(isConnected = true))
         runCurrent()
         assertNull(vm.state.value.error)
@@ -97,7 +97,7 @@ class HomeViewModelTest {
         assertTrue(vm.state.value.showLoading)
         runCurrent()
         vm.onIntent(HomeIntent.Retry)
-        assertTrue(vm.state.value.loading)
+        assertTrue(vm.state.value.isLoading)
         assertFalse(vm.state.value.showLoading)
     }
 }

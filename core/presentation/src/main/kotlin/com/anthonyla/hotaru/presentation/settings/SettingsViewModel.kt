@@ -34,7 +34,7 @@ object SettingsOptions {
 
 sealed interface SettingsIntent {
     data class Update(val transform: (Settings) -> Settings) : SettingsIntent
-    data class SignOut(val forget: Boolean) : SettingsIntent
+    data class SignOut(val forgetAccount: Boolean) : SettingsIntent
 }
 
 @AssistedInject
@@ -58,7 +58,7 @@ class SettingsViewModel(
     override fun onIntent(intent: SettingsIntent) {
         when (intent) {
             is SettingsIntent.Update -> launch { store.update(intent.transform) }
-            is SettingsIntent.SignOut -> launch { sessions.active.value?.let { sessions.signOut(it, intent.forget) } }
+            is SettingsIntent.SignOut -> launch { sessions.active.value?.let { sessions.signOut(it, intent.forgetAccount) } }
         }
     }
 }

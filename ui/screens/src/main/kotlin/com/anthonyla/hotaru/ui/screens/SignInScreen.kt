@@ -102,7 +102,7 @@ internal fun SignInScreen(vm: SignInViewModel, onBack: () -> Unit) {
                     }
                     TextInput(state.password, "Password", { vm.onIntent(SignInIntent.PasswordChanged(it)) }, { vm.onIntent(SignInIntent.Submit) }, Modifier.fillMaxWidth(), keyboardType = KeyboardType.Password)
                     Row(horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap), verticalAlignment = Alignment.CenterVertically) {
-                        if (state.busy) Spinner()
+                        if (state.isBusy) Spinner()
                         else PrimaryTarget { PrimaryButton("Sign in", { vm.onIntent(SignInIntent.Submit) }, isEnabled = state.canSubmit) }
                         if (state.canUseQuickConnect) SecondaryButton("Use Quick Connect", { vm.onIntent(SignInIntent.UseQuickConnect) })
                     }

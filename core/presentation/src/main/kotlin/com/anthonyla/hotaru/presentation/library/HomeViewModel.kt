@@ -42,13 +42,13 @@ data class Hero(val item: MediaItem) {
 private fun List<HomeRow>.hero(): Hero? = asSequence().flatMap { it.items.asSequence() }.firstOrNull { it.images.backdrop != null }?.let(::Hero)
 
 data class HomeState(
-    val loading: Boolean = true,
+    val isLoading: Boolean = true,
     val rows: List<HomeRowState> = emptyList(),
     val hero: Hero? = null,
     val error: String? = null,
 ) {
-    val showLoading: Boolean get() = loading && rows.isEmpty()
-    val showEmpty: Boolean get() = !loading && rows.isEmpty() && error == null
+    val showLoading: Boolean get() = isLoading && rows.isEmpty()
+    val showEmpty: Boolean get() = !isLoading && rows.isEmpty() && error == null
 }
 
 sealed interface HomeIntent {
@@ -99,12 +99,12 @@ class HomeViewModel(
     }
 
     private fun refresh(silent: Boolean = false) {
-        if (!silent) update { it.copy(loading = true, error = null) }
+        if (!silent) update { it.copy(isLoading = true, error = null) }
         refreshJob?.cancel()
         refreshJob = launch {
             when (val r = loadHome()) {
-                is Outcome.Success -> update { it.copy(loading = false, rows = r.value.map { row -> row.toState() }, hero = r.value.hero(), error = null) }
-                is Outcome.Failure -> update { it.copy(loading = false, error = r.error.userMessage()) }
+                is Outcome.Success -> update { it.copy(isLoading = false, rows = r.value.map { row -> row.toState() }, hero = r.value.hero(), error = null) }
+                is Outcome.Failure -> update { it.copy(isLoading = false, error = r.error.userMessage()) }
             }
         }
     }

@@ -45,11 +45,11 @@ enum class SubtitleSize(val scale: Float) { Small(0.75f), Medium(1f), Large(1.4f
 data class Settings(
     val maxStreamingBitrate: Int = 120_000_000,
     val audioMode: AudioMode = AudioMode.DownmixStereo,
-    val forceSdr: Boolean = false,
+    val isSdrForced: Boolean = false,
     val introAction: SegmentAction = SegmentAction.Prompt,
     val outroAction: SegmentAction = SegmentAction.Prompt,
     val recapAction: SegmentAction = SegmentAction.Prompt,
-    val autoplayNext: Boolean = true,
+    val isAutoplayEnabled: Boolean = true,
     val subtitleSize: SubtitleSize = SubtitleSize.Medium,
     val librarySort: LibrarySort = LibrarySort.Name,
     val cinemaScreenWidthMeters: Float = 4.0f,

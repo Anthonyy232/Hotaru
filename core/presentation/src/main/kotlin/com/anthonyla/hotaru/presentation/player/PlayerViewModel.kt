@@ -48,7 +48,7 @@ import kotlin.time.DurationUnit
 enum class PlayAction(val label: String) { Retry("Retry"), Pause("Pause"), Play("Play") }
 
 /** A row in the track picker and what choosing it does. */
-data class TrackOption(val label: String, val selected: Boolean, val intent: PlayerIntent)
+data class TrackOption(val label: String, val isSelected: Boolean, val intent: PlayerIntent)
 
 data class PlayerUiState(
     /** The last plan played; it stays while the controls fade out. */
@@ -60,7 +60,7 @@ data class PlayerUiState(
     val tracks: PlayableTracks = PlayableTracks(),
     val pickable: PickableStreams = PickableStreams(),
     val selectedTracks: TrackSelection? = null,
-    val controlsVisible: Boolean = true,
+    val showControls: Boolean = true,
     val extras: PlaybackExtras = PlaybackExtras(),
     val activeSegment: MediaSegment? = null,
     val stage: StageState,
@@ -71,7 +71,7 @@ data class PlayerUiState(
     /** Why the last track change or retry failed; what played keeps playing, and the next restart that works clears it. */
     val restartError: String? = null,
     /** The viewer is moving or resizing the cinema screen. */
-    val screenHeld: Boolean = false,
+    val isScreenHeld: Boolean = false,
     val speed: Float = 1f,
     val subtitleDelay: Duration = Duration.ZERO,
 ) {
@@ -181,7 +181,7 @@ sealed interface PlayerIntent {
     /** The size slider, 0..1 like [PlayerUiState.screenSizeFraction]. */
     data class ResizeScreen(val fraction: Float) : PlayerIntent
     /** The cinema screen was grabbed to move or resize it, or let go. */
-    data class ScreenHeld(val held: Boolean) : PlayerIntent
+    data class ScreenHeld(val isHeld: Boolean) : PlayerIntent
     /** A hand resize of the screen in the cinema finished at this width. */
     data class ScreenResized(val widthMeters: Float) : PlayerIntent
     data class SetEnvironment(val environment: Environment) : PlayerIntent
@@ -190,7 +190,7 @@ sealed interface PlayerIntent {
     /** Back to the window; content that needs immersive stops instead. */
     data object ExitImmersive : PlayerIntent
     /** The headset came off or went back on: taking it off pauses, and putting it on resumes only what that paused. */
-    data class HeadsetWorn(val worn: Boolean) : PlayerIntent
+    data class HeadsetWorn(val isWorn: Boolean) : PlayerIntent
 }
 
 @Singleton
@@ -208,17 +208,17 @@ class PlayerViewModel @Inject constructor(
         launch {
             stage.state.collect { s ->
                 val immersive = s.isImmersive
-                update { it.copy(stage = s, showCinemaSettings = it.showCinemaSettings && immersive, screenHeld = it.screenHeld && immersive) }
+                update { it.copy(stage = s, showCinemaSettings = it.showCinemaSettings && immersive, isScreenHeld = it.isScreenHeld && immersive) }
             }
         }
         launch {
             // Paired so a session isn't bound again when the start that made it finishes.
-            combine(playback.current, playback.startingNext) { session, starting -> session to (session == null && starting) }
+            combine(playback.current, playback.isStartingNext) { session, starting -> session to (session == null && starting) }
                 .distinctUntilChanged()
-                .collectLatest { (session, startingNext) ->
+                .collectLatest { (session, isStartingNext) ->
                     when {
                         session != null -> bind(session)
-                        startingNext -> update { it.copy(playerState = PlayerState.Loading) }
+                        isStartingNext -> update { it.copy(playerState = PlayerState.Loading) }
                         else -> update { it.copy(playerState = PlayerState.Idle) }
                     }
                 }
@@ -226,7 +226,7 @@ class PlayerViewModel @Inject constructor(
         launch { playback.tuning.collect { t -> update { it.copy(speed = t.speed, subtitleDelay = t.subtitleDelay) } } }
         launch {
             combine(state.map { it.autoHides }.distinctUntilChanged(), inputs) { autoHides, _ -> autoHides }
-                .collectLatest { autoHides -> if (autoHides) { delay(CONTROLS_HIDE_DELAY); update { it.copy(controlsVisible = false) } } }
+                .collectLatest { autoHides -> if (autoHides) { delay(CONTROLS_HIDE_DELAY); update { it.copy(showControls = false) } } }
         }
     }
 
@@ -234,7 +234,7 @@ class PlayerViewModel @Inject constructor(
         update {
             it.copy(
                 plan = session.plan,
-                controlsVisible = true,
+                showControls = true,
                 showTrackPicker = false,
                 showCinemaSettings = false,
                 scrubPosition = null,
@@ -249,7 +249,7 @@ class PlayerViewModel @Inject constructor(
                 val failed = snap.state is PlayerState.Error && it.playerState !is PlayerState.Error
                 it.copy(
                     playerState = snap.state, position = snap.position, duration = snap.duration, buffered = snap.buffered, tracks = snap.tracks,
-                    pickable = pickable, selectedTracks = selection, extras = extras, activeSegment = seg, controlsVisible = it.controlsVisible || failed,
+                    pickable = pickable, selectedTracks = selection, extras = extras, activeSegment = seg, showControls = it.showControls || failed,
                 )
             }
         }.collect()
@@ -268,7 +268,7 @@ class PlayerViewModel @Inject constructor(
                 if (current.playAction == PlayAction.Retry) launch { playback.retry().onFailure(::showRestartError) } else playback.togglePlayPause()
                 showControls()
             }
-            PlayerIntent.ToggleControls -> if (current.controlsVisible) hideControls() else showControls()
+            PlayerIntent.ToggleControls -> if (current.showControls) hideControls() else showControls()
             is PlayerIntent.SeekTo -> { current.duration?.let { player?.seekTo(it * intent.fraction) }; showControls() }
             is PlayerIntent.Scrub -> { update { st -> st.copy(scrubPosition = intent.fraction?.let { f -> st.duration?.let { it * f } }) }; if (intent.fraction != null) showControls() }
             is PlayerIntent.SeekBy -> { player?.seekBy(intent.delta); showControls() }
@@ -281,13 +281,13 @@ class PlayerViewModel @Inject constructor(
             is PlayerIntent.LiftSubtitles -> playback.setSubtitleLift(intent.fraction)
             PlayerIntent.SkipSegment -> session?.skipActiveSegment()
             is PlayerIntent.ResizeScreen -> setCinema { it.copy(cinemaScreenWidthMeters = ScreenGeometry.MIN_WIDTH_METERS + intent.fraction * SCREEN_WIDTH_SPAN) }
-            is PlayerIntent.ScreenHeld -> update { it.copy(screenHeld = intent.held) }
+            is PlayerIntent.ScreenHeld -> update { it.copy(isScreenHeld = intent.isHeld) }
             is PlayerIntent.ScreenResized -> setCinema { it.copy(cinemaScreenWidthMeters = intent.widthMeters) }
             is PlayerIntent.SetEnvironment -> setCinema { it.copy(cinemaEnvironment = intent.environment) }
             PlayerIntent.Stop -> launch { playback.stop() }
             PlayerIntent.WatchInImmersive -> launch { playback.setImmersive(true) }
             PlayerIntent.ExitImmersive -> launch { playback.setImmersive(false) }
-            is PlayerIntent.HeadsetWorn -> playback.setWorn(intent.worn)
+            is PlayerIntent.HeadsetWorn -> playback.setWorn(intent.isWorn)
         }
     }
 
@@ -295,10 +295,10 @@ class PlayerViewModel @Inject constructor(
 
     private fun setCinema(transform: (Settings) -> Settings) = launch { settings.update(transform) }
 
-    private fun hideControls() = update { it.copy(controlsVisible = false, showTrackPicker = false, showCinemaSettings = false) }
+    private fun hideControls() = update { it.copy(showControls = false, showTrackPicker = false, showCinemaSettings = false) }
 
     private fun showControls() {
-        update { it.copy(controlsVisible = true) }
+        update { it.copy(showControls = true) }
         restartHideWait()
     }
 
@@ -307,4 +307,4 @@ class PlayerViewModel @Inject constructor(
 
 /** Shown controls hide after a quiet spell, but only while playback runs and nothing holds them up. */
 private val PlayerUiState.autoHides: Boolean
-    get() = controlsVisible && isPlaying && !showTrackPicker && !showCinemaSettings && scrubPosition == null && !screenHeld
+    get() = showControls && isPlaying && !showTrackPicker && !showCinemaSettings && scrubPosition == null && !isScreenHeld

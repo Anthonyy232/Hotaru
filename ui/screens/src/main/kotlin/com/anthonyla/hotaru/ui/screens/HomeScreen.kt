@@ -53,7 +53,7 @@ private fun HomeHero(hero: Hero, onPlay: () -> Unit, onDetails: () -> Unit) {
             Text(summary.title, style = headline(), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = HotaruDimens.readingWidth))
             MetaLine(summary)
             hero.item.overview?.let {
-                Text(it, style = SpatialTheme.typography.body1, maxLines = if (layout.short) 2 else 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = HotaruDimens.readingWidth))
+                Text(it, style = SpatialTheme.typography.body1, maxLines = if (layout.isShort) 2 else 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = HotaruDimens.readingWidth))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap), modifier = Modifier.padding(top = HotaruDimens.sm)) {
                 hero.playLabel?.let { PrimaryTarget { PrimaryButton(it, onPlay, leading = { Icon(SpatialIcons.Regular.Play, null) }) } }

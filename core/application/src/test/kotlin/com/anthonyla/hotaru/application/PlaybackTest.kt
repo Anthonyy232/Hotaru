@@ -61,7 +61,7 @@ class PlaybackTest {
         assertTrue(h.fake.pings.isEmpty(), "direct play never pings")
 
         h.playback.stop()
-        assertTrue(player.released)
+        assertTrue(player.isReleased)
         assertNull(h.stage.state.value.playing)
         assertNull(h.playback.current.value)
         assertEquals("progress", h.fake.reports.last().first, "closing doesn't wait for the server")
@@ -103,7 +103,7 @@ class PlaybackTest {
 
         assertNull(h.sessions.active.value)
         assertTrue(h.secure.map.isEmpty())
-        assertTrue(h.players.last.released)
+        assertTrue(h.players.last.isReleased)
         assertNull(h.playback.current.value)
         assertNull(h.stage.state.value.playing)
     }
@@ -118,7 +118,7 @@ class PlaybackTest {
 
         h.signIn(server, "Quest", "quest").getOrThrow()
         runCurrent()
-        assertTrue(first.released)
+        assertTrue(first.isReleased)
         assertNull(h.playback.current.value)
 
         h.playback.play(PlaybackRequest(Fixtures.neonTide)).getOrThrow()
@@ -126,11 +126,11 @@ class PlaybackTest {
         h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
         val replacement = h.players.last
         runCurrent()
-        assertFalse(replacement.released)
+        assertFalse(replacement.isReleased)
 
         h.signOut(forgetAccount = false)
         runCurrent()
-        assertTrue(replacement.released)
+        assertTrue(replacement.isReleased)
         assertNull(h.playback.current.value)
         assertNull(h.stage.state.value.playing)
     }
@@ -190,7 +190,7 @@ class PlaybackTest {
         h.stage.surfaceDestroyed(window)
         assertEquals(cinema, player.target)
         assertSame(player, h.players.last)
-        assertFalse(player.released)
+        assertFalse(player.isReleased)
 
         h.stage.surfaceDestroyed(cinema)
         h.playback.setImmersive(false)
@@ -206,7 +206,7 @@ class PlaybackTest {
         assertEquals(cinema, h.players.last.target)
         assertEquals(window, player.target, "the released player gets no more surfaces")
         h.playback.setImmersive(false)
-        assertTrue(h.players.last.released)
+        assertTrue(h.players.last.isReleased)
         assertNull(h.playback.current.value)
         assertNull(h.stage.state.value.playing)
     }
@@ -215,7 +215,7 @@ class PlaybackTest {
     fun `paused server streams are pinged so the transcode stays alive`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        h.fake.directPlay = false
+        h.fake.supportsDirectPlay = false
         h.playback.play(PlaybackRequest(Fixtures.neonTide)).getOrThrow()
         runCurrent()
         h.players.last.pause()
@@ -277,7 +277,7 @@ class PlaybackTest {
         runCurrent()
         endPlayback()
         assertEquals(e2.id, assertNotNull(h.playback.current.value).plan.item.id)
-        assertTrue(first.released)
+        assertTrue(first.isReleased)
         assertEquals(false, h.stage.state.value.playing?.isImmersive)
 
         first.state.value = PlayerState.Paused; runCurrent()
@@ -291,7 +291,7 @@ class PlaybackTest {
         h.playback.play(PlaybackRequest(e0)).getOrThrow()
         endPlayback()
         assertEquals(e1.id, assertNotNull(h.playback.current.value).plan.item.id)
-        h.settings.update { it.copy(autoplayNext = false) }
+        h.settings.update { it.copy(isAutoplayEnabled = false) }
         endPlayback()
         assertNull(h.playback.current.value)
         assertNull(h.stage.state.value.playing)
@@ -299,14 +299,14 @@ class PlaybackTest {
         h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
         h.playback.next(); runCurrent()
         assertEquals(Fixtures.auroraDrift.id, assertNotNull(h.playback.current.value).plan.item.id, "a remote Next with nothing to follow keeps playing")
-        assertFalse(h.players.last.released)
+        assertFalse(h.players.last.isReleased)
     }
 
     @Test
     fun `speed, subtitle delay and volume last through a retry, a server stream's track change and the next episode, and a new playback starts without them`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        h.fake.directPlay = false
+        h.fake.supportsDirectPlay = false
         val (e0, e1) = Fixtures.episodes
         h.playback.play(PlaybackRequest(e0)).getOrThrow()
         h.playback.setSpeed(1.5f)
@@ -344,7 +344,7 @@ class PlaybackTest {
         val direct = h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow().plan
         assertEquals(listOf(1, 2), direct.deliveredAudio.map { it.index })
         assertEquals(listOf(4, 3), direct.playerSubtitles.map { it.index })
-        h.fake.directPlay = false
+        h.fake.supportsDirectPlay = false
         val stream = h.playback.play(PlaybackRequest(Fixtures.auroraDrift, audioStreamIndex = 2)).getOrThrow().plan
         assertEquals(listOf(2), stream.deliveredAudio.map { it.index })
     }
@@ -425,7 +425,7 @@ class PlaybackTest {
     fun `retry after a player error starts the item over where it stopped with the same tracks`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        h.fake.directPlay = false
+        h.fake.supportsDirectPlay = false
         h.playback.play(PlaybackRequest(Fixtures.neonTide, audioStreamIndex = 2, subtitles = SubtitleChoice.Stream(3))).getOrThrow()
         val failed = h.players.last
         failed.position.value = 7.minutes.ticks
@@ -433,7 +433,7 @@ class PlaybackTest {
 
         h.playback.retry().getOrThrow()
         val retried = h.players.last
-        assertTrue(failed.released)
+        assertTrue(failed.isReleased)
         assertEquals(7.minutes.ticks, retried.plan.startAt)
         assertEquals(2, retried.plan.audioStreamIndex)
         assertEquals(3, retried.plan.subtitleStreamIndex)
@@ -444,7 +444,7 @@ class PlaybackTest {
     fun `track change on a server stream re-prepares at the current position`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        h.fake.directPlay = false
+        h.fake.supportsDirectPlay = false
         h.playback.play(PlaybackRequest(Fixtures.neonTide)).getOrThrow()
         val first = h.players.last
         runCurrent()
@@ -549,9 +549,9 @@ class PlaybackTest {
         h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
         val player = h.players.last
         h.playback.setWorn(false)
-        h.fake.failNetwork = true
+        h.fake.isOffline = true
         assertIs<Outcome.Failure>(h.playback.play(PlaybackRequest(Fixtures.neonTide)))
-        h.fake.failNetwork = false
+        h.fake.isOffline = false
 
         h.playback.setWorn(true)
         assertIs<PlayerState.Playing>(player.state.value)
@@ -585,7 +585,7 @@ class PlaybackTest {
     fun `a held server stream restarts held for a track change and plays when the headset is back on`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        h.fake.directPlay = false
+        h.fake.supportsDirectPlay = false
         h.playback.play(PlaybackRequest(Fixtures.neonTide)).getOrThrow()
         h.playback.setWorn(false)
         h.playback.selectAudio(2).getOrThrow()
@@ -636,7 +636,7 @@ class PlaybackTest {
         h.fake.episodesDelay = 1.seconds
         h.players.last.state.value = PlayerState.Ended
         runCurrent()
-        assertTrue(h.playback.startingNext.value)
+        assertTrue(h.playback.isStartingNext.value)
         assertNotNull(h.playback.current.value, "still looking up")
 
         h.playback.setWorn(false)
@@ -658,7 +658,7 @@ class PlaybackTest {
         h.playback.pause()
         h.fake.episodesDelay = 1.seconds
         h.playback.next(); runCurrent()
-        assertTrue(h.playback.startingNext.value)
+        assertTrue(h.playback.isStartingNext.value)
 
         h.playback.setWorn(false)
         advanceTimeBy(1.seconds); runCurrent()

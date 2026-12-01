@@ -40,7 +40,7 @@ class PreparePlayback @Inject constructor(
 
         val prefs = settings.settings.value
         val caps = capabilitiesProvider.capabilities()
-            .let { if (prefs.forceSdr) it.withoutHdr() else it }
+            .let { if (prefs.isSdrForced) it.withoutHdr() else it }
             // The server transcodes multichannel audio to stereo instead of the device downmixing it.
             .let { if (prefs.audioMode == AudioMode.ServerStereoAac) it.copy(maxAudioChannels = 2) else it }
         val startAt = request.startAt ?: ResumePolicy.resumePoint(item) ?: Ticks.ZERO

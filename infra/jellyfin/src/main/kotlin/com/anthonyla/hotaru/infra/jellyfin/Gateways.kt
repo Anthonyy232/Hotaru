@@ -161,7 +161,7 @@ internal class JellyfinLibraryGateway(private val api: ApiClient) : LibraryGatew
             GetItemsRequest(
                 parentId = query.parentId?.uuid(),
                 includeItemTypes = query.kinds.map(Mappers::sdkKind).ifEmpty { null },
-                recursive = query.recursive,
+                recursive = query.isRecursive,
                 isPlayed = query.isPlayed,
                 isFavorite = query.isFavorite,
                 sortBy = sortBy,

@@ -142,10 +142,10 @@ class AuthAndServersTest {
         var outcome: Outcome<*>? = null
         val job = launch { outcome = h.quickConnect(server, code) }
         advanceTimeBy(12.seconds)
-        h.fake.failNetwork = true
+        h.fake.isOffline = true
         advanceTimeBy(12.seconds)
         assertNull(outcome)
-        h.fake.failNetwork = false
+        h.fake.isOffline = false
         h.fake.quickConnectState = QuickConnectState.Authorized.success()
         advanceTimeBy(5.seconds)
         job.join()
@@ -178,9 +178,9 @@ class AuthAndServersTest {
         assertNotNull(h.sessions.active.value)
 
         h.signOut(forgetAccount = false)
-        h.fake.failNetwork = true
+        h.fake.isOffline = true
         assertIs<Outcome.Success<*>>(h.restoreSession())
-        h.fake.failNetwork = false
+        h.fake.isOffline = false
 
         h.fake.validTokens.clear()
         h.signOut(forgetAccount = false)
@@ -234,7 +234,7 @@ class AuthAndServersTest {
         val server = h.signedIn()
         val account = checkNotNull(h.sessions.active.value).account
         h.cache.put(server.id, account.userId, Fixtures.auroraDrift)
-        h.fake.failNetwork = true
+        h.fake.isOffline = true
         h.signOut(forgetAccount = true)
         assertNull(h.sessions.active.value)
         assertTrue(h.secure.map.isEmpty())
@@ -317,7 +317,7 @@ class AuthAndServersTest {
     fun `removing an unreachable server still forgets it locally`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val server = h.signedIn()
-        h.fake.failNetwork = true
+        h.fake.isOffline = true
 
         h.sessions.removeServer(server)
 
@@ -334,7 +334,7 @@ class AuthAndServersTest {
         h.sessions.removeServer(server)
 
         assertNull(h.sessions.active.value)
-        assertEquals(SessionEvent.SignedOut(server, forgotAccount = true), h.sessions.events.value)
+        assertEquals(SessionEvent.SignedOut(server, isAccountForgotten = true), h.sessions.events.value)
         assertIs<AppError.Unauthorized>(assertIs<Outcome.Failure>(h.restoreSession()).error)
     }
 

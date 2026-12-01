@@ -87,24 +87,24 @@ class RoomStoresTest {
     @Test
     fun `settings from another build keep what still fits and default the rest`() = runTest {
         val db = inMemory()
-        db.preferences().put(PreferenceEntity("settings", """{"audioMode":"Removed","autoplayNext":false,"cinemaScreenWidthMeters":6.5,"removedField":1}"""))
+        db.preferences().put(PreferenceEntity("settings", """{"audioMode":"Removed","isAutoplayEnabled":false,"cinemaScreenWidthMeters":6.5,"removedField":1}"""))
 
         val settings = RoomSettingsStore(db.preferences()).settings.value
 
-        assertEquals(Settings(autoplayNext = false, cinemaScreenWidthMeters = 6.5f), settings)
+        assertEquals(Settings(isAutoplayEnabled = false, cinemaScreenWidthMeters = 6.5f), settings)
         db.close()
     }
 
     @Test
     fun `settings that cannot be read load as defaults and are replaced by the next change`() = runTest {
         val db = inMemory()
-        for (row in listOf("""{"autoplayNext":fa""", """{"autoplayNext":"yes","cinemaScreenWidthMeters":6.5}""")) {
+        for (row in listOf("""{"isAutoplayEnabled":fa""", """{"isAutoplayEnabled":"yes","cinemaScreenWidthMeters":6.5}""")) {
             db.preferences().put(PreferenceEntity("settings", row))
             val store = RoomSettingsStore(db.preferences())
             assertEquals(Settings(), store.settings.value)
 
-            store.update { it.copy(autoplayNext = false) }
-            assertEquals(Settings(autoplayNext = false), RoomSettingsStore(db.preferences()).settings.value)
+            store.update { it.copy(isAutoplayEnabled = false) }
+            assertEquals(Settings(isAutoplayEnabled = false), RoomSettingsStore(db.preferences()).settings.value)
         }
         db.close()
     }

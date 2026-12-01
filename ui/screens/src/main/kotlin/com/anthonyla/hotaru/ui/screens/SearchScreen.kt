@@ -49,7 +49,7 @@ internal fun SearchScreen(vm: SearchViewModel) {
                     // Results follow the typing, so the keyboard's search key has nothing left to do.
                     onQuerySubmit = {},
                 )
-                if (state.searching) Spinner()
+                if (state.isSearching) Spinner()
             }
         },
     ) { padding ->

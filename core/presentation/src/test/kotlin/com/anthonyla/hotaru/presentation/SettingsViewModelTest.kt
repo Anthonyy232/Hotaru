@@ -37,7 +37,7 @@ class SettingsViewModelTest {
         val h = ApplicationHarness(backgroundScope)
         val vm = settingsViewModel(h)
         h.signedIn()
-        vm.onIntent(SettingsIntent.SignOut(forget = false))
+        vm.onIntent(SettingsIntent.SignOut(forgetAccount = false))
         runCurrent()
         assertNull(h.sessions.active.value)
         assertNull(vm.state.value.account)
@@ -45,7 +45,7 @@ class SettingsViewModelTest {
         assertEquals(1, h.secure.map.size)
 
         h.restoreSession().getOrThrow()
-        vm.onIntent(SettingsIntent.SignOut(forget = true))
+        vm.onIntent(SettingsIntent.SignOut(forgetAccount = true))
         runCurrent()
         assertNull(h.sessions.active.value)
         assertEquals(0, h.accounts.size)

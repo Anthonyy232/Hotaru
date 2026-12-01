@@ -70,13 +70,13 @@ class FakeServer {
     val reports = mutableListOf<Pair<String, PlaybackReport>>()
     val pings = mutableListOf<PlaySessionId>()
     val events = MutableSharedFlow<ServerEvent>(extraBufferCapacity = 32)
-    var directPlay = true
-    /** What playback info answers for an item; by default its one local source, direct played as [directPlay] says, else streamed. */
+    var supportsDirectPlay = true
+    /** What playback info answers for an item; by default its one local source, direct played as [supportsDirectPlay] says, else streamed. */
     var playbackInfo: (MediaItem) -> PlaybackInfoResult = { item ->
-        PlaybackInfoResult.Playable(listOf(Fixtures.source(item, directPlay = directPlay)), PlaySessionId("ps-${item.id.value}"))
+        PlaybackInfoResult.Playable(listOf(Fixtures.source(item, directPlay = supportsDirectPlay)), PlaySessionId("ps-${item.id.value}"))
     }
-    var failNetwork = false
-    var failNextUp = false
+    var isOffline = false
+    var isNextUpFailing = false
     var lastPlaybackInfo: PlaybackInfoRequest? = null
     var views: suspend () -> List<LibraryView> = { Fixtures.views }
     var playbackInfoDelay = Duration.ZERO
@@ -111,7 +111,7 @@ private class FakeError(val error: AppError) : Exception()
 private fun fail(error: AppError): Nothing = throw FakeError(error)
 
 private inline fun <T> FakeServer.call(block: () -> T): Outcome<T> {
-    if (failNetwork) return AppError.Network("fake offline").failure()
+    if (isOffline) return AppError.Network("fake offline").failure()
     return try {
         block().success()
     } catch (e: FakeError) {
@@ -166,7 +166,7 @@ private class FakeServerConnection(
         override suspend fun items(query: ItemQuery): Outcome<Page<MediaItem>> = authed {
             var list = fake.items.values.asSequence()
             query.parentId?.let { pid ->
-                list = if (query.recursive) list.filter { ancestorOf(it, pid) } else list.filter { fake.parents[it.id] == pid }
+                list = if (query.isRecursive) list.filter { ancestorOf(it, pid) } else list.filter { fake.parents[it.id] == pid }
             }
             if (query.kinds.isNotEmpty()) list = list.filter { it.kind in query.kinds }
             query.isFavorite?.let { fav -> list = list.filter { it.isFavorite == fav } }
@@ -182,7 +182,7 @@ private class FakeServerConnection(
         override suspend fun item(id: ItemId): Outcome<MediaItem> = authed { fake.items[id] ?: fail(AppError.NotFound) }
         override suspend fun resume(limit: Int): Outcome<List<MediaItem>> = authed { fake.items.values.filter { it.userData?.resumePosition != null }.take(limit) }
         override suspend fun nextUp(limit: Int): Outcome<List<MediaItem>> = authed {
-            if (fake.failNextUp) fail(AppError.Network("fake next up"))
+            if (fake.isNextUpFailing) fail(AppError.Network("fake next up"))
             fake.items.values.filterIsInstance<Episode>().filterNot { it.isPlayed }.sortedBy { it.indexNumber }.take(1)
         }
         override suspend fun latest(viewId: ItemId, limit: Int): Outcome<List<MediaItem>> = authed { fake.items.values.filter { fake.parents[it.id] == viewId }.take(limit) }
