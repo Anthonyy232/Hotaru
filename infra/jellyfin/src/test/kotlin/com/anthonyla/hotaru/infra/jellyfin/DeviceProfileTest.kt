@@ -22,6 +22,25 @@ class DeviceProfileTest {
     }
 
     @Test
+    fun `codec lists keep their order and only name what the device decodes`() {
+        val profile = JellyfinDeviceProfile.build(caps, "Hotaru")
+        val direct = profile.directPlayProfiles.single()
+        assertEquals("h264,hevc,av1,vp9,mpeg2video", direct.videoCodec)
+        assertEquals("aac,ac3,eac3,ac4,opus,flac,mp3,vorbis,dts,truehd,pcm_s16le,pcm_s24le", direct.audioCodec)
+        val transcode = profile.transcodingProfiles.single { it.container == "mp4" }
+        assertEquals("hevc,h264", transcode.videoCodec)
+        assertEquals("aac,mp3,ac3,eac3,opus,flac", transcode.audioCodec)
+        assertEquals(listOf("h264", "hevc", "av1", "vp9", "mpeg2video"), profile.codecProfiles.filter { it.type == CodecType.VIDEO }.map { it.codec })
+
+        val lean = JellyfinDeviceProfile.build(
+            caps.copy(videoCodecs = caps.videoCodecs.filter { it.codec != "h264" }, audioCodecs = caps.audioCodecs - "flac"),
+            "Hotaru",
+        )
+        assertEquals("hevc", lean.transcodingProfiles.single { it.container == "mp4" }.videoCodec)
+        assertEquals("aac,mp3,ac3,eac3,opus", lean.transcodingProfiles.single { it.container == "mp4" }.audioCodec)
+    }
+
+    @Test
     fun `the channel limit caps both direct play and the video transcode`() {
         val stereo = JellyfinDeviceProfile.build(caps.copy(maxAudioChannels = 2), "Hotaru")
         assertEquals("2", stereo.codecProfiles.single { it.type == CodecType.VIDEO_AUDIO }.conditions.single { it.property == ProfileConditionValue.AUDIO_CHANNELS }.value)

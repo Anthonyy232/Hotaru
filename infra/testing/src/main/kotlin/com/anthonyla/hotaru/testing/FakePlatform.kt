@@ -91,8 +91,9 @@ class FakeCapabilitiesProvider : DeviceCapabilitiesProvider {
                 VideoCodecCapability("hevc", setOf("main", "main 10"), 183, 8192, 4352, 10, setOf(HdrFormat.HDR10)),
                 VideoCodecCapability("av1", setOf("main"), 15, 8192, 4352, 10, setOf(HdrFormat.HDR10)),
                 VideoCodecCapability("vp9", setOf("profile 0"), null, 4096, 2304, 8, emptySet()),
+                VideoCodecCapability("mpeg2video", emptySet(), null, 1920, 1088, 8, emptySet()),
             ),
-            audioCodecs = setOf("aac", "ac3", "eac3", "opus", "flac", "mp3", "vorbis", "dts", "truehd"),
+            audioCodecs = setOf("aac", "ac3", "eac3", "ac4", "opus", "flac", "mp3", "vorbis", "dts", "truehd", "pcm_s16le", "pcm_s24le"),
             containers = setOf("mp4", "m4v", "mkv", "webm", "mov", "ts"),
             maxAudioChannels = 8,
         )
