@@ -113,7 +113,7 @@ private fun ListTile(icon: ImageVector, title: String, subtitle: String, onClick
 @Composable
 private fun ConfirmRemoveTile(prompt: String, onRemove: () -> Unit, onCancel: () -> Unit) {
     Tile {
-        TileText(prompt, "Its saved sign-ins are removed from this headset too.")
+        TileText(prompt, "Its saved accounts are signed out, here and on the server.")
         DestructiveButton("Remove", onRemove)
         SecondaryButton("Cancel", onCancel)
     }
