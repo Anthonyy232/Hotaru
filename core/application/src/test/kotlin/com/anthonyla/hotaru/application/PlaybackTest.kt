@@ -18,6 +18,7 @@ import com.anthonyla.hotaru.testing.getOrThrow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -457,6 +458,200 @@ class PlaybackTest {
         runCurrent()
         assertEquals("start", h.fake.reports.last().first)
         assertTrue(h.fake.reports.last().second.isPaused)
+    }
+
+    @Test
+    fun `taking the headset off pauses playing or buffering video, and putting it on resumes only what that paused`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        val player = h.players.last
+
+        h.playback.setWorn(false)
+        assertIs<PlayerState.Paused>(player.state.value)
+        h.playback.setWorn(true)
+        assertIs<PlayerState.Playing>(player.state.value)
+
+        h.playback.pause()
+        h.playback.setWorn(false)
+        h.playback.setWorn(true)
+        assertIs<PlayerState.Paused>(player.state.value)
+
+        player.state.value = PlayerState.Buffering
+        h.playback.setWorn(false)
+        h.playback.setWorn(true)
+        assertIs<PlayerState.Playing>(player.state.value)
+    }
+
+    @Test
+    fun `a next episode that loads while the headset is off starts paused until it is back on`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val (e0, e1) = Fixtures.episodes
+        h.playback.play(PlaybackRequest(e0)).getOrThrow()
+        h.fake.playbackInfoDelay = 1.seconds
+        h.players.last.state.value = PlayerState.Ended
+        runCurrent()
+
+        h.playback.setWorn(false)
+        advanceTimeBy(1.seconds); runCurrent()
+        val next = h.players.last
+        assertEquals(e1.id, next.plan.item.id)
+        assertIs<PlayerState.Loading>(next.state.value, "never told to play")
+
+        h.playback.setWorn(true)
+        assertIs<PlayerState.Playing>(next.state.value)
+    }
+
+    @Test
+    fun `a headset pause that something else resumed leaves the next episode playing`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.playback.play(PlaybackRequest(Fixtures.episodes[0])).getOrThrow()
+        h.playback.setWorn(false)
+        h.playback.resume()
+
+        h.players.last.state.value = PlayerState.Ended
+        runCurrent()
+        assertEquals(Fixtures.episodes[1].id, h.players.last.plan.item.id)
+        assertIs<PlayerState.Playing>(h.players.last.state.value)
+    }
+
+    @Test
+    fun `a headset pause ends with its playback`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.playback.play(PlaybackRequest(Fixtures.episodes[0])).getOrThrow()
+        h.playback.setWorn(false)
+        h.playback.stop()
+
+        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        assertIs<PlayerState.Playing>(h.players.last.state.value)
+    }
+
+    @Test
+    fun `a cast that fails to start leaves the headset holding what plays`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        val player = h.players.last
+        h.playback.setWorn(false)
+        h.fake.failNetwork = true
+        assertIs<Outcome.Failure>(h.playback.play(PlaybackRequest(Fixtures.neonTide)))
+        h.fake.failNetwork = false
+
+        h.playback.setWorn(true)
+        assertIs<PlayerState.Playing>(player.state.value)
+    }
+
+    @Test
+    fun `a retry plays though the headset that paused it is still off`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        h.playback.setWorn(false)
+        h.players.last.state.value = PlayerState.Error(PlaybackFailure.Network)
+
+        h.playback.retry().getOrThrow()
+        assertIs<PlayerState.Playing>(h.players.last.state.value)
+    }
+
+    @Test
+    fun `a pause while the headset holds is the viewer's, so putting it on keeps it paused`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        h.playback.setWorn(false)
+        h.playback.pause()
+
+        h.playback.setWorn(true)
+        assertIs<PlayerState.Paused>(h.players.last.state.value)
+    }
+
+    @Test
+    fun `a held server stream restarts held for a track change and plays when the headset is back on`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.fake.directPlay = false
+        h.playback.play(PlaybackRequest(Fixtures.neonTide)).getOrThrow()
+        h.playback.setWorn(false)
+        h.playback.selectAudio(2).getOrThrow()
+        val restarted = h.players.last
+        assertEquals(2, restarted.plan.audioStreamIndex)
+        assertIs<PlayerState.Loading>(restarted.state.value, "never told to play")
+
+        h.playback.setWorn(true)
+        assertIs<PlayerState.Playing>(restarted.state.value)
+    }
+
+    /** Ends the first episode, runs [during] while the next one loads, and returns the next one's player. */
+    private suspend fun TestScope.nextEpisodeAfter(during: (ApplicationHarness) -> Unit): FakeMediaPlayer {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.playback.play(PlaybackRequest(Fixtures.episodes[0])).getOrThrow()
+        h.fake.playbackInfoDelay = 1.seconds
+        h.players.last.state.value = PlayerState.Ended
+        runCurrent()
+        during(h)
+        advanceTimeBy(1.seconds); runCurrent()
+        return h.players.last.also { assertEquals(Fixtures.episodes[1].id, it.plan.item.id) }
+    }
+
+    @Test
+    fun `a pause while the next episode loads outlasts the headset coming off and back on`() = runTest {
+        val next = nextEpisodeAfter { it.playback.pause(); it.playback.setWorn(false); it.playback.setWorn(true) }
+        assertIs<PlayerState.Loading>(next.state.value, "never told to play")
+    }
+
+    @Test
+    fun `the headset back on before the next episode starts lets it play`() = runTest {
+        val next = nextEpisodeAfter { it.playback.setWorn(false); it.playback.setWorn(true) }
+        assertIs<PlayerState.Playing>(next.state.value)
+    }
+
+    @Test
+    fun `a resume while the next episode loads lets it play`() = runTest {
+        val next = nextEpisodeAfter { it.playback.pause(); it.playback.resume() }
+        assertIs<PlayerState.Playing>(next.state.value)
+    }
+
+    @Test
+    fun `the headset coming off while the next episode is looked up starts it paused`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.playback.play(PlaybackRequest(Fixtures.episodes[0])).getOrThrow()
+        h.fake.episodesDelay = 1.seconds
+        h.players.last.state.value = PlayerState.Ended
+        runCurrent()
+        assertTrue(h.playback.startingNext.value)
+        assertNotNull(h.playback.current.value, "still looking up")
+
+        h.playback.setWorn(false)
+        advanceTimeBy(1.seconds); runCurrent()
+        val next = h.players.last
+        assertEquals(Fixtures.episodes[1].id, next.plan.item.id)
+        assertIs<PlayerState.Loading>(next.state.value, "never told to play")
+        h.playback.setWorn(true)
+        assertIs<PlayerState.Playing>(next.state.value)
+    }
+
+    @Test
+    fun `the headset coming off while a remote next track finds nothing leaves a paused item paused`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        runCurrent()
+        h.playback.play(PlaybackRequest(Fixtures.episodes[2])).getOrThrow()
+        val player = h.players.last
+        h.playback.pause()
+        h.fake.episodesDelay = 1.seconds
+        h.playback.next(); runCurrent()
+        assertTrue(h.playback.startingNext.value)
+
+        h.playback.setWorn(false)
+        advanceTimeBy(1.seconds); runCurrent()
+        h.playback.setWorn(true)
+        assertSame(player, h.players.last)
+        assertIs<PlayerState.Paused>(player.state.value)
     }
 
     @Test

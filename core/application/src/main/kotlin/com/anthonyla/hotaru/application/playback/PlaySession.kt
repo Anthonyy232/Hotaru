@@ -233,7 +233,5 @@ class PlaySession(
     companion object { private const val TAG = "PlaySession" }
 }
 
-fun MediaPlayer.togglePlayPause() = if (state.value is PlayerState.Paused) play() else pause()
-
 /** Never before the start. */
 fun MediaPlayer.seekBy(delta: Duration) = seekTo((position.value + delta).coerceAtLeast(Ticks.ZERO))

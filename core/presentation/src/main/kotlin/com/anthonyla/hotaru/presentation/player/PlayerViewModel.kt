@@ -9,7 +9,6 @@ import com.anthonyla.hotaru.application.playback.PlayableTracks
 import com.anthonyla.hotaru.application.playback.PlaySession
 import com.anthonyla.hotaru.application.playback.TrackSelection
 import com.anthonyla.hotaru.application.playback.seekBy
-import com.anthonyla.hotaru.application.playback.togglePlayPause
 import com.anthonyla.hotaru.application.ports.PlaybackFailure
 import com.anthonyla.hotaru.application.ports.PlayerState
 import com.anthonyla.hotaru.application.ports.Settings
@@ -80,11 +79,10 @@ data class PlayerUiState(
     val title: String get() = plan?.item?.let(DisplayTitles::headline).orEmpty()
     val subtitle: String? get() = plan?.item?.let { item -> (item as? Episode)?.let(DisplayTitles::episodeTitle) ?: item.productionYear?.toString() }
     val isPlaying: Boolean get() = playerState is PlayerState.Playing
-    /** Playing, or about to once it has loaded or buffered. */
-    val canPause: Boolean get() = isPlaying || isBuffering
     val playAction: PlayAction get() = when {
         playerState is PlayerState.Error -> PlayAction.Retry
-        canPause -> PlayAction.Pause
+        // Playing, or about to once it has loaded or buffered.
+        isPlaying || isBuffering -> PlayAction.Pause
         else -> PlayAction.Play
     }
     val isBuffering: Boolean get() = playerState is PlayerState.Buffering || playerState is PlayerState.Loading
@@ -203,7 +201,6 @@ class PlayerViewModel @Inject constructor(
     private val settings: SettingsStore,
 ) : ViewModel<PlayerUiState, PlayerIntent>(PlayerUiState(stage = stage.state.value), scope) {
 
-    private var pausedForHeadset = false
     /** Bumped by each input, which starts the auto-hide wait over. */
     private val inputs = MutableStateFlow(0)
 
@@ -234,7 +231,6 @@ class PlayerViewModel @Inject constructor(
     }
 
     private suspend fun bind(session: PlaySession) {
-        pausedForHeadset = false
         update {
             it.copy(
                 plan = session.plan,
@@ -269,7 +265,7 @@ class PlayerViewModel @Inject constructor(
                 if (current.showTrackPicker || current.showCinemaSettings) update { it.copy(showTrackPicker = false, showCinemaSettings = false) }
                 else onIntent(PlayerIntent.Stop)
             PlayerIntent.TogglePlayPause -> {
-                if (current.playAction == PlayAction.Retry) launch { playback.retry().onFailure(::showRestartError) } else player?.togglePlayPause()
+                if (current.playAction == PlayAction.Retry) launch { playback.retry().onFailure(::showRestartError) } else playback.togglePlayPause()
                 showControls()
             }
             PlayerIntent.ToggleControls -> if (current.controlsVisible) hideControls() else showControls()
@@ -291,11 +287,7 @@ class PlayerViewModel @Inject constructor(
             PlayerIntent.Stop -> launch { playback.stop() }
             PlayerIntent.WatchInImmersive -> launch { playback.setImmersive(true) }
             PlayerIntent.ExitImmersive -> launch { playback.setImmersive(false) }
-            is PlayerIntent.HeadsetWorn -> when {
-                // A buffering player would start once its buffer fills.
-                !intent.worn && current.canPause -> { player?.pause(); pausedForHeadset = true }
-                intent.worn && pausedForHeadset -> { player?.play(); pausedForHeadset = false }
-            }
+            is PlayerIntent.HeadsetWorn -> playback.setWorn(intent.worn)
         }
     }
 

@@ -26,6 +26,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
@@ -257,6 +258,22 @@ class RealtimeTest {
 
         nextThenStop { h.fake.events.emit(ServerEvent.Playstate(PlaystateCommand.Stop, null)); runCurrent() }
         nextThenStop { h.playback.stop() }
+    }
+
+    @Test
+    fun `a remote pause while a remote next track loads starts the next episode paused`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        runCurrent()
+        h.playback.play(PlaybackRequest(Fixtures.episodes[0])).getOrThrow()
+        h.fake.playbackInfoDelay = 1.seconds
+        h.fake.events.emit(ServerEvent.Playstate(PlaystateCommand.NextTrack, null))
+        runCurrent()
+
+        h.fake.events.emit(ServerEvent.Playstate(PlaystateCommand.Pause, null))
+        advanceTimeBy(1.seconds); runCurrent()
+        assertEquals(Fixtures.episodes[1].id, h.playing())
+        assertIs<PlayerState.Loading>(h.players.last.state.value, "never told to play")
     }
 
     @Test

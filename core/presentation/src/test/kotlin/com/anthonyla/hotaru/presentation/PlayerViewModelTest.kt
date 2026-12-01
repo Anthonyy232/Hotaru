@@ -342,29 +342,19 @@ class PlayerViewModelTest {
     }
 
     @Test
-    fun `taking the headset off pauses playing or buffering video, and putting it on resumes only what that paused`() = runTest {
+    fun `resuming a headset pause from the controls ends it, so the next episode plays`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         val vm = playerViewModel(h)
-        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
-        val player = h.players.last
-        runCurrent()
-
-        vm.onIntent(PlayerIntent.HeadsetWorn(false))
-        assertIs<PlayerState.Paused>(player.state.value)
-        vm.onIntent(PlayerIntent.HeadsetWorn(true))
-        assertIs<PlayerState.Playing>(player.state.value)
-
-        player.pause()
+        h.playback.play(PlaybackRequest(Fixtures.episodes[0])).getOrThrow()
         runCurrent()
         vm.onIntent(PlayerIntent.HeadsetWorn(false))
-        vm.onIntent(PlayerIntent.HeadsetWorn(true))
-        assertIs<PlayerState.Paused>(player.state.value)
-
-        player.state.value = PlayerState.Buffering
+        vm.onIntent(PlayerIntent.TogglePlayPause)
         runCurrent()
-        vm.onIntent(PlayerIntent.HeadsetWorn(false))
-        vm.onIntent(PlayerIntent.HeadsetWorn(true))
-        assertIs<PlayerState.Playing>(player.state.value)
+
+        h.players.last.state.value = PlayerState.Ended
+        runCurrent()
+        assertEquals(Fixtures.episodes[1].id, h.players.last.plan.item.id)
+        assertIs<PlayerState.Playing>(h.players.last.state.value)
     }
 }

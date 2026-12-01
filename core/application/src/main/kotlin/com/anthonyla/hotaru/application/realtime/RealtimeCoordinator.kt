@@ -6,7 +6,6 @@ import com.anthonyla.hotaru.application.logFailure
 import com.anthonyla.hotaru.application.playback.PlaybackCoordinator
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.playback.seekBy
-import com.anthonyla.hotaru.application.playback.togglePlayPause
 import com.anthonyla.hotaru.application.ports.Logger
 import com.anthonyla.hotaru.application.ports.PlaystateCommand
 import com.anthonyla.hotaru.application.ports.ServerEvent
@@ -109,9 +108,9 @@ class RealtimeCoordinator @Inject constructor(
         val player = playback.current.value?.player
         when (event.command) {
             PlaystateCommand.Stop -> playback.stop()
-            PlaystateCommand.Pause -> player?.pause()
-            PlaystateCommand.Unpause -> player?.play()
-            PlaystateCommand.PlayPause -> player?.togglePlayPause()
+            PlaystateCommand.Pause -> playback.pause()
+            PlaystateCommand.Unpause -> playback.resume()
+            PlaystateCommand.PlayPause -> playback.togglePlayPause()
             PlaystateCommand.Seek -> event.seekTo?.let { player?.seekTo(it) }
             PlaystateCommand.Rewind -> player?.seekBy(-REWIND_STEP)
             PlaystateCommand.FastForward -> player?.seekBy(FAST_FORWARD_STEP)
