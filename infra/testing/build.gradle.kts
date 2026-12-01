@@ -6,5 +6,4 @@ description = "In-memory fakes for every port, fixture data and the harness wiri
 
 dependencies {
     api(projects.core.application)
-    api(libs.kotlinx.coroutines.core)
 }

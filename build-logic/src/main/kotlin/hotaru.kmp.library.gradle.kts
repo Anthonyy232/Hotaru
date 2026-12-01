@@ -30,7 +30,6 @@ kotlin {
             implementation(libs.kotlinx.coroutines.test)
         }
         jvmTest.dependencies {
-            implementation(libs.kotlin.test.junit5)
             implementation(libs.junit.jupiter)
             runtimeOnly(libs.junit.platform.launcher)
         }
