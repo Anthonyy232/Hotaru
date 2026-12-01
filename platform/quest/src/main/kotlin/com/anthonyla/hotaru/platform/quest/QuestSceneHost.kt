@@ -19,6 +19,9 @@ import com.anthonyla.hotaru.domain.ScreenGeometry
 import com.anthonyla.hotaru.domain.StageMode
 import com.anthonyla.hotaru.domain.StageState
 import com.anthonyla.hotaru.domain.StereoLayout
+import com.anthonyla.hotaru.presentation.AppShellModel
+import com.anthonyla.hotaru.presentation.player.PlayerIntent
+import com.anthonyla.hotaru.presentation.player.PlayerViewModel
 import com.meta.spatial.compose.ComposeFeature
 import com.meta.spatial.compose.ComposeViewPanelRegistration
 import com.meta.spatial.core.Entity
@@ -71,6 +74,8 @@ import kotlin.math.roundToInt
 abstract class QuestSceneHost : AppSystemActivity() {
 
     protected abstract val stage: Stage
+    protected abstract val player: PlayerViewModel
+    protected abstract val shell: AppShellModel
     /** The size [ControlsPanel] is laid out for. */
     protected abstract val controlsPanelSize: DpSize
     @Composable protected abstract fun ControlsPanel(recenter: () -> Unit)
@@ -82,23 +87,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
     /** While cinema settings are open the panels hold still, so the size slider stays under the hand as the screen grows. */
     protected abstract val cinemaSettingsOpen: Flow<Boolean>
 
-    /** Controller B / system Back. */
-    protected abstract fun back()
-
-    /** A pinch or trigger click on the screen. */
-    protected abstract fun screenTapped()
-
-    /** The screen was grabbed to move or resize it, or let go. */
-    protected abstract fun screenHeld(held: Boolean)
-
-    protected abstract fun screenResized(widthMeters: Float)
-
-    protected abstract fun headsetWorn(worn: Boolean)
-
     protected abstract fun returnToWindow()
-
-    /** The viewer quit the cinema from the system. Finishing after [returnToWindow] is not a quit. */
-    protected abstract fun quit()
 
     private val controlsWidthMeters get() = controlsPanelSize.width.value / DP_PER_METER
     private val controlsHeightMeters get() = controlsPanelSize.height.value / DP_PER_METER
@@ -140,14 +129,14 @@ abstract class QuestSceneHost : AppSystemActivity() {
 
     /** While the cinema fades out the stage is already back in the window, where Back would stop playback. */
     private fun onBack() {
-        if (!leaving) back()
+        if (!leaving) shell.back()
     }
 
     override fun onDestroy() {
         devBridge.unregister()
         // A hand-back still fading out completes now; otherwise the viewer quit.
         presenceFade?.let { if (leaving && it.isStarted) it.end() else it.cancel() }
-        if (!leaving) quit()
+        if (!leaving) shell.immersiveClosed()
         environmentFade?.cancel()
         screenFadeIn?.cancel()
         cinema?.surface?.let(stage::surfaceDestroyed)
@@ -156,12 +145,12 @@ abstract class QuestSceneHost : AppSystemActivity() {
 
     override fun onHMDMounted() {
         super.onHMDMounted()
-        headsetWorn(true)
+        player.onIntent(PlayerIntent.HeadsetWorn(true))
     }
 
     override fun onHMDUnmounted() {
         super.onHMDUnmounted()
-        headsetWorn(false)
+        player.onIntent(PlayerIntent.HeadsetWorn(false))
     }
 
     override fun onSceneReady() {
@@ -263,7 +252,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
                 panelSetup = { panel, _ ->
                     screen.panel = panel
                     panel.addInputListener(object : InputListener {
-                        override fun onClick(receiver: SceneObject, hitInfo: HitInfo, sourceOfInput: Entity) = screenTapped()
+                        override fun onClick(receiver: SceneObject, hitInfo: HitInfo, sourceOfInput: Entity) = player.onIntent(PlayerIntent.ToggleControls)
                     })
                     screenFadeIn?.cancel()
                     screenFadeIn = fade(0f, 1f, { screenFade = it; applyAlpha() })
@@ -300,7 +289,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
     private fun destroyCinema() {
         val screen = cinema ?: return
         screen.surface?.let(stage::surfaceDestroyed)
-        if (screen.held) screenHeld(false)
+        if (screen.held) player.onIntent(PlayerIntent.ScreenHeld(false))
         if (screen.plan.isFlat) flatPose = screen.entity.getComponent<Transform>().transform
         screen.entity.destroy()
         cinema = null
@@ -354,12 +343,12 @@ abstract class QuestSceneHost : AppSystemActivity() {
                 resize.enabled = unlocked
                 screen.entity.setComponents(listOf(grab, resize))
             }
-            if (screen.resizing && !resizing) screenResized(screen.baseWidth * scale)
+            if (screen.resizing && !resizing) player.onIntent(PlayerIntent.ScreenResized(screen.baseWidth * scale))
             screen.resizing = resizing
             val held = grabbed || resizing
             if (screen.held != held) {
                 screen.held = held
-                screenHeld(held)
+                player.onIntent(PlayerIntent.ScreenHeld(held))
             }
             if (!resizing && !grabbed && abs(distance / screen.handleScale - 1f) > 0.1f) {
                 screen.handleScale = distance
