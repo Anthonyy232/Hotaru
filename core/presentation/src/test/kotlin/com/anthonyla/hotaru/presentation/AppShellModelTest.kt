@@ -110,7 +110,7 @@ class AppShellModelTest {
         fun send(message: ShellNotice) = h.fake.events.tryEmit(ServerEvent.DisplayMessage(message.header, message.text))
         messages.dropLast(1).forEach(::send)
         runCurrent()
-        assertEquals(messages.dropLast(1).takeLast(notices().size), notices())
+        assertEquals((2..4).map { ShellNotice("Admin", "Message $it") }, notices())
 
         advanceTimeBy(3.seconds)
         send(messages.last())
