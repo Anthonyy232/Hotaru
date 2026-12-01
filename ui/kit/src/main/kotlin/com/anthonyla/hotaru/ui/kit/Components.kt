@@ -1,6 +1,7 @@
 package com.anthonyla.hotaru.ui.kit
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -83,7 +84,7 @@ fun MediaCard(
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val focused by interaction.collectIsFocusedAsState()
-    val lift by animateFloatAsState(if (hovered || focused) 1f else 0f, label = "lift")
+    val lift by animateFloatAsState(if (hovered || focused) 1f else 0f, tween(HotaruMotion.quickMs), label = "lift")
     Column(modifier, verticalArrangement = Arrangement.spacedBy(HotaruDimens.sm)) {
         Box(
             Modifier

@@ -1,6 +1,7 @@
 package com.anthonyla.hotaru.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -61,6 +62,7 @@ import com.anthonyla.hotaru.ui.kit.ChoiceRow
 import com.anthonyla.hotaru.ui.kit.glass
 import com.anthonyla.hotaru.ui.kit.HotaruColors
 import com.anthonyla.hotaru.ui.kit.HotaruDimens
+import com.anthonyla.hotaru.ui.kit.HotaruMotion
 import com.anthonyla.hotaru.ui.kit.HotaruShapes
 import com.anthonyla.hotaru.ui.kit.IconAction
 import com.anthonyla.hotaru.ui.kit.ImageRegion
@@ -114,8 +116,8 @@ internal fun WindowPlayer(vm: PlayerViewModel, video: @Composable (Modifier) -> 
             state.skipSegmentLabel?.let { label -> SkipButton(label, vm) }
             AnimatedVisibility(
                 state.controlsVisible,
-                enter = fadeIn() + slideInVertically { it / 4 },
-                exit = fadeOut() + slideOutVertically { it / 4 },
+                enter = controlsEnter(above = false),
+                exit = controlsExit(above = false),
             ) {
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(HotaruDimens.md)) {
                     if (state.showTrackPicker) TrackPicker(state, vm)
@@ -130,6 +132,15 @@ internal fun WindowPlayer(vm: PlayerViewModel, video: @Composable (Modifier) -> 
 private const val MAX_SUBTITLE_LIFT = 0.4f
 
 private val BufferingSpinnerSize = 56.dp
+
+private fun controlsEnter(above: Boolean) =
+    fadeIn(tween(HotaruMotion.standardMs)) + slideInVertically(tween(HotaruMotion.standardMs)) { controlsSlide(it, above) }
+
+private fun controlsExit(above: Boolean) =
+    fadeOut(tween(HotaruMotion.quickMs)) + slideOutVertically(tween(HotaruMotion.quickMs)) { controlsSlide(it, above) }
+
+/** A quarter of the controls' height, towards the edge they hide behind. */
+private fun controlsSlide(height: Int, above: Boolean) = (if (above) -height else height) / 4
 
 /** The immersive controls panel: narrower than [RoomyBarWidth], so its bar shows icons only. */
 val CinemaControlsSize = DpSize(640.dp, 680.dp)
@@ -151,13 +162,13 @@ fun CinemaControls(vm: PlayerViewModel, onRecenter: () -> Unit) {
             AnimatedVisibility(
                 state.controlsVisible,
                 Modifier.keepTaps(),
-                enter = fadeIn() + slideInVertically { -it / 4 },
-                exit = fadeOut() + slideOutVertically { -it / 4 },
+                enter = controlsEnter(above = true),
+                exit = controlsExit(above = true),
             ) {
                 ControlBar(state, vm)
             }
             state.skipSegmentLabel?.let { label -> Box(Modifier.keepTaps()) { SkipButton(label, vm) } }
-            AnimatedVisibility(state.controlsVisible, Modifier.weight(1f, fill = false).keepTaps(), enter = fadeIn(), exit = fadeOut()) {
+            AnimatedVisibility(state.controlsVisible, Modifier.weight(1f, fill = false).keepTaps(), enter = fadeIn(tween(HotaruMotion.standardMs)), exit = fadeOut(tween(HotaruMotion.quickMs))) {
                 Column(horizontalAlignment = Alignment.End) {
                     if (state.showTrackPicker) TrackPicker(state, vm)
                     if (state.showCinemaSettings) CinemaSettings(state, vm, onRecenter)
