@@ -82,7 +82,7 @@ class RealtimeCoordinator @Inject constructor(
     }
 
     private suspend fun handlePlay(event: ServerEvent.Play) {
-        val resolved = event.itemIds.mapNotNull { getItem(it).getOrNull() }
+        val resolved = event.itemIds.mapNotNull { id -> getItem(id).also { it.logFailure(logger, TAG, "remote play item") }.getOrNull() }
         if (resolved.isEmpty()) return
         // The start index counts the ids sent, not the items that resolved.
         val startId = event.itemIds[(event.startIndex ?: 0).coerceIn(0, event.itemIds.lastIndex)]
