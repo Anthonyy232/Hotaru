@@ -60,11 +60,10 @@ class AuthAndServersTest {
     }
 
     @Test
-    fun `adding a blank address or one with no candidate is invalid input`() = runTest {
+    fun `adding an address with no candidate is a bad address`() = runTest {
         val h = ApplicationHarness(backgroundScope)
-        assertIs<AppError.InvalidInput>(assertIs<Outcome.Failure>(h.addServer("  ")).error)
         h.connections.candidates = { emptyList() }
-        assertIs<AppError.InvalidInput>(assertIs<Outcome.Failure>(h.addServer("fake")).error)
+        assertEquals(AppError.BadAddress, assertIs<Outcome.Failure>(h.addServer("fake")).error)
     }
 
     @Test

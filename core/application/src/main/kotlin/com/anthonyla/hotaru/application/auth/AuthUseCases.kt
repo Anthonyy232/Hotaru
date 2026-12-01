@@ -28,10 +28,8 @@ import kotlin.time.Duration.Companion.seconds
 private val QUICK_CONNECT_POLL_INTERVAL = 5.seconds
 
 class SignInWithPassword @Inject constructor(private val sessions: SessionManager, private val connections: ServerConnectionFactory) {
-    suspend operator fun invoke(server: Server, username: String, password: String): Outcome<ActiveSession> {
-        if (username.isBlank()) return AppError.InvalidInput("Choose a user").failure()
-        return connections.publicServer(server.baseUrl).authenticateByName(username.trim(), password).map { sessions.activate(server, it) }
-    }
+    suspend operator fun invoke(server: Server, username: String, password: String): Outcome<ActiveSession> =
+        connections.publicServer(server.baseUrl).authenticateByName(username.trim(), password).map { sessions.activate(server, it) }
 }
 
 /**

@@ -1,6 +1,7 @@
 package com.anthonyla.hotaru.presentation
 
 import com.anthonyla.hotaru.application.AppError
+import com.anthonyla.hotaru.application.ports.PlaybackRefusal
 import com.anthonyla.hotaru.domain.ServerVersion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.asSharedFlow
@@ -37,6 +38,13 @@ fun AppError.userMessage(): String = when (this) {
     AppError.Forbidden -> "You don't have access to this."
     AppError.NotFound -> "That item is no longer on the server."
     is AppError.ServerIncompatible -> "This server is too old: Jellyfin ${ServerVersion.MINIMUM_SUPPORTED} or newer is needed (found $found)."
-    is AppError.PlaybackUnsupported -> message
-    is AppError.InvalidInput -> message
+    AppError.BadAddress -> "Could not understand that address"
+    is AppError.PlaybackUnsupported.NotPlayable -> "$itemName cannot be played"
+    is AppError.PlaybackUnsupported.Refused -> when (reason) {
+        PlaybackRefusal.NotAllowed -> "This account isn't allowed to play this"
+        PlaybackRefusal.NoCompatibleStream -> "The server has no stream this headset can play"
+        PlaybackRefusal.RateLimitExceeded -> "The server is at its stream limit"
+    }
+    AppError.PlaybackUnsupported.NoSource -> "No playable media source"
+    AppError.PlaybackUnsupported.NoWayToPlay -> "Server offered no way to play this"
 }

@@ -14,10 +14,8 @@ import kotlin.time.Clock
 /** Tries candidate URLs in order; the first that answers wins, must be compatible, and is stored. */
 class AddServer @Inject constructor(private val connections: ServerConnectionFactory, private val servers: ServerStore, private val clock: Clock) {
     suspend operator fun invoke(input: String): Outcome<Server> {
-        val trimmed = input.trim()
-        if (trimmed.isEmpty()) return AppError.InvalidInput("Enter a server address").failure()
-        val candidates = connections.addressCandidates(trimmed)
-        if (candidates.isEmpty()) return AppError.InvalidInput("Could not understand that address").failure()
+        val candidates = connections.addressCandidates(input.trim())
+        if (candidates.isEmpty()) return AppError.BadAddress.failure()
         lateinit var lastError: AppError
         for (candidate in candidates) {
             when (val result = connections.publicServer(candidate).info()) {

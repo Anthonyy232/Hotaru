@@ -32,7 +32,7 @@ class PreparePlaybackTest {
         return prepare(active, PlaybackRequest(Fixtures.auroraDrift))
     }
 
-    private fun Outcome<*>.unsupported(): AppError.PlaybackUnsupported = assertIs<AppError.PlaybackUnsupported>(assertIs<Outcome.Failure>(this).error)
+    private fun Outcome<*>.error(): AppError = assertIs<Outcome.Failure>(this).error
 
     @Test
     fun `direct play plan resumes, maps 3d and side-loads external subtitles`() = runTest {
@@ -81,20 +81,18 @@ class PreparePlaybackTest {
     fun `a folder can't be played and asks the server nothing`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        assertIs<AppError.InvalidInput>(assertIs<Outcome.Failure>(h.prepare(h.active, PlaybackRequest(Fixtures.signalLost))).error)
+        assertEquals(AppError.PlaybackUnsupported.NotPlayable(Fixtures.signalLost.name), h.prepare(h.active, PlaybackRequest(Fixtures.signalLost)).error())
         assertNull(h.fake.lastPlaybackInfo)
     }
 
     @Test
-    fun `each refusal says its own why`() = runTest {
+    fun `a refusal keeps the server's why`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        val messages = PlaybackRefusal.entries.map { reason ->
+        for (reason in PlaybackRefusal.entries) {
             h.fake.playbackInfo = { PlaybackInfoResult.Refused(reason) }
-            h.prepare(h.active, PlaybackRequest(Fixtures.auroraDrift)).unsupported().message
+            assertEquals(AppError.PlaybackUnsupported.Refused(reason), h.prepare(h.active, PlaybackRequest(Fixtures.auroraDrift)).error())
         }
-        assertTrue(messages.none { it.isBlank() })
-        assertEquals(messages.size, messages.distinct().size)
     }
 
     @Test
@@ -116,9 +114,9 @@ class PreparePlaybackTest {
     fun `a source with no way to play, or no source, fails`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        h.prepareWith(streamed.copy(transcodingUrl = null)).unsupported()
-        h.prepareWith(streamed.copy(supportsDirectStream = false, supportsTranscoding = false)).unsupported()
-        h.prepareWith().unsupported()
+        assertEquals(AppError.PlaybackUnsupported.NoWayToPlay, h.prepareWith(streamed.copy(transcodingUrl = null)).error())
+        assertEquals(AppError.PlaybackUnsupported.NoWayToPlay, h.prepareWith(streamed.copy(supportsDirectStream = false, supportsTranscoding = false)).error())
+        assertEquals(AppError.PlaybackUnsupported.NoSource, h.prepareWith().error())
     }
 
     @Test
