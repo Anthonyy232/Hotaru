@@ -29,7 +29,7 @@ data class SettingsState(
 }
 
 object SettingsOptions {
-    val maxStreamingBitrate = listOf(20_000_000 to "20 Mbps", 40_000_000 to "40 Mbps", 80_000_000 to "80 Mbps", 120_000_000 to "120 Mbps", 200_000_000 to "Original")
+    val maxStreamingBitrate = listOf(20_000_000 to "20 Mbps", 40_000_000 to "40 Mbps", 80_000_000 to "80 Mbps", 120_000_000 to "120 Mbps", 200_000_000 to "200 Mbps")
     val audioMode = listOf(AudioMode.DownmixStereo to "Downmix on device", AudioMode.ServerStereoAac to "Server stereo AAC")
     val subtitleSize = listOf(SubtitleSize.Small to "Small", SubtitleSize.Medium to "Medium", SubtitleSize.Large to "Large", SubtitleSize.ExtraLarge to "Extra large")
     val segmentAction = listOf(SegmentAction.Skip to "Skip automatically", SegmentAction.Prompt to "Ask", SegmentAction.Ignore to "Never")

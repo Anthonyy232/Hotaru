@@ -69,7 +69,7 @@ Plain `http` servers work, as do `https` servers with a certificate authority yo
 
 ## Settings
 
-- **Maximum quality**: 20, 40, 80 or 120 Mbps, or Original.
+- **Maximum quality**: 20, 40, 80, 120 or 200 Mbps.
 - **Audio**: downmix on the headset, or have the server send stereo AAC.
 - **Subtitle size**: Small, Medium, Large or Extra large.
 - **Force SDR output**: never ask the server for HDR.
