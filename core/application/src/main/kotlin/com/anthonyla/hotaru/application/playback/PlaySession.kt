@@ -51,6 +51,12 @@ data class PlayableTracks(
     val subtitles: List<PlayableTrack<SubtitleStream>> = emptyList(),
 )
 
+/** The streams a viewer can pick. */
+data class PickableStreams(
+    val audio: List<AudioStream> = emptyList(),
+    val subtitles: List<SubtitleStream> = emptyList(),
+)
+
 /**
  * The player's tracks paired by position with the streams the plan says it lists, in the same order. A track the player
  * can't play still takes its stream's place; tracks past the streams (captions inside the video) have no server index.
@@ -95,6 +101,19 @@ class PlaySession(
 
     val tracks: Flow<PlayableTracks> = player.tracks.map(plan::pair)
 
+    /** A server stream restarts to switch, so any of its source's streams; direct play, the player's tracks once it lists them. */
+    val pickable: Flow<PickableStreams> = player.tracks.map(::pickable)
+
+    private fun pickable(tracks: PlayerTracks) =
+        if (plan.isServerStream) PickableStreams(plan.source.audioStreams, plan.source.subtitleStreams)
+        else plan.pair(tracks).let { paired -> PickableStreams(paired.audio.map { it.stream }, paired.subtitles.map { it.stream }) }
+
+    /** Turning subtitles off is always a pick. */
+    internal fun canPick(selection: TrackSelection) = pickable(player.tracks.value).let { p ->
+        (selection.audio == null || p.audio.any { it.index == selection.audio }) &&
+            (selection.subtitle == null || p.subtitles.any { it.index == selection.subtitle })
+    }
+
     private val skippedSegments = mutableSetOf<MediaSegment>()
     private var started = false
     private val job = scope.launch {
@@ -113,12 +132,10 @@ class PlaySession(
         if (!plan.isServerStream) _selection.value = TrackSelection(audio?.stream?.index, subtitle?.stream?.index)
     }
 
-    /** Direct play switches among the player's tracks; a stream it doesn't list changes nothing. */
+    /** Direct play switches in the player; only a selection it [canPick]. */
     internal fun select(selection: TrackSelection) {
         val tracks = plan.pair(player.tracks.value)
-        val audio = selection.audio?.let { a -> tracks.audio.firstOrNull { it.stream.index == a } ?: return }
-        val subtitle = selection.subtitle?.let { s -> tracks.subtitles.firstOrNull { it.stream.index == s } ?: return }
-        show(audio, subtitle)
+        show(selection.audio?.let { a -> tracks.audio.first { it.stream.index == a } }, selection.subtitle?.let { s -> tracks.subtitles.first { it.stream.index == s } })
         _selection.value = selection
     }
 

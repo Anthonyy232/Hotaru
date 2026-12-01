@@ -1,7 +1,6 @@
 package com.anthonyla.hotaru.presentation
 
-import com.anthonyla.hotaru.application.playback.PlayableTrack
-import com.anthonyla.hotaru.application.playback.PlayableTracks
+import com.anthonyla.hotaru.application.playback.PickableStreams
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.playback.TrackSelection
 import com.anthonyla.hotaru.application.ports.PlaybackFailure
@@ -214,11 +213,11 @@ class PlayerViewModelTest {
         h.signedIn()
         val plan = h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow().plan
         // Stream 2 sat behind a track the player can't play.
-        val tracks = PlayableTracks(
-            audio = listOf(PlayableTrack("0:0", AudioStream(1, "English")), PlayableTrack("0:2", AudioStream(3, null))),
-            subtitles = listOf(PlayableTrack("2:0", SubtitleStream(4, language = "eng", displayTitle = null, delivery = SubtitleDelivery.Embed))),
+        val pickable = PickableStreams(
+            audio = listOf(AudioStream(1, "English"), AudioStream(3, null)),
+            subtitles = listOf(SubtitleStream(4, language = "eng", displayTitle = null, delivery = SubtitleDelivery.Embed)),
         )
-        val state = PlayerUiState(plan = plan, tracks = tracks, selectedTracks = TrackSelection(3, null), stage = h.stage.state.value)
+        val state = PlayerUiState(plan = plan, pickable = pickable, selectedTracks = TrackSelection(3, null), stage = h.stage.state.value)
         assertEquals(listOf("English", "Audio 2"), state.audioOptions.map { it.label })
         assertEquals(PlayerIntent.SelectAudio(3), state.audioOptions.single { it.selected }.intent)
         assertEquals(listOf("Off", "Subtitle 1"), state.subtitleOptions.map { it.label })

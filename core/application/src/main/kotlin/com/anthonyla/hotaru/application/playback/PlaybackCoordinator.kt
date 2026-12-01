@@ -20,7 +20,6 @@ import com.anthonyla.hotaru.application.success
 import com.anthonyla.hotaru.domain.Episode
 import com.anthonyla.hotaru.domain.itemAfter
 import com.anthonyla.hotaru.domain.MediaItem
-import com.anthonyla.hotaru.domain.MediaSource
 import com.anthonyla.hotaru.domain.PlaybackPlan
 import com.anthonyla.hotaru.domain.SubtitleChoice
 import com.anthonyla.hotaru.domain.Ticks
@@ -177,17 +176,11 @@ class PlaybackCoordinator @Inject constructor(
         val selection = session.selection.value ?: return@withLock Unit.success()
         val wanted = change(selection)
         when {
-            wanted == selection -> Unit.success()
-            !session.plan.isServerStream -> { session.select(wanted); Unit.success() }
-            // A server stream restarts to switch, so it can play any of its source's streams, and only those.
-            session.plan.source.has(wanted) -> restart(session, wanted)
-            else -> Unit.success()
+            wanted == selection || !session.canPick(wanted) -> Unit.success()
+            session.plan.isServerStream -> restart(session, wanted)
+            else -> { session.select(wanted); Unit.success() }
         }
     }
-
-    private fun MediaSource.has(selection: TrackSelection) =
-        (selection.audio == null || audioStreams.any { it.index == selection.audio }) &&
-            (selection.subtitle == null || subtitleStreams.any { it.index == selection.subtitle })
 
     /** Starts the current item over where it stopped with the same tracks, on a fresh plan: a dead transcode needs a new one. */
     suspend fun retry(): Outcome<Unit> = mutex.withLock {

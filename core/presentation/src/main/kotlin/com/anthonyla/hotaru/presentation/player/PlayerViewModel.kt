@@ -4,6 +4,7 @@ import com.anthonyla.hotaru.application.AppError
 import com.anthonyla.hotaru.application.onFailure
 import com.anthonyla.hotaru.application.playback.PlaybackCoordinator
 import com.anthonyla.hotaru.application.playback.PlaybackExtras
+import com.anthonyla.hotaru.application.playback.PickableStreams
 import com.anthonyla.hotaru.application.playback.PlayableTracks
 import com.anthonyla.hotaru.application.playback.PlaySession
 import com.anthonyla.hotaru.application.playback.TrackSelection
@@ -55,6 +56,7 @@ data class PlayerUiState(
     val duration: Ticks? = null,
     val buffered: Ticks = Ticks.ZERO,
     val tracks: PlayableTracks = PlayableTracks(),
+    val pickable: PickableStreams = PickableStreams(),
     val selectedTracks: TrackSelection? = null,
     val controlsVisible: Boolean = true,
     val extras: PlaybackExtras = PlaybackExtras(),
@@ -91,24 +93,16 @@ data class PlayerUiState(
     val scrubThumbnail: TrickplayThumbnail? get() = scrubPosition?.let { extras.trickplay?.thumbnailAt(it) }
     val skipSegmentLabel: String? get() = activeSegment?.let { "Skip " + segmentName(it.kind) }
 
-    /** A server stream carries only the tracks chosen for it, so it offers all of its source's and restarts to switch. */
-    private val serverStream: PlaybackPlan? get() = plan?.takeIf { it.isServerStream }
-
     // Nothing to pick until the session knows what plays: a pick before then would be dropped.
     val audioOptions: List<TrackOption> get() {
         val selected = selectedTracks ?: return emptyList()
-        return trackOptions(
-            serverStream?.source?.audioStreams?.map { it.index to it.displayTitle } ?: tracks.audio.map { it.stream.index to it.stream.displayTitle },
-            "Audio", selected.audio, PlayerIntent::SelectAudio,
-        )
+        return trackOptions(pickable.audio.map { it.index to it.displayTitle }, "Audio", selected.audio, PlayerIntent::SelectAudio)
     }
 
     val subtitleOptions: List<TrackOption> get() {
         val selected = selectedTracks ?: return emptyList()
-        return listOf(TrackOption("Off", selected.subtitle == null, PlayerIntent.SelectSubtitle(null))) + trackOptions(
-            serverStream?.source?.subtitleStreams?.map { it.index to it.displayTitle } ?: tracks.subtitles.map { it.stream.index to it.stream.displayTitle },
-            "Subtitle", selected.subtitle, PlayerIntent::SelectSubtitle,
-        )
+        return listOf(TrackOption("Off", selected.subtitle == null, PlayerIntent.SelectSubtitle(null))) +
+            trackOptions(pickable.subtitles.map { it.index to it.displayTitle }, "Subtitle", selected.subtitle, PlayerIntent::SelectSubtitle)
     }
 
     val canWatchInImmersive: Boolean get() = stage.playing?.immersive == false
@@ -247,12 +241,12 @@ class PlayerViewModel @Inject constructor(
         restartHideWait()
         val p = session.player
         val snapshots = combine(p.state, p.position, p.duration, p.buffered, session.tracks, ::Snapshot)
-        combine(snapshots, session.extras, session.activeSegment, session.selection) { snap, extras, seg, selection ->
+        combine(snapshots, session.pickable, session.extras, session.activeSegment, session.selection) { snap, pickable, extras, seg, selection ->
             update {
                 val failed = snap.state is PlayerState.Error && it.playerState !is PlayerState.Error
                 it.copy(
                     playerState = snap.state, position = snap.position, duration = snap.duration, buffered = snap.buffered, tracks = snap.tracks,
-                    selectedTracks = selection, extras = extras, activeSegment = seg, controlsVisible = it.controlsVisible || failed,
+                    pickable = pickable, selectedTracks = selection, extras = extras, activeSegment = seg, controlsVisible = it.controlsVisible || failed,
                 )
             }
         }.collect()
