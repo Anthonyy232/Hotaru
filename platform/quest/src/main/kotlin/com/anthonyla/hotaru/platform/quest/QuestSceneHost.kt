@@ -153,7 +153,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
         controlsPanel = Entity.create(Panel(R.id.hotaru_controls_panel), Transform(), Scale(Vector3(1f)), Visible(true))
         statusPanel = Entity.create(Panel(R.id.hotaru_status_panel), Transform(), Scale(Vector3(1f)), Visible(true))
         systemManager.registerSystem(PlacementSystem())
-        systemManager.registerSystem(FollowSystem())
+        systemManager.registerSystem(FollowAndGrabSystem())
         fadePresence(1f)
         scope.launch {
             // A finishing activity must not rebuild the cinema if playback goes immersive again before it is destroyed.
@@ -310,7 +310,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
         scaleFactor = Vector2(scale)
     }
 
-    private inner class FollowSystem : SystemBase() {
+    private inner class FollowAndGrabSystem : SystemBase() {
         override fun execute() {
             val screen = cinema ?: return
             val ui = player.state.value
