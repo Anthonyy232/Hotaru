@@ -152,6 +152,7 @@ private fun Screen(shell: AppShellModel, viewModels: ScreenViewModels, entry: Ba
 }
 
 private val TabSize = HotaruDimens.hitTarget
+private val TabBarOpenDelay = 350.milliseconds
 
 /**
  * visionOS's tab bar: a capsule of round tabs floating beside the window, which opens over the window to name them while
@@ -164,7 +165,7 @@ private fun TabBar(views: List<LibraryView>, selected: Route?, onOpen: (Route) -
     var expanded by remember { mutableStateOf(false) }
     LaunchedEffect(hovered) {
         // A pointer on its way to the window crosses the bar without opening it.
-        if (hovered) delay(HotaruMotion.standardMs.milliseconds)
+        if (hovered) delay(TabBarOpenDelay)
         expanded = hovered
     }
     Box(Modifier.zIndex(1f).fillMaxHeight().padding(vertical = HotaruDimens.lg).width(TabSize + HotaruDimens.sm * 2 + HotaruDimens.lg * 2), contentAlignment = Alignment.CenterStart) {
