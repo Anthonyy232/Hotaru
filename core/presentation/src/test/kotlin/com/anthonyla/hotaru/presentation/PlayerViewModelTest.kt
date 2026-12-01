@@ -9,6 +9,7 @@ import com.anthonyla.hotaru.domain.StageMode
 import com.anthonyla.hotaru.domain.SubtitleChoice
 import com.anthonyla.hotaru.domain.ticks
 import com.anthonyla.hotaru.presentation.player.PlayerIntent
+import com.anthonyla.hotaru.presentation.player.PlayerUiState
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
 import com.anthonyla.hotaru.testing.getOrThrow
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import java.util.Locale
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -244,6 +246,19 @@ class PlayerViewModelTest {
 
         endWhileNextStarts(nextFails = true)
         endWhileNextStarts(nextFails = false)
+    }
+
+    @Test
+    fun `the subtitle delay and screen width read with a dot whatever the device's locale`() = runTest {
+        val default = Locale.getDefault()
+        Locale.setDefault(Locale.GERMANY)
+        try {
+            val state = PlayerUiState(stage = ApplicationHarness(backgroundScope).stage.state.value, subtitleDelay = 250.milliseconds)
+            assertEquals("+0.25 s", state.subtitleDelayText)
+            assertEquals("4.0 m", state.screenWidthText)
+        } finally {
+            Locale.setDefault(default)
+        }
     }
 
     @Test

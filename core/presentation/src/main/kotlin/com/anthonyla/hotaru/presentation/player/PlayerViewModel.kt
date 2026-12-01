@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import java.util.Locale
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -114,11 +115,11 @@ data class PlayerUiState(
 
     /** Only subtitles the player draws can move; ones the server put in the picture cannot. */
     val canDelaySubtitles: Boolean get() = tracks.subtitles.any { it.selected }
-    val subtitleDelayText: String get() = "%+.2f s".format(subtitleDelay.toDouble(DurationUnit.SECONDS))
+    val subtitleDelayText: String get() = "%+.2f s".format(Locale.ROOT, subtitleDelay.toDouble(DurationUnit.SECONDS))
 
     /** Screen width as a 0..1 position between [ScreenGeometry.MIN_WIDTH_METERS] and [ScreenGeometry.MAX_WIDTH_METERS]. */
     val screenSizeFraction: Float get() = (stage.screen.widthMeters - ScreenGeometry.MIN_WIDTH_METERS) / SCREEN_WIDTH_SPAN
-    val screenWidthText: String get() = "%.1f m".format(stage.screen.widthMeters)
+    val screenWidthText: String get() = "%.1f m".format(Locale.ROOT, stage.screen.widthMeters)
 
     private fun fraction(ticks: Ticks): Float = duration?.let { ticks.fractionOf(it).toFloat() } ?: 0f
 }
