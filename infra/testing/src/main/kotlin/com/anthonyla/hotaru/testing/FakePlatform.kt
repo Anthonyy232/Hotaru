@@ -110,7 +110,7 @@ class FakeMediaPlayer(val plan: PlaybackPlan, val headers: Map<String, String>) 
     override val tracks = MutableStateFlow(
         PlayerTracks(
             audio = plan.deliveredAudio.map { PlayerTrack("a${it.index}", it.displayTitle ?: "Audio ${it.index}", false, it.index) },
-            subtitles = (plan.streamSubtitles + plan.externalSubtitles.map { it.stream }).map { PlayerTrack("s${it.index}", it.displayTitle ?: "Sub ${it.index}", false, it.index) },
+            subtitles = plan.playerSubtitles.map { PlayerTrack("s${it.index}", it.displayTitle ?: "Sub ${it.index}", false, it.index) },
         ),
     )
 

@@ -313,7 +313,7 @@ class PlaybackTest {
         h.signedIn()
         val direct = h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow().plan
         assertEquals(listOf(1, 2), direct.deliveredAudio.map { it.index })
-        assertEquals(listOf(4), direct.streamSubtitles.map { it.index })
+        assertEquals(listOf(4, 3), direct.playerSubtitles.map { it.index })
         h.fake.directPlay = false
         val stream = h.playback.play(PlaybackRequest(Fixtures.auroraDrift, audioStreamIndex = 2)).getOrThrow().plan
         assertEquals(listOf(2), stream.deliveredAudio.map { it.index })
