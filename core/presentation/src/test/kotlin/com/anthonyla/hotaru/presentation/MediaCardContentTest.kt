@@ -15,13 +15,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class MediaCardContentTest {
-    private fun badges(data: UserData?) =
+    private fun badges(data: UserData) =
         MediaCardContent.of(Series(ItemId("s"), "S", userData = data)).let { Triple(it.isFavorite, it.isPlayed, it.unplayedCount) }
-
-    @Test
-    fun `an item without user data shows no badges`() {
-        assertEquals(Triple(false, false, null), badges(null))
-    }
 
     @Test
     fun `nothing left to watch shows no count`() {
