@@ -93,8 +93,8 @@ private const val HANDLE_RESCALE_STEP = 0.1f     // the handles resize once the 
 private const val PANEL_MOVE_TOLERANCE_M = 0.002f
 private const val PANEL_TURN_TOLERANCE = 0.2f
 private const val PANEL_SCALE_TOLERANCE = 0.01f
-// ISDK's rays stop at 5 m by default; twice the farthest placement still reaches a screen pushed away
-private val PointerReachMeters = 2 * ScreenGeometry(ScreenGeometry.MAX_WIDTH_METERS, aspectRatio = 1f).distanceMeters
+// ISDK's rays stop at 5 m by default, short of a big screen and of 180/360 video.
+private const val POINTER_REACH_M = 2 * EQUIRECT_360_RADIUS_M
 private const val AMBIENT_LIGHT = 0.22f
 private const val DIMMED_LEVEL = 0.3f
 private const val FADE_MS = 250L
@@ -179,7 +179,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
     override fun onSceneReady() {
         super.onSceneReady()
         systemManager.findSystem<LocomotionSystem>().enableLocomotion(false)
-        systemManager.findSystem<IsdkSystem>().setScenePointerDistance(PointerReachMeters)
+        systemManager.findSystem<IsdkSystem>().setScenePointerDistance(POINTER_REACH_M)
         scene.setLightingEnvironment(ambientColor = Vector3(AMBIENT_LIGHT), sunColor = Vector3(0.0f), sunDirection = -Vector3(1f, 3f, 2f))
         controlsPanel = Entity.create(Panel(R.id.hotaru_controls_panel), Transform(), Scale(Vector3(1f)), Visible(true))
         statusPanel = Entity.create(Panel(R.id.hotaru_status_panel), Transform(), Scale(Vector3(1f)), Visible(true))
