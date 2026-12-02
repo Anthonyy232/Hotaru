@@ -98,6 +98,7 @@ private val PointerReachMeters = 2 * ScreenGeometry(ScreenGeometry.MAX_WIDTH_MET
 private const val AMBIENT_LIGHT = 0.22f
 private const val DIMMED_LEVEL = 0.3f
 private const val FADE_MS = 250L
+private const val TAG = "QuestScene"
 
 abstract class QuestSceneHost : AppSystemActivity() {
 
@@ -114,7 +115,6 @@ abstract class QuestSceneHost : AppSystemActivity() {
 
     protected abstract fun returnToWindow()
 
-    private val controlsWidthMeters get() = controlsPanelSize.width.value / DP_PER_METER
     private val controlsHeightMeters get() = controlsPanelSize.height.value / DP_PER_METER
     private var controlsView: View? = null
     private val devBridge = DevBridge(this, "controls", { controlsView }, mapOf("recenter" to ::recenter, "back" to ::onBack))
@@ -140,12 +140,12 @@ abstract class QuestSceneHost : AppSystemActivity() {
     /** Where the last flat screen was left, for the next one until Recenter. */
     private var flatPose: Pose? = null
 
-    // A cinema has nowhere to go: thumbsticks and thumb swipes would only carry the viewer away from the screen.
+    // No locomotion: thumbsticks and thumb swipes would only carry the viewer away from the screen.
     override fun registerFeatures(): List<SpatialFeature> = listOf(VRFeature(this, handMicrogestureLocomotion = false), ComposeFeature())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // VrActivity is a plain Activity with no OnBackPressedDispatcher; the platform dispatcher replaces onBackPressed.
+        // VrActivity has no OnBackPressedDispatcher.
         onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { onBack() }
         devBridge.register()
     }
@@ -199,9 +199,9 @@ abstract class QuestSceneHost : AppSystemActivity() {
     }
 
     /**
-     * Puts the cinema ahead of the viewer on entering and on Recenter, and at no other time: the scene stays in the SDK's
-     * default STAGE space, which is fixed to the room, so a system recenter (tracking lost in the dark, the headset back on)
-     * moves nothing. The viewer pose is identity until tracking delivers a frame, so placing waits for one.
+     * Places the cinema on entering and on Recenter only: the scene stays in the SDK's default STAGE space, fixed to the
+     * room, so a system recenter (tracking lost in the dark, the headset back on) moves nothing. The viewer pose is identity
+     * until tracking delivers a frame.
      */
     private inner class PlacementSystem : SystemBase() {
         override fun execute() {
@@ -225,19 +225,19 @@ abstract class QuestSceneHost : AppSystemActivity() {
         ComposeViewPanelRegistration(
             R.id.hotaru_controls_panel,
             composeViewCreator = { _, ctx -> ComposeView(ctx).apply { setContent { ControlsPanel(::recenter) }; controlsView = this } },
-            settingsCreator = { uiPanelSettings(controlsWidthMeters, controlsHeightMeters) },
+            settingsCreator = { uiPanelSettings(controlsPanelSize) },
             panelSetupWithComposeView = { _, panel, _ -> controlsObject = panel; applyAlpha() },
         ),
         ComposeViewPanelRegistration(
             R.id.hotaru_status_panel,
             composeViewCreator = { _, ctx -> ComposeView(ctx).apply { setContent { StatusPanel() } } },
-            settingsCreator = { uiPanelSettings(statusPanelSize.width.value / DP_PER_METER, statusPanelSize.height.value / DP_PER_METER) },
+            settingsCreator = { uiPanelSettings(statusPanelSize) },
             panelSetupWithComposeView = { _, panel, _ -> statusObject = panel; applyAlpha() },
         ),
     )
 
-    private fun uiPanelSettings(width: Float, height: Float) = UIPanelSettings(
-        shape = QuadShapeOptions(width = width, height = height),
+    private fun uiPanelSettings(size: DpSize) = UIPanelSettings(
+        shape = QuadShapeOptions(width = size.width.value / DP_PER_METER, height = size.height.value / DP_PER_METER),
         display = DpPerMeterDisplayOptions(dpPerMeter = DP_PER_METER),
         style = PanelStyleOptions(themeResourceId = R.style.HotaruPanelTransparent),
     )
@@ -456,6 +456,4 @@ abstract class QuestSceneHost : AppSystemActivity() {
         if (plan.isFlat) ahead(g.distanceMeters, rise = g.heightMeters * SCREEN_LIFT) else ahead(0f, rise = 0f)
 
     override fun onSpatialShutdown() { scope.cancel(); super.onSpatialShutdown() }
-
-    companion object { private const val TAG = "QuestScene" }
 }
