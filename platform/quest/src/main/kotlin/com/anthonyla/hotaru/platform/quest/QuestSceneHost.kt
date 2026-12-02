@@ -26,7 +26,6 @@ import com.meta.spatial.compose.ComposeViewPanelRegistration
 import com.meta.spatial.core.Entity
 import com.meta.spatial.core.Lut
 import com.meta.spatial.core.Pose
-import com.meta.spatial.core.Quaternion
 import com.meta.spatial.core.SpatialFeature
 import com.meta.spatial.core.SystemBase
 import com.meta.spatial.core.Vector2
@@ -63,6 +62,7 @@ import com.meta.spatial.toolkit.VideoSurfacePanelRegistration
 import com.meta.spatial.toolkit.Visible
 import com.meta.spatial.vr.LocomotionSystem
 import com.meta.spatial.vr.VRFeature
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.transformWhile
@@ -70,7 +70,6 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private const val EYE_HEIGHT = 1.45f             // until the first tracked frame
 private const val UNTRACKED_TOLERANCE = 1e-4f    // a viewer pose this close to identity is not tracked yet
 private const val SCREEN_LIFT = 0.05f            // of the screen's height, its centre above eye level
 private const val UI_DISTANCE_M = 1.1f           // the distance the panels' sizes are meant for
@@ -120,7 +119,8 @@ abstract class QuestSceneHost : AppSystemActivity() {
     private val devBridge = DevBridge(this, "controls", { controlsView }, mapOf("recenter" to ::recenter, "back" to ::onBack))
 
     private val scope = MainScope()
-    private var anchor = Pose(Vector3(0f, EYE_HEIGHT, 0f), Quaternion())
+    private lateinit var anchor: Pose
+    private val anchored = CompletableDeferred<Unit>()
     private lateinit var controlsPanel: Entity
     private lateinit var statusPanel: Entity
     private var controlsObject: PanelSceneObject? = null
@@ -185,8 +185,10 @@ abstract class QuestSceneHost : AppSystemActivity() {
         statusPanel = Entity.create(Panel(R.id.hotaru_status_panel), Transform(), Scale(Vector3(1f)), Visible(true))
         systemManager.registerSystem(PlacementSystem())
         systemManager.registerSystem(FollowAndGrabSystem())
-        fadePresence(1f)
         scope.launch {
+            // Nothing shows before the first placement, so nothing jumps to it.
+            anchored.await()
+            fadePresence(1f)
             // A finishing activity must not rebuild the cinema if playback goes immersive again before it is destroyed.
             stage.state.transformWhile { s ->
                 val playing = s.playing?.takeIf { it.isImmersive } ?: return@transformWhile false
@@ -212,6 +214,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
             cinema?.let { it.entity.setComponent(Transform(cinemaPose(it.plan, it.geometry))) }
             isPlacing = false
             needsPanelPlacement = true
+            anchored.complete(Unit)
             logger.info(TAG) { "anchored at ${anchor.t}" }
         }
     }
