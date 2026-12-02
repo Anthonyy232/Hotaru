@@ -26,7 +26,6 @@ import com.meta.spatial.compose.ComposeViewPanelRegistration
 import com.meta.spatial.core.Entity
 import com.meta.spatial.core.Lut
 import com.meta.spatial.core.Pose
-import com.meta.spatial.core.Quaternion
 import com.meta.spatial.core.SpatialFeature
 import com.meta.spatial.core.SystemBase
 import com.meta.spatial.core.Vector2
@@ -63,6 +62,7 @@ import com.meta.spatial.toolkit.VideoSurfacePanelRegistration
 import com.meta.spatial.toolkit.Visible
 import com.meta.spatial.vr.LocomotionSystem
 import com.meta.spatial.vr.VRFeature
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.transformWhile
@@ -70,7 +70,6 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private const val EYE_HEIGHT = 1.45f             // until the first tracked frame
 private const val UNTRACKED_TOLERANCE = 1e-4f    // a viewer pose this close to identity is not tracked yet
 private const val SCREEN_LIFT = 0.05f            // of the screen's height, its centre above eye level
 private const val UI_DISTANCE_M = 1.1f           // the distance the panels' sizes are meant for
@@ -93,11 +92,12 @@ private const val HANDLE_RESCALE_STEP = 0.1f     // the handles resize once the 
 private const val PANEL_MOVE_TOLERANCE_M = 0.002f
 private const val PANEL_TURN_TOLERANCE = 0.2f
 private const val PANEL_SCALE_TOLERANCE = 0.01f
-// ISDK's rays stop at 5 m by default; twice the farthest placement still reaches a screen pushed away
-private val PointerReachMeters = 2 * ScreenGeometry(ScreenGeometry.MAX_WIDTH_METERS, aspectRatio = 1f).distanceMeters
+// ISDK's rays stop at 5 m by default, short of a big screen and of 180/360 video.
+private const val POINTER_REACH_M = 2 * EQUIRECT_360_RADIUS_M
 private const val AMBIENT_LIGHT = 0.22f
 private const val DIMMED_LEVEL = 0.3f
 private const val FADE_MS = 250L
+private const val TAG = "QuestScene"
 
 abstract class QuestSceneHost : AppSystemActivity() {
 
@@ -114,13 +114,13 @@ abstract class QuestSceneHost : AppSystemActivity() {
 
     protected abstract fun returnToWindow()
 
-    private val controlsWidthMeters get() = controlsPanelSize.width.value / DP_PER_METER
     private val controlsHeightMeters get() = controlsPanelSize.height.value / DP_PER_METER
     private var controlsView: View? = null
     private val devBridge = DevBridge(this, "controls", { controlsView }, mapOf("recenter" to ::recenter, "back" to ::onBack))
 
     private val scope = MainScope()
-    private var anchor = Pose(Vector3(0f, EYE_HEIGHT, 0f), Quaternion())
+    private lateinit var anchor: Pose
+    private val anchored = CompletableDeferred<Unit>()
     private lateinit var controlsPanel: Entity
     private lateinit var statusPanel: Entity
     private var controlsObject: PanelSceneObject? = null
@@ -140,12 +140,12 @@ abstract class QuestSceneHost : AppSystemActivity() {
     /** Where the last flat screen was left, for the next one until Recenter. */
     private var flatPose: Pose? = null
 
-    // A cinema has nowhere to go: thumbsticks and thumb swipes would only carry the viewer away from the screen.
+    // No locomotion: thumbsticks and thumb swipes would only carry the viewer away from the screen.
     override fun registerFeatures(): List<SpatialFeature> = listOf(VRFeature(this, handMicrogestureLocomotion = false), ComposeFeature())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // VrActivity is a plain Activity with no OnBackPressedDispatcher; the platform dispatcher replaces onBackPressed.
+        // VrActivity has no OnBackPressedDispatcher.
         onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { onBack() }
         devBridge.register()
     }
@@ -179,14 +179,18 @@ abstract class QuestSceneHost : AppSystemActivity() {
     override fun onSceneReady() {
         super.onSceneReady()
         systemManager.findSystem<LocomotionSystem>().enableLocomotion(false)
-        systemManager.findSystem<IsdkSystem>().setScenePointerDistance(PointerReachMeters)
+        systemManager.findSystem<IsdkSystem>().setScenePointerDistance(POINTER_REACH_M)
         scene.setLightingEnvironment(ambientColor = Vector3(AMBIENT_LIGHT), sunColor = Vector3(0.0f), sunDirection = -Vector3(1f, 3f, 2f))
+        scene.enablePassthrough(true)
+        tintPassthrough(0f)
         controlsPanel = Entity.create(Panel(R.id.hotaru_controls_panel), Transform(), Scale(Vector3(1f)), Visible(true))
         statusPanel = Entity.create(Panel(R.id.hotaru_status_panel), Transform(), Scale(Vector3(1f)), Visible(true))
         systemManager.registerSystem(PlacementSystem())
         systemManager.registerSystem(FollowAndGrabSystem())
-        fadePresence(1f)
         scope.launch {
+            // Nothing shows before the first placement, so nothing jumps to it.
+            anchored.await()
+            fadePresence(1f)
             // A finishing activity must not rebuild the cinema if playback goes immersive again before it is destroyed.
             stage.state.transformWhile { s ->
                 val playing = s.playing?.takeIf { it.isImmersive } ?: return@transformWhile false
@@ -199,19 +203,20 @@ abstract class QuestSceneHost : AppSystemActivity() {
     }
 
     /**
-     * Puts the cinema ahead of the viewer on entering and on Recenter, and at no other time: the scene stays in the SDK's
-     * default STAGE space, which is fixed to the room, so a system recenter (tracking lost in the dark, the headset back on)
-     * moves nothing. The viewer pose is identity until tracking delivers a frame, so placing waits for one.
+     * Places the cinema on entering and on Recenter only: the scene stays in the SDK's default STAGE space, fixed to the
+     * room, so a system recenter (tracking lost in the dark, the headset back on) moves nothing. The viewer pose is identity
+     * until tracking delivers a frame.
      */
     private inner class PlacementSystem : SystemBase() {
         override fun execute() {
             if (!isPlacing) return
             val viewer = scene.getViewerPose()
             if (viewer.isApproximatelyEqual(Pose(), UNTRACKED_TOLERANCE, UNTRACKED_TOLERANCE)) return
-            anchor = viewer.removePitchAndRoll()
+            anchor = cinemaAnchor(viewer)
             cinema?.let { it.entity.setComponent(Transform(cinemaPose(it.plan, it.geometry))) }
             isPlacing = false
             needsPanelPlacement = true
+            anchored.complete(Unit)
             logger.info(TAG) { "anchored at ${anchor.t}" }
         }
     }
@@ -225,19 +230,19 @@ abstract class QuestSceneHost : AppSystemActivity() {
         ComposeViewPanelRegistration(
             R.id.hotaru_controls_panel,
             composeViewCreator = { _, ctx -> ComposeView(ctx).apply { setContent { ControlsPanel(::recenter) }; controlsView = this } },
-            settingsCreator = { uiPanelSettings(controlsWidthMeters, controlsHeightMeters) },
+            settingsCreator = { uiPanelSettings(controlsPanelSize) },
             panelSetupWithComposeView = { _, panel, _ -> controlsObject = panel; applyAlpha() },
         ),
         ComposeViewPanelRegistration(
             R.id.hotaru_status_panel,
             composeViewCreator = { _, ctx -> ComposeView(ctx).apply { setContent { StatusPanel() } } },
-            settingsCreator = { uiPanelSettings(statusPanelSize.width.value / DP_PER_METER, statusPanelSize.height.value / DP_PER_METER) },
+            settingsCreator = { uiPanelSettings(statusPanelSize) },
             panelSetupWithComposeView = { _, panel, _ -> statusObject = panel; applyAlpha() },
         ),
     )
 
-    private fun uiPanelSettings(width: Float, height: Float) = UIPanelSettings(
-        shape = QuadShapeOptions(width = width, height = height),
+    private fun uiPanelSettings(size: DpSize) = UIPanelSettings(
+        shape = QuadShapeOptions(width = size.width.value / DP_PER_METER, height = size.height.value / DP_PER_METER),
         display = DpPerMeterDisplayOptions(dpPerMeter = DP_PER_METER),
         style = PanelStyleOptions(themeResourceId = R.style.HotaruPanelTransparent),
     )
@@ -296,7 +301,8 @@ abstract class QuestSceneHost : AppSystemActivity() {
             screen.handleScale = pose.t.distanceTo(scene.getViewerPose().t)
             screen.entity.setComponents(
                 listOf(
-                    IsdkGrabbable(enabled = showControls, movementType = IsdkGrabMovementType.AxialBillboard),
+                    // Billboard, not AxialBillboard, which would stand a tilted screen up.
+                    IsdkGrabbable(enabled = showControls, movementType = IsdkGrabMovementType.Billboard),
                     IsdkPanelResize(
                         enabled = showControls,
                         resizeMode = ResizeMode.Simple,
@@ -396,19 +402,15 @@ abstract class QuestSceneHost : AppSystemActivity() {
         }
     }
 
-    /** Passthrough fades through a black lookup table, so Dark is reached at level 0 and only then switched off. */
+    /**
+     * Passthrough stays on under a lookup table, black for Dark: the system keeps its boundary out of the cinema only while a
+     * passthrough layer is up, and a viewer sitting up in bed would otherwise leave it.
+     */
     private fun showEnvironment(target: Environment) {
         environment = target
         environmentFade?.cancel()
-        scene.enablePassthrough(true)
         val level = when (target) { Environment.Passthrough -> 1f; Environment.Dimmed -> DIMMED_LEVEL; Environment.Dark -> 0f }
-        environmentFade = fade(passthroughLevel, level, ::tintPassthrough) {
-            when (target) {
-                Environment.Passthrough -> scene.setPassthroughLUT(null)
-                Environment.Dimmed -> Unit
-                Environment.Dark -> scene.enablePassthrough(false)
-            }
-        }
+        environmentFade = fade(passthroughLevel, level, ::tintPassthrough) { if (target == Environment.Passthrough) scene.setPassthroughLUT(null) }
     }
 
     /** Scales each of the LUT's 16 steps per channel (0..15 onto 0..255) by [level]. */
@@ -448,7 +450,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
     /** Scales color with alpha, which fades a premultiplied layer evenly. */
     private fun layerAlpha(panel: PanelSceneObject, alpha: Float) = checkNotNull(panel.layer).setColorScaleBias(Vector4(alpha), Vector4(0f))
 
-    /** A pose [forward] meters along the viewer's gaze (+Z), [rise] meters above eye level. A panel shows its -Z face, so the anchor's own yaw faces the viewer. */
+    /** [forward] meters along the anchor's gaze (+Z), [rise] meters above it. A panel shows its -Z face, so the anchor's own orientation faces the viewer. */
     private fun ahead(forward: Float, rise: Float): Pose = anchor * Pose(Vector3(0f, rise, forward))
 
     /** The screen sits at the viewing distance, raised by [SCREEN_LIFT] of its height; 180/360 video is centred on the viewer. */
@@ -456,6 +458,4 @@ abstract class QuestSceneHost : AppSystemActivity() {
         if (plan.isFlat) ahead(g.distanceMeters, rise = g.heightMeters * SCREEN_LIFT) else ahead(0f, rise = 0f)
 
     override fun onSpatialShutdown() { scope.cancel(); super.onSpatialShutdown() }
-
-    companion object { private const val TAG = "QuestScene" }
 }
