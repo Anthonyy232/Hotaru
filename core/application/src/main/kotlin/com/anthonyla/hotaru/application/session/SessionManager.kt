@@ -44,7 +44,6 @@ sealed interface SessionEvent {
     data class SignedIn(val session: ActiveSession) : SessionEvent
     /** Without [isAccountForgotten] the user is switching to another account on [server]. */
     data class SignedOut(val server: Server, val isAccountForgotten: Boolean) : SessionEvent
-    /** The server rejected our token. Presentation shows the sign-in flow once. */
     data class Unauthorized(val server: Server) : SessionEvent
 }
 

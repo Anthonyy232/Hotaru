@@ -21,7 +21,6 @@ value class Ticks(val value: Long) : Comparable<Ticks> {
 
     override fun compareTo(other: Ticks): Int = value.compareTo(other.value)
 
-    /** Fraction of [total] elapsed, clamped to 0..1. Zero total yields 0. */
     fun fractionOf(total: Ticks): Double =
         if (total.value <= 0L) 0.0 else (value.toDouble() / total.value).coerceIn(0.0, 1.0)
 

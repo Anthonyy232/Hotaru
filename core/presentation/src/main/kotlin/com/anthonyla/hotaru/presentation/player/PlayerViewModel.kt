@@ -47,7 +47,6 @@ import kotlin.time.DurationUnit
 /** What the play button does; Retry starts a failed playback over. */
 enum class PlayAction(val label: String) { Retry("Retry"), Pause("Pause"), Play("Play") }
 
-/** A row in the track picker and what choosing it does. */
 data class TrackOption(val label: String, val isSelected: Boolean, val intent: PlayerIntent)
 
 data class PlayerUiState(
@@ -70,7 +69,6 @@ data class PlayerUiState(
     val scrubPosition: Ticks? = null,
     /** Why the last track change or retry failed; what played keeps playing, and the next restart that works clears it. */
     val restartError: String? = null,
-    /** The viewer is moving or resizing the cinema screen. */
     val isScreenHeld: Boolean = false,
     val speed: Float = 1f,
     val subtitleDelay: Duration = Duration.ZERO,
@@ -173,14 +171,11 @@ sealed interface PlayerIntent {
     /** null turns subtitles off. */
     data class SelectSubtitle(val serverStreamIndex: Int?) : PlayerIntent
     data class SetSpeed(val speed: Float) : PlayerIntent
-    /** Later by this much, or earlier when negative. */
     data class ShiftSubtitles(val by: Duration) : PlayerIntent
-    /** Raises subtitles by this fraction of the picture's height, clear of the controls. */
     data class LiftSubtitles(val fraction: Float) : PlayerIntent
     data object SkipSegment : PlayerIntent
     /** The size slider, 0..1 like [PlayerUiState.screenSizeFraction]. */
     data class ResizeScreen(val fraction: Float) : PlayerIntent
-    /** The cinema screen was grabbed to move or resize it, or let go. */
     data class ScreenHeld(val isHeld: Boolean) : PlayerIntent
     /** A hand resize of the screen in the cinema finished at this width. */
     data class ScreenResized(val widthMeters: Float) : PlayerIntent
@@ -189,7 +184,6 @@ sealed interface PlayerIntent {
     data object WatchInImmersive : PlayerIntent
     /** Back to the window; content that needs immersive stops instead. */
     data object ExitImmersive : PlayerIntent
-    /** The headset came off or went back on: taking it off pauses, and putting it on resumes only what that paused. */
     data class HeadsetWorn(val isWorn: Boolean) : PlayerIntent
 }
 

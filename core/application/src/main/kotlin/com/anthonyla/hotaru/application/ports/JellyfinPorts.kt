@@ -128,7 +128,6 @@ interface PlaybackGateway {
     suspend fun reportProgress(report: PlaybackReport): Outcome<Unit>
     suspend fun reportStopped(report: PlaybackReport): Outcome<Unit>
     suspend fun ping(playSessionId: PlaySessionId): Outcome<Unit>
-    /** Auth headers the player needs to fetch media. */
     fun mediaRequestHeaders(): Map<String, String>
     suspend fun timeline(itemId: ItemId, sourceId: MediaSourceId): Outcome<ItemTimeline>
     suspend fun segments(itemId: ItemId): Outcome<List<MediaSegment>>
@@ -166,7 +165,6 @@ interface RealtimeGateway {
     suspend fun postCapabilities(): Outcome<Unit>
 }
 
-/** The gateways for one signed-in session. */
 interface ServerConnection {
     val account: AccountGateway
     val library: LibraryGateway
