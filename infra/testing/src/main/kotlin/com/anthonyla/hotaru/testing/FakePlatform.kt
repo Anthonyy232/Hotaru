@@ -2,7 +2,6 @@ package com.anthonyla.hotaru.testing
 
 import com.anthonyla.hotaru.application.ports.AccountStore
 import com.anthonyla.hotaru.application.ports.DeviceCapabilitiesProvider
-import com.anthonyla.hotaru.application.ports.DeviceIdentity
 import com.anthonyla.hotaru.application.ports.Logger
 import com.anthonyla.hotaru.application.ports.MediaPlayer
 import com.anthonyla.hotaru.application.ports.PlayerFactory
@@ -17,7 +16,6 @@ import com.anthonyla.hotaru.application.ports.VideoRenderTarget
 import com.anthonyla.hotaru.domain.Account
 import com.anthonyla.hotaru.domain.AudioCodec
 import com.anthonyla.hotaru.domain.DeviceCapabilities
-import com.anthonyla.hotaru.domain.DeviceId
 import com.anthonyla.hotaru.domain.HdrFormat
 import com.anthonyla.hotaru.domain.PlaybackPlan
 import com.anthonyla.hotaru.domain.Server
@@ -76,11 +74,6 @@ class InMemorySecureStore : SecureStore {
     override suspend fun read(key: String): String? = map[key]
     override suspend fun write(key: String, value: String) { map[key] = value }
     override suspend fun delete(key: String) { map.remove(key) }
-}
-
-class FakeDeviceIdentity : DeviceIdentity {
-    override val baseDeviceId: DeviceId = DeviceId("fake-device")
-    override val deviceName: String = "Fake Quest 3"
 }
 
 class FakeCapabilitiesProvider : DeviceCapabilitiesProvider {
