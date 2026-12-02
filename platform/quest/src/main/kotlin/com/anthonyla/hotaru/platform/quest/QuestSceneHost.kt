@@ -210,7 +210,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
             if (!isPlacing) return
             val viewer = scene.getViewerPose()
             if (viewer.isApproximatelyEqual(Pose(), UNTRACKED_TOLERANCE, UNTRACKED_TOLERANCE)) return
-            anchor = viewer.removePitchAndRoll()
+            anchor = cinemaAnchor(viewer)
             cinema?.let { it.entity.setComponent(Transform(cinemaPose(it.plan, it.geometry))) }
             isPlacing = false
             needsPanelPlacement = true
@@ -299,7 +299,8 @@ abstract class QuestSceneHost : AppSystemActivity() {
             screen.handleScale = pose.t.distanceTo(scene.getViewerPose().t)
             screen.entity.setComponents(
                 listOf(
-                    IsdkGrabbable(enabled = showControls, movementType = IsdkGrabMovementType.AxialBillboard),
+                    // Billboard, not AxialBillboard, which would stand a tilted screen up.
+                    IsdkGrabbable(enabled = showControls, movementType = IsdkGrabMovementType.Billboard),
                     IsdkPanelResize(
                         enabled = showControls,
                         resizeMode = ResizeMode.Simple,
@@ -451,7 +452,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
     /** Scales color with alpha, which fades a premultiplied layer evenly. */
     private fun layerAlpha(panel: PanelSceneObject, alpha: Float) = checkNotNull(panel.layer).setColorScaleBias(Vector4(alpha), Vector4(0f))
 
-    /** A pose [forward] meters along the viewer's gaze (+Z), [rise] meters above eye level. A panel shows its -Z face, so the anchor's own yaw faces the viewer. */
+    /** [forward] meters along the anchor's gaze (+Z), [rise] meters above it. A panel shows its -Z face, so the anchor's own orientation faces the viewer. */
     private fun ahead(forward: Float, rise: Float): Pose = anchor * Pose(Vector3(0f, rise, forward))
 
     /** The screen sits at the viewing distance, raised by [SCREEN_LIFT] of its height; 180/360 video is centred on the viewer. */

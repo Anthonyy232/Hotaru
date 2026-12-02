@@ -54,7 +54,7 @@ Playback pauses when you take the headset off and resumes when you put it back o
 
 **Watch in immersive** moves what is playing from the window to the cinema without restarting it, and **Watch in window** brings it back.
 
-- **Screen size** goes from 1 to 12 metres wide with the slider, or grab the screen to move and resize it. **Recenter** puts it back in front of you.
+- **Screen size** goes from 1 to 12 metres wide with the slider, or grab the screen to move and resize it. **Recenter** puts it back in front of you, tilted to face you when you are leaning back or lying down.
 - **Surroundings** is Passthrough, Dimmed or Dark.
 - **3D** side-by-side and top-and-bottom videos play in stereo.
 - **180° and 360°** videos surround you. Jellyfin has no field for this, so Hotaru goes by `180`, `360`, `vr180` or `vr360` in the file name or path.

@@ -11,4 +11,11 @@ dependencies {
     implementation(libs.spatial.sdk.compose)
     implementation(libs.spatial.sdk.isdk)
     implementation(libs.androidx.compose.ui)
+    testImplementation(libs.kotlin.test)
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.platform.launcher)
+}
+
+android {
+    testOptions { unitTests.all { it.useJUnitPlatform() } }
 }
