@@ -197,12 +197,10 @@ class PlaybackCoordinator @Inject constructor(
 
     fun setSpeed(speed: Float) = tune { it.copy(speed = speed) }
 
-    /** Later by this much, or earlier when negative. */
     fun shiftSubtitles(by: Duration) = tune { it.copy(subtitleDelay = it.subtitleDelay + by) }
 
     fun setVolume(volume: Float) = tune { it.copy(volume = volume) }
 
-    /** Raises subtitles by this fraction of the picture's height. */
     fun setSubtitleLift(fraction: Float) {
         subtitleLift = fraction
         _current.value?.player?.setSubtitleLift(fraction)

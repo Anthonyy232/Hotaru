@@ -40,7 +40,6 @@ data class SubtitleStream(
 /** A text subtitle file the player side-loads next to the media; [url] is absolute. */
 data class ExternalSubtitle(val stream: SubtitleStream, val url: OpaqueUrl, val format: TextSubtitleFormat)
 
-/** Which subtitles to play: the source's default, none, or one stream by server index. */
 sealed interface SubtitleChoice {
     data object Default : SubtitleChoice
     data object Off : SubtitleChoice
@@ -126,7 +125,6 @@ data class Trickplay(
     }
 }
 
-/** The [width] by [height] pixels at [x], [y] of the image at [sheet]. */
 data class TrickplayThumbnail(val sheet: OpaqueUrl, val headers: Map<String, String>, val x: Int, val y: Int, val width: Int, val height: Int)
 
 enum class MediaSegmentKind { Intro, Outro, Recap, Preview, Commercial, Unknown }

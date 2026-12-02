@@ -51,7 +51,6 @@ data class PlayableTracks(
     val subtitles: List<PlayableTrack<SubtitleStream>> = emptyList(),
 )
 
-/** The streams a viewer can pick. */
 data class PickableStreams(
     val audio: List<AudioStream> = emptyList(),
     val subtitles: List<SubtitleStream> = emptyList(),

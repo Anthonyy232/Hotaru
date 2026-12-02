@@ -21,24 +21,6 @@ class RoomStoresTest {
     private fun inMemory(): HotaruDatabase = openDatabase(Room.inMemoryDatabaseBuilder<HotaruDatabase>())
 
     @Test
-    fun `servers and accounts round trip`() = runTest {
-        val db = inMemory()
-        val servers = RoomServerStore(db.servers())
-        val accounts = RoomAccountStore(db.accounts())
-        val server = Server(ServerId("s1"), "Home", "http://jf.local:8096", now)
-        servers.upsert(server)
-        assertEquals(server, servers.get(ServerId("s1")))
-        assertEquals(listOf(server), servers.observeAll().first())
-
-        val account = Account(ServerId("s1"), UserId("u1"), "Quest", DeviceId("dev-1"))
-        accounts.upsert(account, now)
-        assertEquals(account, accounts.lastUsed())
-        accounts.remove(ServerId("s1"), UserId("u1"))
-        assertNull(accounts.lastUsed())
-        db.close()
-    }
-
-    @Test
     fun `accounts come most recently used first, and using one again moves it up`() = runTest {
         val db = inMemory()
         val accounts = RoomAccountStore(db.accounts())
@@ -55,6 +37,9 @@ class RoomStoresTest {
         assertEquals(renamed, accounts.lastUsed())
         assertEquals(listOf(renamed, newer), accounts.observeAll().first())
         assertEquals(renamed, accounts.get(older.serverId, older.userId))
+
+        accounts.remove(renamed.serverId, renamed.userId)
+        assertEquals(newer, accounts.lastUsed())
         db.close()
     }
 
@@ -70,6 +55,7 @@ class RoomStoresTest {
         servers.remove(gone.id)
 
         assertNull(servers.get(gone.id))
+        assertEquals(kept, servers.get(kept.id))
         assertEquals(listOf(kept), servers.observeAll().first())
         db.close()
     }

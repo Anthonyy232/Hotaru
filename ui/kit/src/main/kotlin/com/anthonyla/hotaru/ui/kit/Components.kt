@@ -70,7 +70,6 @@ import com.meta.spatial.uiset.theme.icons.regular.HeartOn
 import com.meta.spatial.uiset.theme.icons.SpatialIcons
 import com.meta.spatial.uiset.theme.SpatialTheme
 
-/** Landscape cards are video stills, the others posters. */
 fun cardAspectRatio(landscape: Boolean): Float = if (landscape) 16f / 9f else 2f / 3f
 
 @Composable
@@ -183,7 +182,6 @@ fun ToggleIconButton(icon: ImageVector, label: String, checked: Boolean, onClick
     if (checked) PrimaryCircleButton(iconContent, onClick, semantics) else SecondaryCircleButton(iconContent, onClick, semantics)
 }
 
-/** One of a group's options, filled while it is the chosen one. */
 fun Modifier.selectableFill(selected: Boolean, shape: Shape, role: Role, onClick: () -> Unit): Modifier =
     filledWhen(selected, shape).selectable(selected, role = role, onClick = onClick)
 
@@ -199,7 +197,6 @@ fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit, role: Role 
     if (selected) PrimaryButton(text, onClick, semantics) else SecondaryButton(text, onClick, semantics)
 }
 
-/** Between the rows of a group. */
 @Composable
 fun Separator() {
     Box(Modifier.padding(horizontal = HotaruDimens.lg).fillMaxWidth().height(HotaruDimens.hairline).background(HotaruColors.Separator))

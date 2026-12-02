@@ -280,20 +280,10 @@ class AuthAndServersTest {
         assertEquals(listOf(other.id), h.servers.observeAll().first().map { it.id })
         assertEquals(listOf(kept), h.accounts.observeAll().first())
         assertEquals(listOf("kept-token"), h.secure.map.values.toList())
+        assertEquals(setOf("kept-token"), h.fake.validTokens)
         assertNull(h.cache.get(server.id, gone.userId, item.id))
         assertNotNull(h.cache.get(other.id, kept.userId, item.id))
         assertEquals(kept, h.sessions.active.value?.account)
-    }
-
-    @Test
-    fun `removing a server revokes the tokens of every account on it`() = runTest {
-        val h = ApplicationHarness(backgroundScope)
-        val server = h.signedIn()
-        h.signIn(server, "Guest", "guest").getOrThrow()
-
-        h.sessions.removeServer(server)
-
-        assertTrue(h.fake.validTokens.isEmpty())
     }
 
     @Test

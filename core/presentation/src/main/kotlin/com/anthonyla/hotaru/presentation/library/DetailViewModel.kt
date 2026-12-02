@@ -33,7 +33,6 @@ data class DetailState(
     val selectedSeasonId: ItemId? = null,
     val isLoading: Boolean = true,
     val error: String? = null,
-    /** A favorite or played change failed. */
     val userDataError: String? = null,
 ) {
     val seasons: List<Season> get() = if (item is Series) children.filterIsInstance<Season>() else emptyList()

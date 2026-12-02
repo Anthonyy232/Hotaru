@@ -92,7 +92,6 @@ sealed interface PlayerState {
 /** Why the player stopped: the stream from the server broke off, the media can't be read or decoded, or anything else. */
 enum class PlaybackFailure { Network, Unplayable, Other }
 
-/** [id] selects the track; [isSupported] is false when this device can't play it. */
 data class PlayerTrack(val id: String, val isSupported: Boolean)
 
 /** Each type's tracks in the player's own order. */

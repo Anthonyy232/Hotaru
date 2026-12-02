@@ -62,7 +62,6 @@ fun ServerImage(
 fun ServerImage(url: String?, modifier: Modifier = Modifier, placeholderIcon: ImageVector? = null) =
     RemoteImage(url, modifier, contentDescription = null, HotaruColors.Fill, placeholderIcon)
 
-/** The [width] by [height] pixels at [x], [y] of the image at [url], drawn to fill; [headers] sign its request in. */
 @Composable
 fun ImageRegion(url: String, headers: Map<String, String>, x: Int, y: Int, width: Int, height: Int, modifier: Modifier = Modifier) {
     val context = LocalPlatformContext.current
