@@ -181,6 +181,8 @@ abstract class QuestSceneHost : AppSystemActivity() {
         systemManager.findSystem<LocomotionSystem>().enableLocomotion(false)
         systemManager.findSystem<IsdkSystem>().setScenePointerDistance(POINTER_REACH_M)
         scene.setLightingEnvironment(ambientColor = Vector3(AMBIENT_LIGHT), sunColor = Vector3(0.0f), sunDirection = -Vector3(1f, 3f, 2f))
+        scene.enablePassthrough(true)
+        tintPassthrough(0f)
         controlsPanel = Entity.create(Panel(R.id.hotaru_controls_panel), Transform(), Scale(Vector3(1f)), Visible(true))
         statusPanel = Entity.create(Panel(R.id.hotaru_status_panel), Transform(), Scale(Vector3(1f)), Visible(true))
         systemManager.registerSystem(PlacementSystem())
@@ -400,19 +402,15 @@ abstract class QuestSceneHost : AppSystemActivity() {
         }
     }
 
-    /** Passthrough fades through a black lookup table, so Dark is reached at level 0 and only then switched off. */
+    /**
+     * Passthrough stays on under a lookup table, black for Dark: the system keeps its boundary out of the cinema only while a
+     * passthrough layer is up, and a viewer sitting up in bed would otherwise leave it.
+     */
     private fun showEnvironment(target: Environment) {
         environment = target
         environmentFade?.cancel()
-        scene.enablePassthrough(true)
         val level = when (target) { Environment.Passthrough -> 1f; Environment.Dimmed -> DIMMED_LEVEL; Environment.Dark -> 0f }
-        environmentFade = fade(passthroughLevel, level, ::tintPassthrough) {
-            when (target) {
-                Environment.Passthrough -> scene.setPassthroughLUT(null)
-                Environment.Dimmed -> Unit
-                Environment.Dark -> scene.enablePassthrough(false)
-            }
-        }
+        environmentFade = fade(passthroughLevel, level, ::tintPassthrough) { if (target == Environment.Passthrough) scene.setPassthroughLUT(null) }
     }
 
     /** Scales each of the LUT's 16 steps per channel (0..15 onto 0..255) by [level]. */
