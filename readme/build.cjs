@@ -7,7 +7,7 @@ const { logo, launch } = require('../lib.cjs');
 
 const checkout = process.argv[2];
 if (!checkout) throw new Error('usage: node readme/build.cjs <checkout>');
-const wordmark = dark => logo(checkout, dark ? 'hotaru-wordmark.svg' : 'hotaru-wordmark-on-light.svg')
+const wordmark = dark => logo(checkout, dark ? 'wordmark.svg' : 'wordmark-light.svg')
   .replace('viewBox="0 0 698 256"', 'viewBox="20 62 658 148"'); // cropped to the letters, as ui/kit's Wordmark is
 
 // Page tokens, from site/style.css.
@@ -311,5 +311,7 @@ const scale = 1.6;
   }
   await shoot(feature(true, wordmark(true), 'your library,<br>on a <i>giant</i> screen', 'A Jellyfin app for Meta Quest 3 and 3S. Browse in a window, then watch in an immersive cinema.', cinema, { height: 640, radius: 0 }),
     { width: 1280, height: 640, check: checkLayout, out: `${siteDir}/social.png` });
+  // The same render, kept on this branch as the repository's social preview.
+  fs.copyFileSync(`${siteDir}/social.png`, path.join(__dirname, '..', 'social-preview.png'));
   await close();
 })();

@@ -12,9 +12,9 @@ const fonts = [
   font('Inter', 'Inter.woff2', 'normal', '100 900'),
 ].join('\n');
 
-// An SVG from the checkout's branding/, inline and unsized.
+// An SVG from the checkout's assets/, inline and unsized.
 function logo(checkout, name) {
-  const file = path.join(checkout, 'branding', name);
+  const file = path.join(checkout, 'assets', name);
   if (!fs.existsSync(file)) throw new Error(`${file} not found: pass the path of a Hotaru checkout`);
   return fs.readFileSync(file, 'utf8')
     .replace(/<title.*?<\/title>/, '')

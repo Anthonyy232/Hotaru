@@ -11,7 +11,7 @@ if (version) {
   banners[version] = highlight;
   fs.writeFileSync(file, JSON.stringify(banners, null, 2) + '\n');
 }
-const mark = logo(checkout, 'hotaru-symbol.svg');
+const mark = logo(checkout, 'symbol.svg');
 
 const html = (v, text) => `<style>
   * { box-sizing: border-box; }

@@ -3,8 +3,8 @@ const { logo, launch } = require('../lib.cjs');
 
 const [checkout] = process.argv.slice(2);
 if (!checkout) throw new Error('usage: node store/build.cjs <checkout>');
-const wordmark = logo(checkout, 'hotaru-wordmark.svg');
-const icon = logo(checkout, 'hotaru-app-icon.svg');
+const wordmark = logo(checkout, 'wordmark.svg');
+const icon = logo(checkout, 'logo.svg');
 
 // Meta's sizes. Covers carry the title only, centred well inside the edges: the store crops and overlays them.
 const covers = {

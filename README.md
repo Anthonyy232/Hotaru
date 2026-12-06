@@ -6,7 +6,7 @@ Generated images for [Hotaru](https://github.com/Anthonyy232/Hotaru), kept off `
 | --- | --- |
 | `lib.cjs` | Shared by both scripts: the bundled fonts, the logo read from a Hotaru checkout, screenshots. |
 | `releases/banner.cjs`, `banners.json` | Release banners, `releases/v<version>.png`. |
-| `readme/build.cjs` | Every README, site and social image, written into a Hotaru checkout. |
+| `readme/build.cjs` | Every README, site and social image, written into a Hotaru checkout, plus `social-preview.png` here. |
 | `store/build.cjs` | The Meta Horizon Store cover art, icon and logo, `store/*.png`. |
 | `store/demo/` | An invented Jellyfin library and its server setup, for the store screenshots `store/screenshot-*.png`. |
 | `fonts/` | Instrument Serif and Inter, under the SIL Open Font License. Nothing is fetched at build time. |
@@ -22,7 +22,7 @@ npm ci
 npx playwright install chromium
 ```
 
-Each script takes the path of the Hotaru checkout as its first argument and reads the logo from its `branding/`.
+Each script takes the path of the Hotaru checkout as its first argument and reads the logo from its `assets/`.
 
 ## Release banner
 
@@ -98,7 +98,9 @@ That writes into the checkout:
 
 - `.github/readme/hero-{light,dark}.png` and `feature-{browse,player,cinema}-{light,dark}.png`, at 1.6x.
 - `site/img/{hero,browse,player,cinema}-{light,dark}.webp`, each image's stage on its own; `site/index.html` declares their sizes.
-- `site/img/social.png`, 1280x640, which is also uploaded by hand as the repository's social preview.
+- `site/img/social.png`, 1280x640, the site's link preview.
+
+The same render is also written here as `social-preview.png`, which is uploaded by hand as the repository's social preview; commit it on this branch.
 
 Commit the changed images on `main`.
 
