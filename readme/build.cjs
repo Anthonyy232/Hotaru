@@ -238,7 +238,7 @@ const base = dark => {
 </style>${app}`;
 };
 
-// Sizes as Hare's hero. The stage is 28 in from the card on the left, right and bottom.
+// The stage is 28 in from the card on the left, right and bottom.
 const heroPad = 40;
 const hero = dark => `${base(dark)}<style>
   .card { padding-bottom: 28px; text-align: center; }
