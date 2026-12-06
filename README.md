@@ -4,7 +4,11 @@
 </picture>
 
 <p align="center">
-  <a href="https://www.meta.com/experiences/hotaru/1500675923122825/">Meta Horizon Store</a> · <a href="https://github.com/Anthonyy232/Hotaru/releases/latest">Download the APK</a> · <a href="https://anthonyy232.github.io/Hotaru/">Website</a>
+  <a href="https://www.meta.com/experiences/hotaru/1500675923122825/"><b>Get Hotaru on the Meta Horizon Store</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/Anthonyy232/Hotaru/releases/latest"><b>Download the APK</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://anthonyy232.github.io/Hotaru/"><b>Website</b></a>
 </p>
 
 <picture>
