@@ -20,7 +20,7 @@
 
 Hotaru is a [Jellyfin](https://jellyfin.org) app for Meta Quest 3 and 3S. You browse your library in a window, play a video there, and move it at any point to an immersive cinema with a screen up to 12 metres wide.
 
-Get it on the [Meta Horizon Store](https://www.meta.com/experiences/hotaru/1500675923122825/), or [download the APK](#install) and sideload it. It needs Horizon OS v69 or newer and a Jellyfin server on 12.0 or newer. The images on this page are renders drawn from the app's own colours and layout, with invented titles.
+The images on this page are renders drawn from the app's own colours and layout, with invented titles.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/readme/feature-browse-dark.png">
@@ -32,7 +32,7 @@ Get it on the [Meta Horizon Store](https://www.meta.com/experiences/hotaru/15006
 - **Search** covers movies, shows, episodes, collections and videos.
 - **Details** has Play or Resume, From start, favorite and played toggles, seasons and episodes, and More like this.
 
-The window resizes freely, down to 640 × 400 dp. Everything works with hands or controllers.
+The window resizes freely, and everything works with hands or controllers.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/readme/feature-player-dark.png">
@@ -40,10 +40,10 @@ The window resizes freely, down to 640 × 400 dp. Everything works with hands or
 </picture>
 
 - **Tracks**: pick any audio or subtitle track of the file. Speed runs from 0.5× to 2×, and subtitles can be shifted earlier or later in 0.25 s steps.
-- **Subtitles**: SRT, ASS/SSA, WebVTT and TTML are drawn on the headset. Styled ASS tracks go through libass, so their fonts, positioning and animation are kept.
+- **Subtitles**: SRT, ASS/SSA, WebVTT and TTML. Styled ASS subtitles keep their fonts, positioning and animation.
 - **Seeking**: chapter marks on the seek bar, and preview thumbnails while you scrub when the server has trickplay images.
 - **Segments**: intros, credits, and recaps and previews can each be skipped automatically, offered as a button, or left alone.
-- **Formats**: Hotaru asks for direct play first, then a remux, then a transcode. Video uses the headset's hardware decoders only, and HDR is passed through where they support it. Audio the headset can decode is played directly and surround is downmixed to stereo; formats it cannot decode, such as DTS and TrueHD, are converted by the server.
+- **Formats**: files play directly when the headset can decode them, and the server converts the rest, such as DTS and TrueHD audio. HDR is kept where the headset supports it, and surround is downmixed to stereo.
 
 Playback pauses when you take the headset off and resumes when you put it back on. Progress is reported to the server, so other clients show the same resume points, and other Jellyfin clients can cast to Hotaru and control it.
 
@@ -61,11 +61,11 @@ Playback pauses when you take the headset off and resumes when you put it back o
 
 ## Connecting
 
-Hotaru lists Jellyfin servers it finds on your network, and you can add one by address, such as `192.168.1.10:8096` or `https://jellyfin.example.com`. Servers you have used are remembered until you remove one with the bin on its row, which also signs out every account saved for it, on the server too.
+Hotaru lists Jellyfin servers it finds on your network, and you can add one by address, such as `192.168.1.10:8096` or `https://jellyfin.example.com`. Servers you have used are remembered until you remove one, which also signs out its saved accounts.
 
 Sign in by picking a user and entering the password, or with **Quick Connect**: Hotaru shows a code, and you enter it in Jellyfin on your phone or computer.
 
-Plain `http` servers work, as do `https` servers with a certificate authority you have installed on the headset. Sign-in tokens are stored encrypted with a key from the Android Keystore. **Switch user** keeps the account for next time; **Sign out and forget** also ends its session on the server.
+Plain `http` servers work, as do `https` servers with a certificate authority you have installed on the headset. Sign-ins are stored encrypted on the headset. **Switch user** keeps the account for next time; **Sign out and forget** also ends its session on the server.
 
 ## Settings
 
@@ -79,9 +79,9 @@ Plain `http` servers work, as do `https` servers with a certificate authority yo
 
 ## Install
 
-Install it from the [Meta Horizon Store](https://www.meta.com/experiences/hotaru/1500675923122825/).
+Hotaru needs Horizon OS v69 or newer and a Jellyfin server on 12.0 or newer. Install it from the [Meta Horizon Store](https://www.meta.com/experiences/hotaru/1500675923122825/).
 
-To sideload instead, download `hotaru-<version>.apk` from the [latest release](https://github.com/Anthonyy232/Hotaru/releases/latest). With developer mode on and the headset connected over USB, install it with `adb install -r hotaru-<version>.apk`, or use a sideloading tool such as SideQuest. It needs Horizon OS v69 or newer and a Jellyfin server on 12.0 or newer.
+To sideload instead, download `hotaru-<version>.apk` from the [latest release](https://github.com/Anthonyy232/Hotaru/releases/latest). With developer mode on and the headset connected over USB, install it with `adb install -r hotaru-<version>.apk`, or use a sideloading tool such as SideQuest.
 
 ## Building from source
 
@@ -91,21 +91,11 @@ You need JDK 21 and the Android SDK, with `sdk.dir` set in `local.properties`.
 ./gradlew :app:quest:assembleDebug
 ```
 
-The APK is written to `app/quest/build/outputs/apk/debug/quest-debug.apk`. With developer mode on and the headset connected over USB, install it with `adb install -r` or run `tools/quest-deploy.ps1`, which also launches the app and records logs and screenshots.
-
-A release build reads its signing key from `hotaru.keystore`, `hotaru.keystorePassword`, `hotaru.keyAlias` and `hotaru.keyPassword` in `~/.gradle/gradle.properties`.
+The APK is written to `app/quest/build/outputs/apk/debug/`. Install it with `adb install -r`, with developer mode on.
 
 ## Contributing
 
-Contributions are welcome. Report bugs in [issues](https://github.com/Anthonyy232/Hotaru/issues), suggest features in [Discussions](https://github.com/Anthonyy232/Hotaru/discussions). [AGENTS.md](AGENTS.md) describes the conventions. Before sending a change, run:
-
-```
-./gradlew check :app:quest:assembleDebug
-```
-
-Changes to the scene, playback or UI also need checking on a headset, in the window and in the cinema.
-
-The logo and its colours are in [branding](branding/guidelines.md).
+Contributions are welcome. Report bugs in [issues](https://github.com/Anthonyy232/Hotaru/issues), suggest features in [Discussions](https://github.com/Anthonyy232/Hotaru/discussions), and read [AGENTS.md](AGENTS.md) before opening a pull request. The logo and its colours are in [branding](branding/guidelines.md).
 
 If Hotaru is useful to you, you can support it through [GitHub Sponsors](https://github.com/sponsors/Anthonyy232).
 
