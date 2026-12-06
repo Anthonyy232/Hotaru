@@ -67,7 +67,7 @@ h2 { font-size: clamp(2.5rem, 5.5vw, 4rem); }
 .hero { padding-top: clamp(2.5rem, 7vw, 5.5rem); text-align: center; }
 .lede { max-width: 34rem; margin: 1.75rem auto 0; color: var(--muted); font-size: 1.25rem; text-wrap: balance; }
 .note { margin: 1rem 0 0; color: var(--muted); font-size: 0.9375rem; }
-.hero-shot { width: 100%; margin-top: clamp(2.5rem, 6vw, 4.5rem); border-bottom: 1px solid var(--line); }
+.hero-shot { width: 100%; margin-top: clamp(2.5rem, 6vw, 4.5rem); }
 
 .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 2rem; }
 .hero .actions { justify-content: center; }
