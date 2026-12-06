@@ -2,6 +2,16 @@
 
 A Jellyfin app for Meta Quest 3 and 3S: Kotlin, Compose, Media3 and the Meta Spatial SDK. Users get it from the Meta Horizon Store or sideload the APK from GitHub Releases.
 
+## Building
+
+You need JDK 21 and the Android SDK, with `sdk.dir` set in `local.properties`.
+
+```
+./gradlew :app:quest:assembleDebug
+```
+
+The APK is written to `app/quest/build/outputs/apk/debug/`.
+
 ## Code
 
 - Simple and direct. No speculative abstractions, options or extension points.
@@ -43,9 +53,10 @@ A Jellyfin app for Meta Quest 3 and 3S: Kotlin, Compose, Media3 and the Meta Spa
 
 ## Docs
 
-- README is for users: what it does, how to get it, how to use it. No internals, no agent instructions.
+- README is for users: what it does, how to get it, how to use it. No building, contributing, internals or agent instructions; those live here.
 - The website in `site/` says what the README says; keep them in step.
-- This file is for agents: only what can't be found quickly in the code.
+- This file is for developers and agents: how to build, and what can't be found quickly in the code.
+- Each project stands alone: never mention, link or depend on the owner's other projects except as an ordinary published package.
 - No meta docs in the repo (notes, audits, plans, reports).
 - Generated images are built from the orphan `media` branch; its README has the steps.
 
