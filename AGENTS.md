@@ -33,7 +33,6 @@ A Jellyfin app for Meta Quest 3 and 3S: Kotlin, Compose, Media3 and the Meta Spa
 - A green build doesn't prove the scene works, and there is no emulator: UI and playback changes can only be verified on a headset, with hands and controllers.
 - Never commit a server address, credentials or signing material.
 - Licensed MPL-2.0 because the app links Meta's proprietary Spatial SDK: never add a GPL dependency.
-- `site/` is the product website. Keep it consistent with the README.
 
 ## Done means
 
@@ -45,6 +44,7 @@ A Jellyfin app for Meta Quest 3 and 3S: Kotlin, Compose, Media3 and the Meta Spa
 ## Docs
 
 - README is for users: what it does, how to get it, how to use it. No internals, no agent instructions.
+- The website in `site/` says what the README says; keep them in step.
 - This file is for agents: only what can't be found quickly in the code.
 - No meta docs in the repo (notes, audits, plans, reports).
 - Generated images are built from the orphan `media` branch; its README has the steps.
