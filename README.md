@@ -4,11 +4,16 @@
 </picture>
 
 <p align="center">
-  <a href="https://www.meta.com/experiences/hotaru/1500675923122825/"><b>Get Hotaru on the Meta Horizon Store</b></a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/Anthonyy232/Hotaru/releases/latest"><b>Download the APK</b></a>
-  &nbsp;·&nbsp;
-  <a href="https://anthonyy232.github.io/Hotaru/"><b>Website</b></a>
+  <a href="https://github.com/Anthonyy232/Hotaru/releases/latest"><img src="https://img.shields.io/github/v/release/Anthonyy232/Hotaru?style=flat-square" alt="Latest release"></a>
+  <a href="https://github.com/Anthonyy232/Hotaru/releases"><img src="https://img.shields.io/github/downloads/Anthonyy232/Hotaru/total?style=flat-square" alt="Total downloads"></a>
+  <a href="https://github.com/Anthonyy232/Hotaru/actions/workflows/checks.yml"><img src="https://img.shields.io/github/actions/workflow/status/Anthonyy232/Hotaru/checks.yml?style=flat-square&label=CI" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Anthonyy232/Hotaru?style=flat-square" alt="License"></a>
+</p>
+
+<p align="center">
+  <a href="https://www.meta.com/experiences/hotaru/1500675923122825/"><img src="https://img.shields.io/badge/Meta%20Horizon%20Store-111111?style=for-the-badge&logo=meta&logoColor=white" alt="Meta Horizon Store"></a>
+  <a href="https://github.com/Anthonyy232/Hotaru/releases/latest"><img src="https://img.shields.io/badge/GitHub%20Releases-111111?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Releases"></a>
+  <a href="https://anthonyy232.github.io/Hotaru/"><img src="https://img.shields.io/badge/Website-111111?style=for-the-badge" alt="Website"></a>
 </p>
 
 <picture>
