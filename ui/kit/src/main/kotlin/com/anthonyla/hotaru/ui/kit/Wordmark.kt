@@ -23,7 +23,7 @@ private const val LIGHT = "M93 193 A17 17 0 1 0 127 193 A17 17 0 1 0 93 193 Z"
 
 private val WordmarkHeight = 48.dp
 
-/** The name as drawn in `branding/hotaru-wordmark.svg`, cropped to its letters, in the logo's own warm white. */
+/** The name as drawn in `assets/wordmark.svg`, cropped to its letters, in the logo's own warm white. */
 private val Vector = ImageVector.Builder(defaultWidth = 213.dp, defaultHeight = WordmarkHeight, viewportWidth = 658f, viewportHeight = 148f).apply {
     addGroup(translationX = -20f, translationY = -62f)
     addPath(addPathNodes(LETTERS), stroke = SolidColor(Color(0xFFFFF6E8)), strokeLineWidth = 20f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
