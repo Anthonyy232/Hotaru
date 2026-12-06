@@ -1,6 +1,6 @@
 # Working on Hotaru
 
-A Jellyfin app for Meta Quest 3 and 3S: Kotlin, Compose, Media3 and the Meta Spatial SDK. Gradle needs JDK 21 in `JAVA_HOME` and `sdk.dir` in `local.properties`.
+A Jellyfin app for Meta Quest 3 and 3S: Kotlin, Compose, Media3 and the Meta Spatial SDK. Users get it from the Meta Horizon Store or sideload the APK from GitHub Releases.
 
 ## Code
 
@@ -33,6 +33,7 @@ A Jellyfin app for Meta Quest 3 and 3S: Kotlin, Compose, Media3 and the Meta Spa
 - A green build doesn't prove the scene works, and there is no emulator: UI and playback changes can only be verified on a headset, with hands and controllers.
 - Never commit a server address, credentials or signing material.
 - Licensed MPL-2.0 because the app links Meta's proprietary Spatial SDK: never add a GPL dependency.
+- `site/` is the product website. Keep it consistent with the README.
 
 ## Done means
 
@@ -67,8 +68,8 @@ A Jellyfin app for Meta Quest 3 and 3S: Kotlin, Compose, Media3 and the Meta Spa
 - Title `Hotaru X.Y.Z`.
 - Notes: banner image first, then `### New`, `### Improved`, `### Fixed` (only those that apply). One line per change, written for users; no internals, dependency lists or test counts. End with the install link(s) and the full changelog link.
 - Banner: built and hosted on the `media` branch; reference its raw URL.
-- Pushing the tag makes CI build the signed APK and attach it to the draft release, which must already exist. Raise `versionCode` for every release: CI fails the tag if it isn't higher than the previous tag's. `targetSdk` stays at the level Meta's manifest rules allow.
-- Publishing the release uploads that APK to the Meta Horizon Store's ALPHA channel. To move that build to another channel, including `STORE` (production), run the Store workflow by hand; Meta refuses a second upload of the same `versionCode`.
+- Pushing the tag makes CI build the signed APK and attach it to the draft release, which must already exist. Publishing the release uploads it to the Meta Horizon Store's alpha channel; promoting it to other channels is a manual workflow.
+- Raise `versionCode` every release: the store refuses a repeated one. `targetSdk` stays at the level Meta's manifest rules allow.
 
 ## Agents
 
