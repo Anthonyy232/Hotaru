@@ -85,6 +85,7 @@ h2 { font-size: clamp(2.5rem, 5.5vw, 4rem); }
   display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: center;
   gap: clamp(2rem, 5vw, 5rem); padding-block: clamp(3rem, 8vw, 6.5rem);
 }
+.build { grid-template-columns: minmax(0, 1fr); }
 .feature + .feature, .build { border-top: 1px solid var(--line); }
 .feature:nth-child(even) .copy { order: 2; }
 .num { margin: 0 0 1rem; font: 1rem var(--mono); color: var(--muted); }
