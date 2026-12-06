@@ -22,7 +22,7 @@ npm ci
 npx playwright install chromium
 ```
 
-Both scripts take the path of the Hotaru checkout as their first argument; they read the logo from its `branding/`.
+Each script takes the path of the Hotaru checkout as its first argument and reads the logo from its `branding/`.
 
 ## Release banner
 
@@ -97,10 +97,12 @@ node readme/build.cjs ../..
 That writes into the checkout:
 
 - `.github/readme/hero-{light,dark}.png` and `feature-{browse,player,cinema}-{light,dark}.png`, at 1.6x.
-- `site/img/{hero,browse,player,cinema}-{light,dark}.webp`, the same images cropped to their stage.
+- `site/img/{hero,browse,player,cinema}-{light,dark}.webp`, each image's stage on its own; `site/index.html` declares their sizes.
 - `site/img/social.png`, 1280x640, which is also uploaded by hand as the repository's social preview.
 
 Commit the changed images on `main`.
+
+The layout is the one every project's images share: a 1280 px card with 28 px corners, a stage 28 px in from the card on each side it faces, and the app whole and centred in it with at least 40 px clear all round. The build stops if a scene breaks that, and prints the size its 14 dp body text comes out at, which should stay near 10 px. Each window is drawn at a real 16:10 size; where a whole window would be too small to read, the scene shows part of it, framed as a whole object.
 
 There are no screenshots: the app runs only on a headset, so each scene in `readme/build.cjs` redraws it in HTML and CSS from the tokens in `ui/kit` (`Theme.kt`, `Glass.kt`) and the screens' layout in dp, scaled into its stage. The titles and artwork are invented. When the app's look changes, change the scenes to match. The README and site say these images are renders.
 

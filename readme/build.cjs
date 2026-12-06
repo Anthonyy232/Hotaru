@@ -76,7 +76,7 @@ const art = {
 
 const app = `<style>
   .app, .app * { box-sizing: border-box; }
-  .app { position: absolute; font: 500 14px/20px Inter, sans-serif; color: #FFF; }
+  .app { position: absolute; font: 500 14px/20px Inter, sans-serif; color: #FFF; text-align: left; }
   .app .i { width: 24px; height: 24px; flex: none; }
   .art { position: absolute; inset: 0; width: 100%; height: 100%; }
   .row { display: flex; align-items: center; }
@@ -111,16 +111,23 @@ const tabBar = selected => `<div class="glass lift" style="padding: 8px; border-
     `<div class="circle" style="background: ${t === selected ? '#FFFFFF3D' : 'transparent'}">${I[t]}</div>`).join('')}
 </div>`;
 
-// The window beside its tab bar, laid out in dp; `zoom` scales it into the stage.
-const shell = ({ x, y, zoom, width, height, selected }, body) => `<div style="position: absolute; left: ${x}px; top: ${y}px"><div class="app row" style="position: relative; zoom: ${zoom}; height: ${height}px">
-  <div style="width: 96px; padding-left: 16px">${tabBar(selected)}</div>
-  <div class="glass window lift" style="width: ${width}px; height: ${height}px">${body}</div>
-</div></div>`;
+// A product drawn in dp at `w` x `h`, scaled by `zoom` and centred in its stage.
+const product = (w, h, zoom, body) => ({ w, h, zoom, html: `<div class="product" style="zoom: ${zoom}"><div class="app" style="position: relative; width: ${w}px; height: ${h}px">${body}</div></div>` });
 
-// HomeScreen.kt: the hero, its backdrop fading into the glass.
-const home = shell({ x: 37, y: 40, zoom: 0.86, width: 1020, height: 560, selected: 'home' }, `
-  <div style="position: relative; height: 336px">
-    <div style="position: absolute; inset: 0; -webkit-mask: linear-gradient(#000 50%, transparent)">
+// The window, at its real 16:10 shape, beside its tab bar.
+const shell = (width, height, selected, body) => `<div class="row" style="height: ${height}px">
+  <div style="width: 96px; padding-right: 16px">${tabBar(selected)}</div>
+  <div class="glass window lift" style="position: relative; width: ${width}px; height: ${height}px">${body}</div>
+</div>`;
+
+// HomeScreen.kt at 1024 x 640 dp: the hero (60% of the height), then the rows.
+const card = ([name, sub, image]) => `<div style="display: grid; gap: 8px; width: 314px">
+  <div style="position: relative; height: 176px; border-radius: 16px; overflow: hidden">${art[image]}</div>
+  <div><div>${name}</div><div class="t-b2 dim">${sub}</div></div>
+</div>`;
+const home = product(1120, 640, 0.75, shell(1024, 640, 'home', `
+  <div style="position: relative; height: 384px">
+    <div style="position: absolute; inset: 0; -webkit-mask: linear-gradient(#000 55%, transparent)">
       ${art.lantern}
       <div style="position: absolute; inset: 0; background: linear-gradient(#0000004D, #00000099)"></div>
       <div style="position: absolute; inset: 0; width: 70%; background: linear-gradient(90deg, #00000099, transparent)"></div>
@@ -128,29 +135,35 @@ const home = shell({ x: 37, y: 40, zoom: 0.86, width: 1020, height: 560, selecte
     <div style="position: absolute; left: 32px; bottom: 32px; display: grid; gap: 12px; justify-items: start">
       <div class="t-display">Lantern Season</div>
       <div class="row t-b2 dim" style="gap: 12px"><span class="tag">S01E04</span><span>24m</span><span>★ 8.1</span><span>Animation · Drama · Fantasy</span></div>
-      <div style="max-width: 720px; text-align: left">The river festival is two nights away and the paper boats still will not float. Mio follows the old ferryman upstream, where the fireflies gather, to learn what her grandmother never wrote down.</div>
+      <div style="max-width: 720px">The river festival is two nights away and the paper boats still will not float. Mio follows the old ferryman upstream, where the fireflies gather, to learn what her grandmother never wrote down.</div>
       <div class="row" style="gap: 16px; margin-top: 8px"><span class="btn on">${I.play}Resume</span><span class="btn">Details</span></div>
     </div>
-  </div>`);
+  </div>
+  <div style="display: grid; gap: 16px; margin-top: 32px">
+    <div class="t-h3" style="padding: 0 32px">Continue Watching</div>
+    <div class="row" style="gap: 16px; padding: 0 32px; align-items: start">
+      ${[['Tidewater', '1h 12m left', 'sea'], ['A Field in August', '38m left', 'field'], ['Orbits', '12m left', 'rings']].map(card).join('')}
+    </div>
+  </div>`));
 
-// LibraryViewScreen.kt: the bar over a grid of 196 dp posters.
-const poster = ([name, year, image, favorite]) => `<div style="display: grid; gap: 8px; width: 196px">
-  <div style="position: relative; height: 294px; border-radius: 16px; overflow: hidden">${art[image]}
+// LibraryViewScreen.kt in a 672 x 420 dp window: below the wide breakpoint, so 168 dp posters.
+const poster = ([name, year, image, favorite]) => `<div style="display: grid; gap: 8px; width: 168px">
+  <div style="position: relative; height: 252px; border-radius: 16px; overflow: hidden">${art[image]}
     ${favorite ? `<div class="glass" style="position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: #FF453A">${I.heart.replace('class="i"', 'style="width: 18px; height: 18px"')}</div>` : ''}
   </div>
   <div><div>${name}</div><div class="t-b2 dim">${year}</div></div>
 </div>`;
-const browse = shell({ x: 27, y: 64, zoom: 0.75, width: 920, height: 580, selected: 'movies' }, `
-  <div class="row" style="height: 72px; padding: 0 32px; gap: 16px">
+const browse = product(768, 420, 0.69, shell(672, 420, 'movies', `
+  <div class="row" style="height: 72px; padding: 0 32px; gap: 12px">
     <div class="t-h1" style="flex: 1">Movies</div>
     <span class="btn">${I.sort}By name</span><span class="btn on">Unplayed</span><span class="btn">Favorites</span>
   </div>
-  <div style="display: grid; grid-template-columns: repeat(4, 196px); gap: 24px 16px; padding: 8px 32px">
-    ${[['A Field in August', 2019, 'field'], ['Perihelion', 2023, 'perihelion', true], ['Copper Street', 2021, 'copper'], ['Tidewater', 2018, 'tide'],
-    ['Orbits', 2020, 'rings'], ['Pine Hollow', 2022, 'pines', true], ['Dry Season', 2017, 'dune'], ['Harbor Lights', 2024, 'harbor']].map(poster).join('')}
-  </div>`);
+  <div style="display: grid; grid-template-columns: repeat(3, 168px); gap: 24px 16px; padding: 8px 32px">
+    ${[['A Field in August', 2019, 'field'], ['Perihelion', 2023, 'perihelion', true], ['Copper Street', 2021, 'copper'],
+    ['Orbits', 2020, 'rings'], ['Pine Hollow', 2022, 'pines', true], ['Dry Season', 2017, 'dune']].map(poster).join('')}
+  </div>`));
 
-// PlayerScreens.kt's control bar; `roomy` labels the hand-off button.
+// PlayerScreens.kt's control bar; `roomy` (860 dp and wider) labels the hand-off button.
 const seekBar = `<div class="row" style="gap: 12px">
   <div class="t-b1s" style="min-width: 64px">14:52</div>
   <div style="flex: 1; height: 60px; position: relative">
@@ -162,27 +175,24 @@ const seekBar = `<div class="row" style="gap: 12px">
   </div>
   <div class="t-b1s dim" style="min-width: 64px; text-align: right">-9:08</div>
 </div>`;
-const controlBar = ({ roomy }) => `<div class="glass pane" style="padding: 16px 24px; display: grid; gap: 4px">
+const controlBar = `<div class="glass pane" style="padding: 16px 24px; display: grid; gap: 4px">
   <div class="row" style="gap: 16px"><div class="circle">${I.chevron}</div>
     <div><div class="t-h3">Lantern Season</div><div class="t-b2 dim">S01E04 · The Ferryman</div></div></div>
   ${seekBar}
   <div class="row" style="gap: 16px">
     <div class="circle on">${I.pause}</div><div class="circle">${I.back10}</div><div class="circle">${I.forward10}</div>
-    <div style="flex: 1"></div>
-    ${roomy
-    ? `<div class="circle on">${I.captions}</div><span class="btn">${I.immersive}Watch in immersive</span>`
-    : `<div class="circle">${I.captions}</div><div class="circle on">${I.environment}</div><div class="circle">${I.window}</div>`}
+    <div style="flex: 1"></div><div class="circle on">${I.captions}</div><div class="circle">${I.immersive}</div>
   </div>
 </div>`;
 
 const track = (label, on) => `<div class="row" style="gap: 12px; min-height: 48px; padding: 0 12px">
   <span style="color: ${on ? '#FFBE7A' : 'transparent'}; display: flex">${I.check}</span>${label}</div>`;
-const trackPicker = `<div class="glass pane" style="width: 760px; padding: 12px">
+const trackPicker = `<div class="glass pane" style="padding: 12px">
   <div class="row" style="gap: 12px; align-items: start">
     <div style="flex: 1; display: grid; gap: 8px"><div class="t-b1s dim" style="padding: 0 12px">Audio</div>
-      <div style="display: grid; gap: 4px">${track('Japanese - Opus - Stereo - Default', true)}${track('English - AAC - 5.1')}</div></div>
+      <div style="display: grid; gap: 4px">${track('Japanese - Opus - Stereo', true)}${track('English - AAC - 5.1')}</div></div>
     <div style="flex: 1; display: grid; gap: 8px"><div class="t-b1s dim" style="padding: 0 12px">Subtitles</div>
-      <div style="display: grid; gap: 4px">${track('Off')}${track('English - Default - ASS', true)}${track('English (Signs) - ASS')}</div></div>
+      <div style="display: grid; gap: 4px">${track('Off')}${track('English - ASS', true)}${track('English (Signs) - ASS')}</div></div>
   </div>
   <div style="padding: 12px 16px; display: grid; gap: 8px">Speed
     <div class="choice">${['0.5×', '0.75×', '1×', '1.25×', '1.5×', '2×'].map(s => `<div class="${s === '1×' ? 'on' : ''}">${s}</div>`).join('')}</div></div>
@@ -190,34 +200,29 @@ const trackPicker = `<div class="glass pane" style="width: 760px; padding: 12px"
     <span class="btn">Earlier</span><div class="t-b1s dim" style="width: 88px; text-align: center">+0.25 s</div><span class="btn">Later</span></div>
 </div>`;
 
-// WindowPlayer: the video under a column of skip button, track picker and bar, 24 dp in from the window's edges.
-const player = `<div style="position: absolute; left: 30px; top: 51px"><div class="app window lift" style="position: relative; zoom: 0.575; width: 960px; height: 700px; background: #000">
+// The lower part of the window player, cropped: the track picker over the bar, 24 dp in from the video's edges.
+const player = product(760, 620, 0.68, `<div class="window lift" style="position: absolute; inset: 0; border-radius: 32px; background: #000">
   ${art.sea}
-  <div style="position: absolute; left: 24px; right: 24px; bottom: 24px; display: grid; gap: 12px; justify-items: end">
-    <span class="btn on">${I.next}Skip intro</span>
-    ${trackPicker}
-    <div style="justify-self: stretch">${controlBar({ roomy: true })}</div>
-  </div>
-</div></div>`;
+  <div style="position: absolute; left: 24px; right: 24px; bottom: 24px; display: grid; gap: 12px">${trackPicker}${controlBar}</div>
+</div>`);
 
-// The immersive cinema: the screen, and CinemaControls (640 dp wide) just under it.
-const cinema = `<div style="position: absolute; inset: 0; background: #0C0A09">
-  <div style="position: absolute; left: 82px; top: 16px; width: 448px; height: 252px; overflow: hidden; box-shadow: 0 0 70px #2C7A9466">${art.sea}
-    <div style="position: absolute; left: 0; right: 0; bottom: 34px; text-align: center; font: 700 13px/17px Inter; color: #FFF; text-shadow: 0 1px 3px #000C">The fireflies only come out<br>when the lanterns go dark.</div>
-  </div>
-  <div style="position: absolute; left: 146px; top: 270px"><div class="app" style="position: relative; zoom: 0.5; width: 640px; padding: 12px; display: grid; gap: 12px">
-    ${controlBar({ roomy: false })}
-    <div class="glass pane" style="padding: 12px; display: grid; gap: 8px">
-      <div class="row" style="padding: 4px 0 0 16px"><div class="t-h3" style="flex: 1">Cinema</div><span class="btn">${I.recenter}Recenter</span></div>
-      <div class="row" style="padding: 0 16px; gap: 16px; height: 48px"><div style="width: 140px">Screen size</div>
-        <div style="flex: 1; height: 32px; border-radius: 16px; background: #00000040; position: relative">
-          <div style="position: absolute; inset: 4px; right: auto; width: 45%; border-radius: 12px; background: #FFF"></div></div>
-        <div class="t-b1s dim" style="width: 64px; text-align: right">6.0 m</div></div>
-      <div style="padding: 12px 16px; display: grid; gap: 8px">Surroundings
-        <div class="choice"><div>Passthrough</div><div class="on">Dimmed</div><div>Dark</div></div></div>
-    </div>
-  </div></div>
+// The immersive cinema, Dimmed: the screen, and the Cinema popover of the controls panel under it.
+const cinemaSettings = `<div class="glass pane" style="width: 560px; padding: 12px; display: grid; gap: 8px">
+  <div class="row" style="padding: 4px 0 0 16px"><div class="t-h3" style="flex: 1">Cinema</div><span class="btn">${I.recenter}Recenter</span></div>
+  <div class="row" style="padding: 0 16px; gap: 16px; height: 48px"><div style="width: 140px">Screen size</div>
+    <div style="flex: 1; height: 32px; border-radius: 16px; background: #00000040; position: relative">
+      <div style="position: absolute; inset: 4px; right: auto; width: 45%; border-radius: 12px; background: #FFF"></div></div>
+    <div class="t-b1s dim" style="width: 64px; text-align: right">6.0 m</div></div>
+  <div style="padding: 12px 16px; display: grid; gap: 8px">Surroundings
+    <div class="choice"><div>Passthrough</div><div class="on">Dimmed</div><div>Dark</div></div></div>
 </div>`;
+const cinema = product(760, 620, 0.68, `<div class="lift" style="position: absolute; inset: 0; border-radius: 32px; overflow: hidden;
+    background: radial-gradient(90% 60% at 50% 100%, #2A2420, #0C0A09)">
+  <div style="position: absolute; left: 100px; top: 32px; width: 560px; height: 315px; overflow: hidden; border-radius: 6px">${art.sea}
+    <div style="position: absolute; left: 0; right: 0; bottom: 28px; text-align: center; font: 700 22px/28px Inter; text-shadow: 0 1px 4px #000C">The fireflies only come out<br>when the lanterns go dark.</div>
+  </div>
+  <div style="position: absolute; left: 100px; top: 363px">${cinemaSettings}</div>
+</div>`);
 
 const base = dark => {
   const t = page(dark);
@@ -229,43 +234,57 @@ const base = dark => {
   .serif { font-family: 'Instrument Serif', Georgia, serif; font-weight: 400; letter-spacing: -0.01em; }
   .serif i { color: ${t.accent}; }
   .copy p { color: ${t.muted}; }
-  .stage { position: relative; overflow: hidden; background: ${t.wash}; }
+  .stage { position: relative; overflow: hidden; display: grid; place-items: center; background: ${t.wash}; }
 </style>${app}`;
 };
 
-const hero = (dark, { height, brand, h1, size, stage, radius = 28 }) => `${base(dark)}<style>
-  .card { height: ${height}px; text-align: center; border-radius: ${radius}px; }
-  .brand { margin-top: ${brand}px; line-height: 0; }
-  .brand svg { height: 26px; width: auto; }
-  h1 { margin: ${h1}px 0 0; font-size: ${size}px; line-height: 0.97; }
+// Sizes as Hare's hero. The stage is 28 in from the card on the left, right and bottom.
+const heroPad = 40;
+const hero = dark => `${base(dark)}<style>
+  .card { padding-bottom: 28px; text-align: center; }
+  .brand { margin-top: 48px; line-height: 0; }
+  .brand svg { height: 30px; width: auto; }
+  h1 { margin: 30px 0 0; font-size: 116px; line-height: 0.98; }
   p { margin: 22px auto 0; max-width: 560px; text-wrap: balance; font-size: 20px; line-height: 1.45; }
-  .stage { position: absolute; left: 110px; right: 110px; top: ${stage}px; bottom: 0; border-radius: 24px 24px 0 0; }
+  .stage { margin: 56px 28px 0; height: ${home.h * home.zoom + 2 * heroPad}px; border-radius: 20px; }
 </style>
 <div class="card copy">
   <div class="brand">${wordmark(dark)}</div>
   <h1 class="serif">your library,<br>on a <i>giant</i> screen</h1>
   <p>A Jellyfin app for Meta Quest 3 and 3S. Browse in a window, then watch in an immersive cinema.</p>
-  <div class="stage">${home}</div>
+  <div class="stage">${home.html}</div>
 </div>`;
 
-const feature = (dark, n, title, text, stage) => `${base(dark)}<style>
-  .card { height: 560px; display: grid; grid-template-columns: 1fr 640px; }
+const feature = (dark, label, title, text, stage, { height = 560, radius = 28 } = {}) => `${base(dark)}<style>
+  .card { height: ${height}px; border-radius: ${radius}px; display: grid; grid-template-columns: 1fr 640px; }
   .copy { padding: 0 56px 0 72px; display: flex; flex-direction: column; justify-content: center; }
-  .num { font: 500 15px ui-monospace, 'Cascadia Code', monospace; color: ${page(dark).muted}; }
+  .num { font: 500 15px ui-monospace, 'Cascadia Code', monospace; color: ${page(dark).muted}; line-height: 0; }
+  .num svg { height: 26px; width: auto; }
   h2 { margin: 14px 0 0; font-size: 64px; line-height: 1.02; }
   p { margin: 20px 0 0; font-size: 19px; line-height: 1.5; }
   .stage { margin: 28px 28px 28px 0; border-radius: 20px; }
 </style>
 <div class="card">
-  <div class="copy"><div class="num">${n}</div><h2 class="serif">${title}</h2><p>${text}</p></div>
-  <div class="stage">${stage}</div>
+  <div class="copy"><div class="num">${label}</div><h2 class="serif">${title}</h2><p>${text}</p></div>
+  <div class="stage">${stage.html}</div>
 </div>`;
 
 const features = [
   ['browse', '01', 'Browse in a <i>window</i>', 'Your libraries sit in a window you can resize: continue watching, next up, latest additions, search, and filters for unplayed and favorites.', browse],
-  ['player', '02', 'Every track, <i>in reach</i>', 'Switch audio and subtitles, change speed, nudge subtitle timing and skip intros without leaving the picture. Styled ASS subtitles are drawn by libass, animation included.', player],
+  ['player', '02', 'Every track, <i>in reach</i>', 'Switch audio and subtitles, change speed, nudge subtitle timing and skip intros without leaving the picture. Styled ASS subtitles keep their look.', player],
   ['cinema', '03', 'A <i>cinema</i> to yourself', 'Go immersive and the video becomes a screen from 1 to 12 metres wide. Keep your room in passthrough, dim it, or turn it off.', cinema],
 ];
+
+// Every product inside its stage with at least 40 px clear, every stage 28 px from the card on each side it faces.
+async function checkLayout(page, name) {
+  const r = await page.evaluate(() => {
+    const box = el => el.getBoundingClientRect().toJSON();
+    return { card: box(document.querySelector('.card')), stage: box(document.querySelector('.stage')), product: box(document.querySelector('.product')) };
+  });
+  const gaps = ['left', 'top', 'right', 'bottom'].map(s => Math.abs(r.product[s] - r.stage[s]));
+  if (Math.min(...gaps) < 39.5) throw new Error(`${name}: product ${gaps.map(Math.round)} from its stage, needs 40`);
+  for (const s of ['right', 'bottom']) if (Math.round(Math.abs(r.card[s] - r.stage[s])) !== 28) throw new Error(`${name}: stage ${s} margin is not 28`);
+}
 
 const readme = path.join(checkout, '.github', 'readme');
 const siteDir = path.join(checkout, 'site', 'img');
@@ -273,21 +292,24 @@ const scale = 1.6;
 
 (async () => {
   const { shoot, webp, close } = await launch();
-  // The site shows each image cropped to its stage, at the sizes site/index.html declares.
-  const site = async (html, height, [x, y, w, h], out) => webp(
-    await shoot(html, { width: 1280, height, scale, clip: { x, y, width: Math.ceil(w / scale), height: Math.ceil(h / scale) } }),
-    `${siteDir}/${out}.webp`, { width: w, height: h, quality: 0.9 });
+  for (const p of [home, browse, player, cinema]) console.log(`body text ${(14 * p.zoom).toFixed(1)} px`);
+  // The site shows each stage on its own.
+  const site = async (html, height, out) => {
+    const png = await shoot(html, { width: 1280, height, scale, check: checkLayout, clip: '.stage' });
+    await webp(png.bytes, `${siteDir}/${out}.webp`, { width: png.width, height: png.height, quality: 0.9 });
+  };
   for (const dark of [false, true]) {
     const theme = dark ? 'dark' : 'light';
-    const top = hero(dark, { height: 760, brand: 56, h1: 32, size: 112, stage: 446 });
-    await shoot(top, { width: 1280, height: 760, scale, out: `${readme}/hero-${theme}.png` });
-    await site(top, 760, [110, 445, 1696, 503], `hero-${theme}`);
+    const top = hero(dark);
+    await shoot(top, { width: 1280, scale, check: checkLayout, out: `${readme}/hero-${theme}.png` });
+    await site(top, undefined, `hero-${theme}`);
     for (const [name, n, title, text, stage] of features) {
       const html = feature(dark, n, title, text, stage);
-      await shoot(html, { width: 1280, height: 560, scale, out: `${readme}/feature-${name}-${theme}.png` });
-      await site(html, 560, [640, 28, 980, 808], `${name}-${theme}`);
+      await shoot(html, { width: 1280, height: 560, scale, check: checkLayout, out: `${readme}/feature-${name}-${theme}.png` });
+      await site(html, 560, `${name}-${theme}`);
     }
   }
-  await shoot(hero(true, { height: 640, brand: 40, h1: 14, size: 100, stage: 368, radius: 0 }), { width: 1280, height: 640, out: `${siteDir}/social.png` });
+  await shoot(feature(true, wordmark(true), 'your library,<br>on a <i>giant</i> screen', 'A Jellyfin app for Meta Quest 3 and 3S. Browse in a window, then watch in an immersive cinema.', cinema, { height: 640, radius: 0 }),
+    { width: 1280, height: 640, check: checkLayout, out: `${siteDir}/social.png` });
   await close();
 })();
