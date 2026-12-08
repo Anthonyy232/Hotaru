@@ -26,6 +26,8 @@ abstract class RepoLint : DefaultTask() {
 
     @TaskAction
     fun lint() {
+        // so a bad message fails the commit, not a later check
+        git("config", "core.hooksPath", HOOKS)
         val files = checkNotNull(git("ls-files")) { "git ls-files failed" }.lines().filter { it.isNotBlank() }
         val problems = files.flatMap(::fileProblems) + commitProblems()
         if (problems.isNotEmpty()) throw GradleException("Repo lint:\n" + problems.joinToString("\n") { "  $it" })
@@ -45,18 +47,20 @@ abstract class RepoLint : DefaultTask() {
 
     private fun commitProblems(): List<String> {
         // absent in a shallow clone or after a force push
-        val log = git("log", "--format=%h%x1f%s%x1f%b%x1e", commitRange.get()) ?: return emptyList<String>().also {
+        val commits = git("rev-list", commitRange.get())?.lines()?.filter { it.isNotBlank() } ?: return emptyList<String>().also {
             logger.warn("repoLint: ${commitRange.get()} is not in this clone; commits not checked")
         }
-        // Char.isWhitespace counts the separators, so only newlines are trimmed
-        return log.split('\u001e').map { it.trim('\n') }.filter { it.isNotEmpty() }.flatMap { entry ->
-            val (hash, subject, body) = entry.split('\u001f')
-            buildList {
-                if (!SUBJECT.matches(subject) || subject.length > MAX_SUBJECT) {
-                    add("commit $hash \"$subject\": write `type: summary` or `type(scope): summary`, lowercase, imperative, no full stop, at most $MAX_SUBJECT characters; types are $TYPES")
-                }
-                if (AI_ATTRIBUTION.containsMatchIn("$subject\n$body")) add("commit $hash: no AI attribution in commits")
+        return commits.mapNotNull { commit ->
+            val message = temporaryDir.resolve("message").apply { writeText(checkNotNull(git("log", "-1", "--format=%B", commit))) }
+            val errors = ByteArrayOutputStream()
+            val result = exec.exec {
+                workingDir = root.get().asFile
+                environment("CHANGED_FILES", checkNotNull(git("show", "--name-only", "--format=", commit)))
+                commandLine("git", "-c", "core.hooksPath=$HOOKS", "hook", "run", "commit-msg", "--", message.path)
+                errorOutput = errors
+                isIgnoreExitValue = true
             }
+            errors.toString(Charsets.UTF_8).trim().takeIf { result.exitValue != 0 }
         }
     }
 
@@ -64,10 +68,7 @@ abstract class RepoLint : DefaultTask() {
         val DOCS = setOf("README.md", "AGENTS.md", "SECURITY.md")
         val SIGNING_MATERIAL = Regex("""\.(jks|keystore|p12|pfx|pem|key)$|(^|/)(local|keystore)\.properties$""")
         val TEST_SOURCE = Regex("""/src/\w*[tT]est/""")
-        const val TYPES = "feat fix refactor perf test docs style build ci chore merge"
-        const val MAX_SUBJECT = 72
-        val SUBJECT = Regex("""(${TYPES.replace(' ', '|')})(\([a-z0-9-]+\))?: [^A-Z\s].*[^.]""")
-        val AI_ATTRIBUTION = Regex("""co-authored-by:.*(claude|anthropic|copilot|openai|codex|gemini|cursor)|generated with|🤖""", RegexOption.IGNORE_CASE)
+        const val HOOKS = ".githooks"
     }
 }
 
