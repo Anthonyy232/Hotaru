@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.licensee)
     id("hotaru.dependency.lint")
     id("hotaru.metro")
 }
@@ -45,6 +46,15 @@ android {
             merges += setOf("META-INF/LICENSE*", "META-INF/NOTICE*")
         }
     }
+}
+
+// MPL-2.0 app linking Meta's proprietary Spatial SDK: nothing copyleft beyond MPL may ship.
+licensee {
+    allow("Apache-2.0")
+    allow("MIT")
+    allowUrl("https://www.mit-license.org")
+    allowUrl("https://www.gnu.org/licenses/lgpl-3.0.txt")
+    allowUrl("https://developer.oculus.com/licenses/oculussdk/")
 }
 
 kotlin {
