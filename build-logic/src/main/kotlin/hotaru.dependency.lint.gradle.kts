@@ -12,18 +12,31 @@ val lintTask = tasks.register("dependencyLint") {
         ":platform:" to listOf(":core:"),
         ":app:" to listOf(":core:", ":infra:jellyfin", ":infra:persistence", ":ui:", ":platform:"),
     )
-    // core stays portable: no Android, Compose, Spatial SDK or Jellyfin SDK types
     val forbiddenInCore = listOf("android", "com.android", "com.google.android", "org.jetbrains.compose", "com.meta", "org.jellyfin")
     val projectPath = project.path
     val mainConfigurations = project.configurations.filterNot { it.name.contains("test", ignoreCase = true) }
     val deps = mainConfigurations
         .flatMap { cfg -> cfg.dependencies.withType(ProjectDependency::class.java).map { it.path } }
         .distinct()
-    val externalGroups = mainConfigurations
-        .flatMap { cfg -> cfg.dependencies.withType(ExternalModuleDependency::class.java).mapNotNull { it.group } }
-        .distinct()
+    val resolvedCoreGroups = if (!projectPath.startsWith(":core:")) {
+        provider { emptyList<String>() }
+    } else {
+        val roots = listOf("compileClasspath", "runtimeClasspath").map { name ->
+            project.configurations.named(name).flatMap { it.incoming.resolutionResult.rootComponent }
+        }
+        roots.first().zip(roots.last()) { compile, runtime ->
+            val seen = mutableSetOf<ComponentIdentifier>()
+            val pending = ArrayDeque(listOf(compile, runtime))
+            while (pending.isNotEmpty()) {
+                val component = pending.removeFirst()
+                if (!seen.add(component.id)) continue
+                component.dependencies.filterIsInstance<ResolvedDependencyResult>().forEach { pending.add(it.selected) }
+            }
+            seen.filterIsInstance<ModuleComponentIdentifier>().map { it.group }.distinct().sorted()
+        }
+    }
     inputs.property("deps", deps)
-    inputs.property("externalGroups", externalGroups)
+    inputs.property("resolvedCoreGroups", resolvedCoreGroups)
     doLast {
         val rule = allowed.entries.firstOrNull { (prefix, _) -> projectPath.startsWith(prefix) } ?: error("No layering rule for $projectPath")
         val violations = deps.filter { dep -> rule.value.none { dep.startsWith(it) } }
@@ -34,7 +47,7 @@ val lintTask = tasks.register("dependencyLint") {
             )
         }
         if (projectPath.startsWith(":core:")) {
-            val platformGroups = externalGroups.filter { group -> forbiddenInCore.any { group.startsWith(it) } }
+            val platformGroups = resolvedCoreGroups.get().filter { group -> forbiddenInCore.any { group.startsWith(it) } }
             if (platformGroups.isNotEmpty()) {
                 throw GradleException("Architecture violation in $projectPath: core modules can't depend on $platformGroups.")
             }

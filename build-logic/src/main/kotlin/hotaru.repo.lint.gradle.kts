@@ -6,7 +6,6 @@ plugins {
     base
 }
 
-/** Repo rules no compiler sees: which files may be tracked, what sources may contain, how commits are written. */
 abstract class RepoLint : DefaultTask() {
     @get:Inject abstract val exec: ExecOperations
     @get:Internal abstract val root: DirectoryProperty
@@ -46,7 +45,6 @@ abstract class RepoLint : DefaultTask() {
         val errors = ByteArrayOutputStream()
         val result = exec.exec {
             workingDir = root.get().asFile
-            // through git, for its sh
             commandLine("git", "-c", "alias.x=!sh .githooks/check-commits", "x")
             errorOutput = errors
             isIgnoreExitValue = true

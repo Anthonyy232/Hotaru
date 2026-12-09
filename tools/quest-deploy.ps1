@@ -1,11 +1,3 @@
-<#
-.SYNOPSIS
-  Waits for a Quest headset on adb, installs the debug APK, launches its panel window (optionally signed in to a server),
-  then records logcat and periodic screen captures so a session can be verified without wearing the headset.
-
-.EXAMPLE
-  tools/quest-deploy.ps1 -Server http://<server-ip>:8096 -User <user> -Password <password> -CaptureSeconds 60
-#>
 param(
     [string]$Server = "",
     [string]$User = "",

@@ -1,6 +1,5 @@
 import org.gradle.accessors.dm.LibrariesForLibs
 
-/** For non-UI multiplatform modules that need a real Android target (Room's per-target code). */
 plugins {
     id("org.jetbrains.kotlin.multiplatform")
     id("com.android.kotlin.multiplatform.library")
