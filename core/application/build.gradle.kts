@@ -8,4 +8,5 @@ dependencies {
     api(projects.core.domain)
     api(libs.kotlinx.serialization.core)
     testImplementation(projects.infra.testing)
+    testImplementation(libs.kotlinx.serialization.json)
 }

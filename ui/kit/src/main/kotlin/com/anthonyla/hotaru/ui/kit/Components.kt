@@ -170,7 +170,6 @@ fun MediaRow(
     }
 }
 
-/** On is a white fill, which visionOS keeps for a toggled button. */
 @Composable
 fun ToggleIconButton(icon: ImageVector, label: String, checked: Boolean, onClick: () -> Unit) {
     val semantics = Modifier.semantics {
@@ -225,7 +224,6 @@ fun Spinner(size: Dp = 28.dp) {
     CircularProgressIndicator(color = HotaruColors.Text, trackColor = HotaruColors.Fill, strokeWidth = 3.dp, modifier = Modifier.size(size))
 }
 
-/** A screen's bar. [onBack] is null on tab destinations, where the tab bar is the way out. */
 @Composable
 fun ScreenHeader(title: String, onBack: (() -> Unit)?, trailing: (@Composable () -> Unit)? = null) {
     Row(
@@ -249,7 +247,6 @@ fun IconAction(icon: ImageVector, label: String, onClick: () -> Unit) {
     SecondaryCircleButton({ Icon(icon, label) }, onClick)
 }
 
-/** [onRetry] offers to try again, for failures that may pass. */
 @Composable
 fun ErrorLine(message: String, modifier: Modifier = Modifier, onRetry: (() -> Unit)? = null) {
     Row(

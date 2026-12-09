@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Nothing is backed up or transferred: tokens are sealed by this device's Keystore key. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" />

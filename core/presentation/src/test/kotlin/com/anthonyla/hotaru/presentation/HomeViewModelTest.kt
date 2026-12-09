@@ -43,7 +43,6 @@ class HomeViewModelTest {
     fun `home shows an error, not an empty library, when every row fails, and reloads once the server is back`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        // The server drops right after listing the libraries.
         h.fake.views = { Fixtures.views.also { h.fake.isOffline = true } }
         val vm = homeViewModel(h)
         runCurrent()

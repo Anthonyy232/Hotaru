@@ -11,7 +11,6 @@ import com.anthonyla.hotaru.domain.ServerVersion
 import jakarta.inject.Inject
 import kotlin.time.Clock
 
-/** Tries candidate URLs in order; the first that answers wins, must be compatible, and is stored. */
 class AddServer @Inject constructor(private val connections: ServerConnectionFactory, private val servers: ServerStore, private val clock: Clock) {
     suspend operator fun invoke(input: String): Outcome<Server> {
         val candidates = connections.addressCandidates(input.trim())

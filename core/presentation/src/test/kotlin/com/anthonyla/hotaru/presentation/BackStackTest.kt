@@ -37,12 +37,12 @@ class BackStackTest {
             created++
             object : ViewModel<Unit, Unit>(Unit, scope) { override fun onIntent(intent: Unit) = Unit }
         }
-        val vm = first.viewModel(create)
-        assertNotSame(vm, second.viewModel(create))
+        val vm = first.viewModel(ViewModel::class, create)
+        assertNotSame(vm, second.viewModel(ViewModel::class, create))
 
         stack.pop(); stack.pop()
         assertSame(first, stack.stack.value.last())
-        assertSame(vm, first.viewModel(create))
+        assertSame(vm, first.viewModel(ViewModel::class, create))
         assertEquals(2, created)
         assertTrue(first.scope.isActive)
         assertFalse(second.scope.isActive)

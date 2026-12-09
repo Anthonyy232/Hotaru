@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlin.reflect.KClass
+import kotlin.reflect.cast
 
 sealed interface Route {
     data object ServerPicker : Route
@@ -24,10 +26,8 @@ sealed interface Route {
     val isTopLevel: Boolean get() = this == Home || this == Search || this == Settings || this is View
 }
 
-/** What a screen asks of the app shell, which outlives it. */
 sealed interface ScreenEffect {
     data class OpenItem(val id: ItemId) : ScreenEffect
-    /** [queue] is what autoplay follows. */
     data class Play(val item: MediaItem, val isFromStart: Boolean = false, val queue: List<MediaItem> = emptyList()) : ScreenEffect
     data class SignIn(val server: Server) : ScreenEffect
 }
@@ -36,19 +36,13 @@ val List<BackStackEntry>.showsTabBar: Boolean get() = first().route == Route.Hom
 
 val List<BackStackEntry>.tabSelection: Route? get() = lastOrNull { it.route.isTopLevel }?.route
 
-/**
- * A screen on the stack. Its view model and [scope] live until the entry leaves the stack, so going back finds the screen
- * as it was.
- */
 class BackStackEntry internal constructor(val route: Route, internal val scope: CoroutineScope) {
-    /** What the screen saved of its UI, such as scroll, while it is not shown; the window can close and reopen meanwhile. */
     var savedUi: Map<String, List<Any?>>? = null
 
     private var viewModel: ViewModel<*, *>? = null
 
-    /** Made by [create] on first use; an entry's route always asks for the same view model type. */
-    @Suppress("UNCHECKED_CAST")
-    internal fun <VM : ViewModel<*, *>> viewModel(create: (CoroutineScope) -> VM): VM = (viewModel ?: create(scope).also { viewModel = it }) as VM
+    internal fun <VM : ViewModel<*, *>> viewModel(type: KClass<VM>, create: (CoroutineScope) -> VM): VM =
+        type.cast(viewModel ?: create(scope).also { viewModel = it })
 }
 
 class BackStack(private val scope: CoroutineScope, initial: Route) {
@@ -63,7 +57,6 @@ class BackStack(private val scope: CoroutineScope, initial: Route) {
         if (stack.value.size > 1) set(stack.value.dropLast(1))
     }
 
-    /** Opens [route] over the root, keeping its entry when it is already there. */
     fun openTopLevel(route: Route) {
         val root = stack.value.first()
         val open = stack.value.getOrNull(1)?.takeIf { it.route == route }

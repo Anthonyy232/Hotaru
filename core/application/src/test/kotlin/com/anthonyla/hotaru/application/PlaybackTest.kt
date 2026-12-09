@@ -161,7 +161,6 @@ class PlaybackTest {
         h.signedIn()
         h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
         h.players.last.pause()
-        // A paused video restarts paused, so the new player never leaves loading.
         h.playback.retry().getOrThrow()
         runCurrent()
         val before = h.fake.reports.toList()
@@ -408,7 +407,6 @@ class PlaybackTest {
         h.signedIn()
         val session = h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
         val player = h.players.last
-        // Captions inside the video are a text track the server doesn't list.
         val captions = PlayerTrack("cc", isSupported = true)
         player.listTracks(audio = listOf(PlayerTrack("a0", isSupported = true)), subtitles = listOf(PlayerTrack("s0", isSupported = true), PlayerTrack("s1", isSupported = true), captions))
         runCurrent()
@@ -597,7 +595,6 @@ class PlaybackTest {
         assertIs<PlayerState.Playing>(restarted.state.value)
     }
 
-    /** Ends the first episode, runs [during] while the next one loads, and returns the next one's player. */
     private suspend fun TestScope.nextEpisodeAfter(during: (ApplicationHarness) -> Unit): FakeMediaPlayer {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()

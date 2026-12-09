@@ -20,10 +20,6 @@
         <meta-data android:name="com.oculus.vr.focusaware" android:value="true" />
         <uses-native-library android:name="libossdk.oculus.so" android:required="true" />
 
-        <!--
-          Hybrid app: the launcher is a Horizon OS panel window; resizing it must not recreate the activity. The window is
-          see-through, so the app draws its own glass in it and floats its tab bar beside that.
-        -->
         <activity
             android:name=".PanelActivity"
             android:launchMode="singleTask"

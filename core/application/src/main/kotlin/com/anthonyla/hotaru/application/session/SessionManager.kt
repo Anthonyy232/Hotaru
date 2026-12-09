@@ -42,12 +42,10 @@ class ActiveSession internal constructor(
 
 sealed interface SessionEvent {
     data class SignedIn(val session: ActiveSession) : SessionEvent
-    /** Without [isAccountForgotten] the user is switching to another account on [server]. */
     data class SignedOut(val server: Server, val isAccountForgotten: Boolean) : SessionEvent
     data class Unauthorized(val server: Server) : SessionEvent
 }
 
-/** The only holder of authenticated gateways. Tokens live only in [SecureStore]. */
 @Singleton
 class SessionManager @Inject constructor(
     private val connections: ServerConnectionFactory,
@@ -78,7 +76,6 @@ class SessionManager @Inject constructor(
         signIn(server, session).also { logger.info(TAG) { "signed in on ${server.name}" } }
     }
 
-    /** Rebuild a session from the stored token without a network call; validation happens in RestoreSession. */
     suspend fun restore(server: Server, account: Account): Outcome<ActiveSession> = mutex.withLock {
         val token = secureStore.read(tokenKey(server.id, account.userId)) ?: return AppError.Unauthorized.failure()
         signIn(server, Session(account, token)).success()
@@ -90,11 +87,9 @@ class SessionManager @Inject constructor(
             _events.value = SessionEvent.SignedIn(it)
         }
 
-    // Both end the screen that asked, which cancels its scope; local removal and revocation must still finish.
     suspend fun signOut(session: ActiveSession, forgetAccount: Boolean): Unit = withContext(NonCancellable) {
         val toRevoke = mutex.withLock {
             if (_active.value !== session) return@withContext
-            // Switching user keeps the token for picking this account again.
             val forgotten = if (forgetAccount) listOfNotNull(forget(session.account)) else emptyList()
             _active.value = null
             _events.value = SessionEvent.SignedOut(session.server, forgetAccount)
@@ -103,7 +98,6 @@ class SessionManager @Inject constructor(
         revoke(session.server, toRevoke)
     }
 
-    /** Forgets [server], every account saved under it and their tokens, here and on the server. A session on it ends. */
     suspend fun removeServer(server: Server): Unit = withContext(NonCancellable) {
         val toRevoke = mutex.withLock {
             val forgotten = accounts.observeAll().first().filter { it.serverId == server.id }.mapNotNull { forget(it) }
@@ -117,7 +111,6 @@ class SessionManager @Inject constructor(
         revoke(server, toRevoke)
     }
 
-    /** Deletes [account] locally; returns its session for [revoke] when a token was stored. */
     private suspend fun forget(account: Account): Session? {
         val key = tokenKey(account.serverId, account.userId)
         val token = secureStore.read(key)
@@ -127,12 +120,10 @@ class SessionManager @Inject constructor(
         return token?.let { Session(account, it) }
     }
 
-    /** Best effort and outside the lock: a dead server holds each call until its timeout. */
     private suspend fun revoke(server: Server, forgotten: List<Session>) {
         forgotten.forEach { connections.connect(server.baseUrl, it).account.logout().logFailure(logger, TAG, "logout") }
     }
 
-    /** The server answered 401 for [session]'s token. Ignored when a newer sign-in already replaced it. */
     private suspend fun onUnauthorized(session: ActiveSession): Unit = mutex.withLock {
         val current = _active.value?.takeIf { it === session } ?: return
         secureStore.delete(tokenKey(current.server.id, current.account.userId))

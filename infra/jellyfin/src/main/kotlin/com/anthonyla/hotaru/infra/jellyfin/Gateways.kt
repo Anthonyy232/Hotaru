@@ -92,7 +92,6 @@ import org.jellyfin.sdk.model.serializer.toUUID
 private const val IMAGE_QUALITY = 88
 private const val IMAGE_TYPE_LIMIT = 1
 
-// Home rows feed the hero, which shows the synopsis and genres.
 private val HOME_FIELDS = listOf(ItemFields.OVERVIEW, ItemFields.GENRES)
 
 // Any web server can answer a candidate address; only Jellyfin reports an id, a name and a version.
@@ -155,8 +154,8 @@ internal class JellyfinLibraryGateway(private val api: ApiClient) : LibraryGatew
     override suspend fun items(query: ItemQuery): Outcome<Page<MediaItem>> = sdk {
         val (sortBy, sortOrder) = when (query.sort) {
             LibrarySort.Name -> listOf(ItemSortBy.SORT_NAME) to listOf(SortOrder.ASCENDING)
-            LibrarySort.DateAdded -> listOf(ItemSortBy.DATE_CREATED, ItemSortBy.SORT_NAME) to listOf(SortOrder.DESCENDING, SortOrder.ASCENDING)
-            LibrarySort.ReleaseDate -> listOf(ItemSortBy.PREMIERE_DATE, ItemSortBy.SORT_NAME) to listOf(SortOrder.DESCENDING, SortOrder.ASCENDING)
+            LibrarySort.NewestAddedFirst -> listOf(ItemSortBy.DATE_CREATED, ItemSortBy.SORT_NAME) to listOf(SortOrder.DESCENDING, SortOrder.ASCENDING)
+            LibrarySort.NewestReleaseFirst -> listOf(ItemSortBy.PREMIERE_DATE, ItemSortBy.SORT_NAME) to listOf(SortOrder.DESCENDING, SortOrder.ASCENDING)
         }
         val result = api.libraryApi.getItems(
             GetItemsRequest(
@@ -252,7 +251,6 @@ internal class JellyfinPlaybackGateway(private val api: ApiClient, private val s
             ?: PlaybackInfoResult.Playable(response.mediaSources.map(Mappers::source), PlaySessionId(checkNotNull(response.playSessionId) { "playback info without PlaySessionId" }))
     }
 
-    // The player sends mediaRequestHeaders() to the stream's origin through its shared OkHttp data source.
     override fun directPlayUrl(itemId: ItemId, source: MediaSource): OpaqueUrl = OpaqueUrl(
         api.videoApi.getVideoStreamUrl(itemId = itemId.uuid(), static = true, mediaSourceId = source.id.value, tag = source.eTag),
     )
@@ -309,7 +307,6 @@ internal class JellyfinPlaybackGateway(private val api: ApiClient, private val s
         ItemTimeline(item.chapters.orEmpty().map(Mappers::chapter), trickplay?.let { trickplay(itemId, sourceId, it) })
     }
 
-    /** Null for a payload a scrub can't index. */
     internal fun trickplay(itemId: ItemId, sourceId: MediaSourceId, info: TrickplayInfoDto): Trickplay? {
         if (info.interval <= 0 || info.tileWidth <= 0 || info.tileHeight <= 0 || info.thumbnailCount <= 0) return null
         val perSheet = info.tileWidth * info.tileHeight

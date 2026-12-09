@@ -33,7 +33,6 @@ import kotlin.test.assertNull
 
 private const val BASE_URL = "https://jellyfin.test"
 
-/** A client whose every request gets [status] back, without touching the network. */
 private fun api(status: Int = 200): ApiClient {
     val okHttp = OkHttpClient.Builder().addInterceptor { chain ->
         Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(status).message("").body("".toResponseBody()).build()

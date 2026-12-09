@@ -7,7 +7,6 @@ updates:
     cooldown:
       default-days: 5
     groups:
-      # Needs a headset to verify, so never auto-merged.
       runtime:
         patterns:
           - androidx*

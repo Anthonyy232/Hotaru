@@ -84,7 +84,6 @@ internal fun SettingsScreen(vm: SettingsViewModel) {
     }
 }
 
-/** A visionOS grouped list: the title over a lighter fill that holds the rows. */
 @Composable
 private fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(HotaruDimens.sm)) {

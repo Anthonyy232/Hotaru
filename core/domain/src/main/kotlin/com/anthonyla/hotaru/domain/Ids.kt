@@ -35,7 +35,6 @@ value class DeviceId(val value: String) {
     fun forUser(userId: UserId): DeviceId = DeviceId(UUID.nameUUIDFromBytes("$value:${userId.value}".encodeToByteArray()).toString())
 }
 
-/** A URL the server handed us that we must treat as opaque (e.g. TranscodingUrl). */
 @JvmInline
 value class OpaqueUrl(val value: String) {
     override fun toString(): String = value

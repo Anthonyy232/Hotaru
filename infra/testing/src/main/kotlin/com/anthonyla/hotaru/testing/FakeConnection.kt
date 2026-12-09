@@ -56,7 +56,6 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-/** One fake "server" shared by all connections created from a [FakeServerConnectionFactory]. */
 class FakeServer {
     val id = ServerId("fake-server")
     val name = "Fake Jellyfin"
@@ -71,7 +70,6 @@ class FakeServer {
     val pings = mutableListOf<PlaySessionId>()
     val events = MutableSharedFlow<ServerEvent>(extraBufferCapacity = 32)
     var supportsDirectPlay = true
-    /** What playback info answers for an item; by default its one local source, direct played as [supportsDirectPlay] says, else streamed. */
     var playbackInfo: (MediaItem) -> PlaybackInfoResult = { item ->
         PlaybackInfoResult.Playable(listOf(Fixtures.source(item, directPlay = supportsDirectPlay)), PlaySessionId("ps-${item.id.value}"))
     }
@@ -97,7 +95,6 @@ class FakeServer {
 
 class FakeServerConnectionFactory : ServerConnectionFactory {
     val server = FakeServer()
-    /** The URLs to try for what the user typed; only those containing "fake" answer. */
     var candidates: (String) -> List<String> = { listOf(it) }
 
     override fun addressCandidates(input: String): List<String> = candidates(input)
@@ -149,7 +146,6 @@ private class FakeServerConnection(
         block()
     }
 
-    // Both suspend like a real request, so a cancelled caller is observable.
     override val account: AccountGateway = object : AccountGateway {
         override suspend fun currentUser(): Outcome<Account> {
             yield()
@@ -171,9 +167,8 @@ private class FakeServerConnection(
             query.isPlayed?.let { p -> list = list.filter { it.isPlayed == p } }
             val sorted = when (query.sort) {
                 LibrarySort.Name -> list.sortedBy { it.name }.toList()
-                // The fake holds its items oldest first.
-                LibrarySort.DateAdded -> list.toList().asReversed()
-                LibrarySort.ReleaseDate -> list.sortedByDescending { it.productionYear }.toList()
+                LibrarySort.NewestAddedFirst -> list.toList().asReversed()
+                LibrarySort.NewestReleaseFirst -> list.sortedByDescending { it.productionYear }.toList()
             }
             Page(sorted.drop(query.startIndex).take(query.limit), sorted.size)
         }

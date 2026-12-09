@@ -15,13 +15,13 @@ kotlin {
         }
         jvmTest.dependencies {
             implementation(libs.room.testing)
+            implementation(projects.infra.testing)
         }
     }
 }
 
 lint {
-    // jvm lint doesn't see Room's KSP output as generated; the android target still checks common code
-    disable += "RestrictedApi"
+    lintConfig = file("lint.xml")
 }
 
 room3 {

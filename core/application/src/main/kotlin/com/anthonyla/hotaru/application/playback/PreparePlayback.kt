@@ -23,13 +23,11 @@ import jakarta.inject.Inject
 
 data class PlaybackRequest(
     val item: MediaItem,
-    /** Null starts at the resume point, else the beginning. */
     val startAt: Ticks? = null,
     val audioStreamIndex: Int? = null,
     val subtitles: SubtitleChoice = SubtitleChoice.Default,
 )
 
-/** Prefers direct play, then remux, then transcode, like the official clients. TranscodingUrl is opaque. */
 class PreparePlayback @Inject constructor(
     private val capabilitiesProvider: DeviceCapabilitiesProvider,
     private val settings: SettingsStore,
@@ -41,7 +39,6 @@ class PreparePlayback @Inject constructor(
         val prefs = settings.settings.value
         val caps = capabilitiesProvider.capabilities()
             .let { if (prefs.isSdrForced) it.withoutHdr() else it }
-            // The server transcodes multichannel audio to stereo instead of the device downmixing it.
             .let { if (prefs.audioMode == AudioMode.ServerStereoAac) it.copy(maxAudioChannels = 2) else it }
         val startAt = request.startAt ?: ResumePolicy.resumePoint(item) ?: Ticks.ZERO
         val playbackRequest = PlaybackInfoRequest(

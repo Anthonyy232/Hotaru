@@ -35,7 +35,6 @@ private fun HomeRow.toState(): HomeRowState = when (this) {
 data class Hero(val item: MediaItem) {
     val summary: ItemSummary get() = ItemSummary.of(item)
 
-    /** Null when the hero can't be played directly (a series or folder). */
     val playLabel: String? get() = item.takeIf { it.isPlayable }?.let { if (ResumePolicy.resumePoint(it) != null) "Resume" else "Play" }
 }
 
@@ -77,7 +76,6 @@ class HomeViewModel(
     init {
         refresh()
         launch {
-            // Continue Watching and Next Up follow what was watched. Playing here reports progress every few seconds, so wait for it to stop.
             userDataEvents.changes.filter { playback.current.value == null }.debounce(REFRESH_DEBOUNCE).collect { refresh(silent = true) }
         }
         launch {

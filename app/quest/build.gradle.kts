@@ -21,7 +21,6 @@ android {
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     signingConfigs {
-        // The release key and its passwords stay out of the repo: set these in ~/.gradle/gradle.properties.
         create("release") {
             storeFile = providers.gradleProperty("hotaru.keystore").orNull?.let(::file)
             storePassword = providers.gradleProperty("hotaru.keystorePassword").orNull
@@ -71,9 +70,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)
     implementation(libs.coil.network.okhttp)
-    runtimeOnly(libs.slf4j.android)     // the Jellyfin SDK's logging binding
+    runtimeOnly(libs.slf4j.android)
     constraints {
-        // material3 and Coil only ask for core 1.16; resolve the current release instead.
         implementation(libs.androidx.core.ktx)
     }
 }

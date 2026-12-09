@@ -111,7 +111,6 @@ private fun ListTile(icon: ImageVector, title: String, subtitle: String, enabled
     }
 }
 
-/** Cancel sits where the tile's remove button was, so a second tap in the same place removes nothing. */
 @Composable
 private fun ConfirmRemoveTile(prompt: String, onRemove: () -> Unit, onCancel: () -> Unit) {
     Tile {

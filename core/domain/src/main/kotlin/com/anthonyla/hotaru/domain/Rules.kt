@@ -7,7 +7,6 @@ import kotlin.time.Duration.Companion.seconds
 object DisplayTitles {
     fun headline(item: MediaItem): String = (item as? Episode)?.seriesName ?: item.name
 
-    /** "S01E02"; null when numbering is missing. */
     fun episodeCode(episode: Episode): String? {
         val season = episode.parentIndexNumber ?: return null
         val index = episode.indexNumber ?: return null
@@ -16,19 +15,16 @@ object DisplayTitles {
         return "S${pad2(season)}$ep"
     }
 
-    /** "S01E02 · Title" or just the title. */
     fun episodeTitle(episode: Episode): String {
         val code = episodeCode(episode)
         return if (code != null) "$code · ${episode.name}" else episode.name
     }
 
-    /** "1h 42m"; partial minutes round up so a short clip reads "1m", not "0m". */
     fun runtime(ticks: Ticks?): String? {
         ticks ?: return null
         return (ticks.toDuration() + 59.seconds).toComponents { h, m, _, _ -> if (h > 0) "${h}h ${m}m" else "${m}m" }
     }
 
-    /** "1:02:03" or "42:10". */
     fun clock(ticks: Ticks): String =
         ticks.toDuration().coerceAtLeast(Duration.ZERO).toComponents { h, m, s, _ ->
             if (h > 0) "$h:${pad2(m)}:${pad2(s)}" else "$m:${pad2(s)}"
@@ -36,7 +32,6 @@ object DisplayTitles {
 
     private fun pad2(n: Number) = n.toString().padStart(2, '0')
 
-    /** "Series Name · S01E02". */
     fun episodeContext(episode: Episode): String? {
         val code = episodeCode(episode)
         return listOfNotNull(episode.seriesName, code).takeIf { it.isNotEmpty() }?.joinToString(" · ")
@@ -44,13 +39,11 @@ object DisplayTitles {
 }
 
 private val PROJECTION_TAGS = listOf(
-    // Underscore and dot are common separators in file names, so they must not count as word characters.
     Regex("""(?<![A-Za-z0-9])(360|vr360)(?![A-Za-z0-9])""", RegexOption.IGNORE_CASE) to Projection.Equirect360,
     Regex("""(?<![A-Za-z0-9])(180|vr180)(?![A-Za-z0-9])""", RegexOption.IGNORE_CASE) to Projection.Equirect180,
 )
 
 object StereoRules {
-    /** A video of unknown size, or nothing playing yet. */
     const val DEFAULT_ASPECT = 16f / 9f
 
     fun layoutFor(format: Video3DFormat?): StereoLayout = when (format) {
@@ -59,7 +52,6 @@ object StereoRules {
         Video3DFormat.MVC, null -> StereoLayout.Mono
     }
 
-    /** Half-width formats keep the item's nominal aspect; full-width ones halve it per eye. [DEFAULT_ASPECT] when the size is unknown. */
     fun perEyeAspect(format: Video3DFormat?, width: Int?, height: Int?): Float {
         if (width == null || height == null) return DEFAULT_ASPECT
         return when (format) {
@@ -77,7 +69,6 @@ object StereoRules {
 private val MIN_RESUME = 30.seconds.ticks
 private val TAIL_GUARD = 2.minutes.ticks
 
-/** The server owns played/resume bookkeeping; this only decides what we offer the user. */
 object ResumePolicy {
     fun resumePoint(item: MediaItem): Ticks? {
         val pos = item.userData?.resumePosition ?: return null

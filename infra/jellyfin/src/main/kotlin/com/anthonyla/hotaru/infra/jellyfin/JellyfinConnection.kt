@@ -104,7 +104,6 @@ private fun mapSdkError(e: ApiClientException): AppError = when (e) {
     else -> AppError.Network(e.message)
 }
 
-/** Off Main (Android forbids network there); a payload that breaks the server contract is a failure too. */
 internal suspend fun <T> sdk(block: suspend () -> T): Outcome<T> = withContext(Dispatchers.IO) {
     try {
         Outcome.Success(block())

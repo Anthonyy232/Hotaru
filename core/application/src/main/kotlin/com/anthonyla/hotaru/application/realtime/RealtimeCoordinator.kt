@@ -33,11 +33,9 @@ sealed interface RealtimeNotice {
     data class Message(val header: String?, val text: String) : RealtimeNotice
     data object LibraryChanged : RealtimeNotice
     data object ServerRestarting : RealtimeNotice
-    /** The socket (re)connected, so the server is reachable again. */
     data object Connected : RealtimeNotice
 }
 
-/** Posts our capabilities so other Jellyfin clients can cast here, and routes their commands to playback. */
 @Singleton
 class RealtimeCoordinator @Inject constructor(
     private val sessions: SessionManager,
@@ -48,7 +46,6 @@ class RealtimeCoordinator @Inject constructor(
     scope: CoroutineScope,
     private val logger: Logger,
 ) {
-    // A slow screen must not hold up the server's commands; a backlog keeps the newest.
     private val _notices = MutableSharedFlow<RealtimeNotice>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val notices: SharedFlow<RealtimeNotice> = _notices.asSharedFlow()
 
@@ -77,7 +74,7 @@ class RealtimeCoordinator @Inject constructor(
                 is ServerEvent.SelectAudio -> playback.selectAudio(event.index).logFailure(logger, TAG, "remote track change")
                 is ServerEvent.SelectSubtitle -> playback.selectSubtitle(event.index).logFailure(logger, TAG, "remote track change")
                 is ServerEvent.SetVolume -> playback.setVolume(event.percent / 100f)
-                is ServerEvent.Volume -> playback.setVolume(volumeAfter(event.command, playback.tuning.value.volume))
+                is ServerEvent.Volume -> playback.setVolume(volumeAfter(event.command, playback.tuning.value.volumeFraction))
                 ServerEvent.ServerStopping -> _notices.emit(RealtimeNotice.ServerRestarting)
                 is ServerEvent.Connection -> if (event.isConnected) _notices.emit(RealtimeNotice.Connected)
             }
@@ -87,7 +84,6 @@ class RealtimeCoordinator @Inject constructor(
     private suspend fun handlePlay(event: ServerEvent.Play) {
         val resolved = event.itemIds.mapNotNull { id -> getItem(id).also { it.logFailure(logger, TAG, "remote play item") }.getOrNull() }
         if (resolved.isEmpty()) return
-        // The start index counts the ids sent, not the items that resolved.
         val startId = event.itemIds[(event.startIndex ?: 0).coerceIn(0, event.itemIds.lastIndex)]
         val first = resolved.firstOrNull { it.id == startId } ?: return
         playback.play(
@@ -105,7 +101,6 @@ class RealtimeCoordinator @Inject constructor(
     }
 
     private suspend fun handlePlaystate(event: ServerEvent.Playstate) {
-        // None while the next item loads.
         val player = playback.current.value?.player
         when (event.command) {
             PlaystateCommand.Stop -> playback.stop()

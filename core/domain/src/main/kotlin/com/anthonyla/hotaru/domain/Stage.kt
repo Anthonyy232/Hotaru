@@ -6,10 +6,6 @@ data class ScreenGeometry(
 ) {
     val heightMeters: Float get() = widthMeters / aspectRatio
 
-    /**
-     * How far ahead of the viewer the screen is put on entering and on recenter. It grows slower than width, so a bigger
-     * screen also fills more of the view (~22° at 1 m, 49° at 4 m, 66° at 12 m).
-     */
     val distanceMeters: Float get() = 2f + 0.6f * widthMeters
 
     companion object {
@@ -20,11 +16,9 @@ data class ScreenGeometry(
 
 enum class Environment { Passthrough, Dimmed, Dark }
 
-/** Plays in the Spatial SDK cinema when [isImmersive], else in the panel window. */
 data class Playing(val plan: PlaybackPlan, val isImmersive: Boolean)
 
 data class StageState(
-    /** Null while browsing. */
     val playing: Playing?,
     val screen: ScreenGeometry,
     val environment: Environment,

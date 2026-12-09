@@ -45,32 +45,26 @@ import androidx.compose.ui.unit.dp
 import com.meta.spatial.uiset.theme.SpatialTheme
 import kotlin.math.roundToInt
 
-/** The track stops this short of each end, so the thumb stays inside the strip. */
 private val TrackInset = 12.dp
 private val ThumbRadius = 9.dp
 
 private fun Density.fractionAt(x: Float, width: Int): Float = ((x - TrackInset.toPx()) / (width - 2 * TrackInset.toPx())).coerceIn(0f, 1f)
 
-/**
- * visionOS's scrubber: a bare track at rest, which thickens and shows its thumb under the pointer, with focus or while
- * scrubbing. Left/Right keys step 2% for D-pad and gamepad.
- * A drag scrubs while it moves and seeks to where it was released. The whole strip takes input; [bubble] (the
- * scrub time) sits on the thumb, under [preview] of the picture there.
- */
 @Composable
 fun SeekBar(
     progress: Float,
     label: String,
-    onScrub: (Float?) -> Unit,          // null when the gesture ends
-    onSeek: (Float) -> Unit,
+    onScrub: (durationFraction: Float) -> Unit,
+    onScrubEnd: () -> Unit,
+    onSeek: (durationFraction: Float) -> Unit,
     buffered: Float,
     chapterFractions: List<Float>,
     bubble: String?,
     preview: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    // The gesture detectors outlive recompositions; read the latest callbacks, not the first ones.
     val currentOnScrub by rememberUpdatedState(onScrub)
+    val currentOnScrubEnd by rememberUpdatedState(onScrubEnd)
     val currentOnSeek by rememberUpdatedState(onSeek)
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -106,8 +100,8 @@ fun SeekBar(
                     }
                     detectDragGestures(
                         onDragStart = { pos -> scrubTo(pos.x) },
-                        onDragEnd = { currentOnSeek(fraction); currentOnScrub(null) },
-                        onDragCancel = { currentOnScrub(null) },
+                        onDragEnd = { currentOnSeek(fraction); currentOnScrubEnd() },
+                        onDragCancel = { currentOnScrubEnd() },
                     ) { change, _ -> scrubTo(change.position.x) }
                 },
         ) {

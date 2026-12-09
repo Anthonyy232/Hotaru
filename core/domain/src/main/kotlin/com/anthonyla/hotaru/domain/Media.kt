@@ -33,11 +33,9 @@ data class SubtitleStream(
     val displayTitle: String?,
     val delivery: SubtitleDelivery?,
     val deliveryUrl: OpaqueUrl? = null,
-    /** The text format [deliveryUrl] serves after server conversion; null when absent, unsupported or not text. */
     val deliveryFormat: TextSubtitleFormat? = null,
 ) : MediaStream
 
-/** A text subtitle file the player side-loads next to the media; [url] is absolute. */
 data class ExternalSubtitle(val stream: SubtitleStream, val url: OpaqueUrl, val format: TextSubtitleFormat)
 
 sealed interface SubtitleChoice {
@@ -50,7 +48,6 @@ data class MediaSource(
     val id: MediaSourceId,
     val name: String?,
     val runtime: Ticks?,
-    /** A file the server reads directly (not a remote URL); preferred for direct play. */
     val isLocalFile: Boolean,
     val eTag: String?,
     val supportsDirectPlay: Boolean,
@@ -91,23 +88,15 @@ data class PlaybackPlan(
     /** Remux and transcode both run a server-side stream: track changes need a new PlaybackInfo and HLS jobs need pings. */
     val isServerStream: Boolean get() = method != PlayMethod.DirectPlay
     val isHls: Boolean get() = isServerStream && source.transcodingProtocol == TranscodingProtocol.Hls
-    /** The audio the delivered media carries, in its order: a server stream carries only the plan's. */
     val deliveredAudio: List<AudioStream> get() = if (isServerStream) source.audioStreams.filter { it.index == audioStreamIndex } else source.audioStreams
-    /** The subtitles the player lists, in its order: the delivered media's, then the side-loaded [externalSubtitles]. */
     val playerSubtitles: List<SubtitleStream> get() =
         source.subtitleStreams.filter { it.delivery == SubtitleDelivery.Embed || it.delivery == SubtitleDelivery.Hls } + externalSubtitles.map { it.stream }
-    /** A screen in front of the viewer; 180 and 360 video surround them instead. */
     val isFlat: Boolean get() = projection == Projection.Rectilinear
-    /** Stereo and 180/360 video only look right in the immersive cinema; flat 2D also plays in the window. */
     val needsImmersive: Boolean get() = stereo != StereoLayout.Mono || !isFlat
 }
 
 data class Chapter(val name: String?, val start: Ticks)
 
-/**
- * Scrub previews: [count] thumbnails, one every [interval] of the video, laid out [columns] to a row and [perSheet] to
- * each of the [sheets]. [headers] sign a sheet's request in.
- */
 data class Trickplay(
     val sheets: List<OpaqueUrl>,
     val headers: Map<String, String>,

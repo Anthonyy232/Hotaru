@@ -14,7 +14,6 @@ enum class CollectionType {
 
     val isVideo: Boolean get() = this == Movies || this == TvShows || this == HomeVideos || this == MusicVideos
 
-    /** The kinds a library of this type lists recursively; empty means just its direct children. */
     val browseKinds: Set<ItemKind> get() = when (this) {
         Movies -> setOf(ItemKind.Movie)
         TvShows -> setOf(ItemKind.Series)
@@ -159,7 +158,6 @@ fun MediaItem.withUserData(data: UserData): MediaItem = when (this) {
 
 fun <T : MediaItem> List<T>.itemAfter(id: ItemId): T? = zipWithNext().firstOrNull { (prev, _) -> prev.id == id }?.second
 
-/** The first unwatched episode, taking specials (season 0, which the server lists first) last; the first again once all are watched. */
 fun List<Episode>.nextUp(): Episode? {
     val inOrder = sortedBy { it.parentIndexNumber == 0 }
     return inOrder.firstOrNull { !it.isPlayed } ?: inOrder.firstOrNull()

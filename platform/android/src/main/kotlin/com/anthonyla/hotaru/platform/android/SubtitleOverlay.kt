@@ -40,32 +40,25 @@ internal class SubtitleOverlay(
     private val perEyeAspect: Float,
     private val textScale: Float,
     private val ass: AssHandler,
-    /** How much later than its own time a styled track shows; cues arrive already delayed. */
     private val delayUs: AtomicLong,
 ) : TextOverlay() {
-    // Never attached to a window: it is laid out and drawn on the video frame thread only.
     private val view = SubtitleView(context).apply { setUserDefaultStyle(); setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * textScale) }
     @Volatile var cues: List<Cue> = emptyList()
-    /** The fraction of the picture's height the subtitles are raised by. A styled track moves whole, its signs too. */
     @Volatile var lift = 0f
     private var drawnLift = 0f
     private var assFrames: AssFrames? = null
     private val assPaint = Paint(Paint.FILTER_BITMAP_FLAG)
-    /** What the bitmap shows: the cue list, or libass's images. */
     private var drawn: Any? = null
     private lateinit var bitmap: Bitmap
     private lateinit var regions: List<Rect>
     private lateinit var settings: OverlaySettings
 
     override fun configure(videoSize: Size) {
-        // Drawn at most this wide and stretched over the frame: a 4K or 8K bitmap would re-upload tens of MB with every cue.
         val scale = minOf(1f, MAX_WIDTH / videoSize.width)
         bitmap = Bitmap.createBitmap((videoSize.width * scale).roundToInt(), (videoSize.height * scale).roundToInt(), Bitmap.Config.ARGB_8888)
         settings = StaticOverlaySettings.Builder().setScale(1 / scale, 1 / scale).build()
         regions = cueRegions(bitmap.width, bitmap.height)
         val r = regions.first()
-        // Half-width 3D and equirect frames are stretched on display, so the view is laid out in the shape the viewer sees
-        // and squeezed into the frame.
         val shown = if (projection == Projection.Rectilinear) perEyeAspect else CUE_DEGREES_ACROSS / (CUE_DEGREES_UP + CUE_DEGREES_DOWN)
         val width = maxOf(r.width(), (r.height() * shown).roundToInt())
         val height = maxOf(r.height(), (r.width() / shown).roundToInt())
@@ -124,7 +117,6 @@ internal class SubtitleOverlay(
         assFrames = null
     }
 
-    /** Clears the bitmap and has [draw] fill each eye's region, on a canvas the size of the view. */
     private inline fun paint(draw: (Canvas) -> Unit) {
         bitmap.eraseColor(Color.TRANSPARENT)
         val canvas = Canvas(bitmap)
@@ -137,10 +129,6 @@ internal class SubtitleOverlay(
         }
     }
 
-    /**
-     * One region per eye's image. On 180/360 video the image's bottom is at the viewer's feet, so the cues go in the view
-     * straight ahead instead: 90° wide, from 30° above the horizon to 25° below it.
-     */
     private fun cueRegions(width: Int, height: Int): List<Rect> {
         val eyes = when (stereo) {
             StereoLayout.Mono -> listOf(Rect(0, 0, width, height))

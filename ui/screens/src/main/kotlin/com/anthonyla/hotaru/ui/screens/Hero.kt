@@ -30,7 +30,6 @@ import com.anthonyla.hotaru.ui.kit.ServerImage
 import com.anthonyla.hotaru.ui.kit.Tag
 import com.meta.spatial.uiset.theme.SpatialTheme
 
-/** The item's backdrop across the top of the window, fading into its glass, with [content] over it. */
 @Composable
 internal fun HeroHeader(item: MediaItem, content: @Composable BoxScope.() -> Unit) {
     Box(Modifier.fillMaxWidth().heightIn(min = LocalWindowLayout.current.heroHeight)) {
@@ -53,7 +52,6 @@ private fun HeroBackdrop(item: MediaItem, modifier: Modifier) {
             },
     ) {
         ServerImage(item.images.backdrop, Modifier.fillMaxSize(), placeholderTint = Color.Transparent)
-        // Text sits at the bottom left, so the picture is darkest there.
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(HotaruColors.ScrimLight, HotaruColors.Scrim))))
         Box(Modifier.fillMaxHeight().fillMaxWidth(0.7f).background(Brush.horizontalGradient(listOf(HotaruColors.Scrim, Color.Transparent))))
     }

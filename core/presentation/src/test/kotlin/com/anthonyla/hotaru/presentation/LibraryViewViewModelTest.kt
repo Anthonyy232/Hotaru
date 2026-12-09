@@ -52,7 +52,6 @@ class LibraryViewViewModelTest {
         vm.onIntent(LibraryViewIntent.Scrolled(60))
         assertFalse(vm.state.value.isLoadingMore)
 
-        // A library scan adds an item that sorts first, so the next page starts with the last item already shown.
         addMovie("A New Arrival")
         vm.onIntent(LibraryViewIntent.Retry)
         runCurrent()
@@ -74,6 +73,6 @@ class LibraryViewViewModelTest {
 
         val shows = libraryViewViewModel(h, Fixtures.showsView)
         runCurrent()
-        assertEquals(LibrarySort.DateAdded, shows.state.value.sort)
+        assertEquals(LibrarySort.NewestAddedFirst, shows.state.value.sort)
     }
 }

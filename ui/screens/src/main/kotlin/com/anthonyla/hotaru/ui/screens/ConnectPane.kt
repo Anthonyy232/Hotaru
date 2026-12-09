@@ -18,7 +18,6 @@ import com.anthonyla.hotaru.ui.kit.HotaruDimens
 import com.anthonyla.hotaru.ui.kit.HotaruShapes
 import com.meta.spatial.uiset.theme.SpatialTheme
 
-/** The connect screens: a small window of glass of its own, floating in the middle of the app's. */
 @Composable
 internal fun CenteredPane(maxWidth: Dp, content: @Composable () -> Unit) {
     Column(

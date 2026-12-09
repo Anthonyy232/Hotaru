@@ -29,25 +29,22 @@ data class LibraryViewState(
     val sort: LibrarySort = LibrarySort.Name,
     val isUnplayedOnly: Boolean = false,
     val isFavoritesOnly: Boolean = false,
-    /** The first page failed. */
     val error: String? = null,
     val nextPageError: String? = null,
 ) {
     val hasMore: Boolean get() = items.size < total
-    /** The grid shows every card in the shape of its first. */
     val isLandscape: Boolean get() = items.firstOrNull()?.hasLandscapeCard == true
     val showEmpty: Boolean get() = !isLoading && items.isEmpty() && error == null
     val emptyMessage: String get() = if (isUnplayedOnly || isFavoritesOnly) "Try clearing the filters." else "This library has no items."
     val sortLabel: String get() = when (sort) {
         LibrarySort.Name -> "By name"
-        LibrarySort.DateAdded -> "Recently added"
-        LibrarySort.ReleaseDate -> "Latest releases"
+        LibrarySort.NewestAddedFirst -> "Recently added"
+        LibrarySort.NewestReleaseFirst -> "Latest releases"
     }
 }
 
 sealed interface LibraryViewIntent {
     data class Scrolled(val lastVisibleIndex: Int) : LibraryViewIntent
-    /** Moves on to the next order, which every library then uses. */
     data object NextSort : LibraryViewIntent
     data object ToggleUnplayed : LibraryViewIntent
     data object ToggleFavorites : LibraryViewIntent
@@ -109,7 +106,6 @@ class LibraryViewViewModel(
         }
         loadJob = launch {
             when (val r = browse(current.view, current.sort, current.isUnplayedOnly, current.isFavoritesOnly, start)) {
-                // Items added on the server between pages shift the offsets, so a page can repeat items already shown.
                 is Outcome.Success -> update {
                     val items = if (reset) r.value.items else (it.items + r.value.items).distinctBy { item -> item.id }
                     it.copy(isLoading = false, isLoadingMore = false, items = items, total = r.value.totalCount)

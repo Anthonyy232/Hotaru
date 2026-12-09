@@ -13,7 +13,6 @@ import kotlin.time.Instant
 
 private val ITEM_FRESHNESS = 10.minutes
 
-/** Per user: an item carries its user's favourite, played state and resume point. */
 @Singleton
 class ItemCache @Inject constructor(private val clock: Clock) {
     private data class Key(val serverId: ServerId, val userId: UserId, val itemId: ItemId)
@@ -28,7 +27,6 @@ class ItemCache @Inject constructor(private val clock: Clock) {
         entries[Key(serverId, userId, item.id)] = Entry(item, clock.now())
     }
 
-    /** Drops [ids] for every user of the server. */
     fun invalidate(serverId: ServerId, ids: Set<ItemId>) {
         entries.keys.removeIf { it.serverId == serverId && it.itemId in ids }
     }

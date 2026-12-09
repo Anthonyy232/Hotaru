@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-/** No framework base class, so the same view models run on every host and in plain JVM tests. */
 abstract class ViewModel<State, Intent>(initial: State, private val scope: CoroutineScope) {
     private val _state = MutableStateFlow(initial)
     val state: StateFlow<State> = _state.asStateFlow()

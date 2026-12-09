@@ -379,7 +379,6 @@ class RealtimeTest {
         h.signOut(forgetAccount = false)
         h.fake.validTokens.clear()
 
-        // Restoring makes no request of its own, so only realtime's capability post meets the rejected token.
         h.sessions.restore(server, account).getOrThrow()
         runCurrent()
 

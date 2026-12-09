@@ -8,7 +8,6 @@ import jakarta.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/** Signs in from the `server`/`user`/`password` intent extras, skipping the connect flow (see tools/quest-deploy.ps1). */
 class DevSignIn @Inject constructor(
     private val scope: CoroutineScope,
     private val addServer: AddServer,

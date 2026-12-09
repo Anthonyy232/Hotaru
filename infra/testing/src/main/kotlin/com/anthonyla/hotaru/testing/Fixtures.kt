@@ -71,7 +71,6 @@ object Fixtures {
 
     val all: List<MediaItem> = listOf(auroraDrift, neonTide, glassOrbit3D, signalLost, season1) + episodes
 
-    /** Child to parent: the folder tree the fake server browses. */
     val parents: Map<ItemId, ItemId> =
         listOf(auroraDrift, neonTide, glassOrbit3D).associate { it.id to moviesView.id } +
             mapOf(signalLost.id to showsView.id, season1.id to signalLost.id) + episodes.associate { it.id to season1.id }
@@ -95,7 +94,6 @@ object Fixtures {
                 index = 3, language = "eng", delivery = SubtitleDelivery.External, displayTitle = "English",
                 deliveryUrl = OpaqueUrl("/Videos/${item.id.value}/src-${item.id.value}/Subtitles/3/0/Stream.srt"), deliveryFormat = TextSubtitleFormat.SubRip,
             ),
-            // A server stream burns picture subtitles in.
             SubtitleStream(index = 4, language = "eng", delivery = if (directPlay) SubtitleDelivery.Embed else SubtitleDelivery.Encode, displayTitle = "English (PGS)"),
         ),
         defaultAudioStreamIndex = 1,

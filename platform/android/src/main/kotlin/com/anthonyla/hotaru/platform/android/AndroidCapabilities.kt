@@ -40,9 +40,6 @@ private val JELLYFIN_LEVELS = mapOf(
     )),
 )
 
-/**
- * Software video decoders are ignored so the server never direct-plays something the XR2 cannot decode in hardware.
- */
 @Singleton
 @ContributesBinding(AppScope::class)
 class AndroidCapabilitiesProvider(private val logger: Logger) : DeviceCapabilitiesProvider {

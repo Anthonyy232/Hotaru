@@ -22,7 +22,6 @@ import androidx.compose.ui.Modifier
 
 private val Tint = Brush.verticalGradient(listOf(Color(0xD6585450), Color(0xD6423E3A)))
 
-/** Light catching the rim: brightest at the top-left corner, faint along the sides, back a little at the bottom-right. */
 private val Rim = Brush.linearGradient(0f to Color.White.copy(alpha = 0.4f), 0.35f to Color.White.copy(alpha = 0.06f), 0.75f to Color.White.copy(alpha = 0.06f), 1f to Color.White.copy(alpha = 0.18f))
 
 /**
@@ -31,11 +30,6 @@ private val Rim = Brush.linearGradient(0f to Color.White.copy(alpha = 0.4f), 0.3
  */
 fun Modifier.glass(shape: Shape = HotaruShapes.pane): Modifier = background(Tint, shape).border(HotaruDimens.hairline, Rim, shape)
 
-/**
- * A screen whose content scrolls under its bar and fades out there, which is how visionOS keeps a toolbar readable without
- * a second layer of glass. [content] fills the screen and gets the bar's height as top padding; with [fade] off, what lies
- * under the bar shows in full.
- */
 @Composable
 fun FloatingBarScreen(bar: @Composable () -> Unit, fade: Boolean = true, content: @Composable (PaddingValues) -> Unit) {
     val strength by animateFloatAsState(if (fade) 1f else 0f, tween(HotaruMotion.quickMs), label = "fade")

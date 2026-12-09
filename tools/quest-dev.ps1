@@ -1,18 +1,3 @@
-<#
-.SYNOPSIS
-  Drives a running debug build on the headset through the in-app debug bridge, so the app can be
-  exercised and screenshotted while nobody wears the headset. Commands go to whichever activity is
-  up: the panel window (browse and in-window playback) or the immersive cinema (its controls panel).
-  Coordinates are dp inside that panel.
-
-.EXAMPLE
-  tools/quest-dev.ps1 capture                       # window.png or controls.png, plus eyes.png (compositor)
-  tools/quest-dev.ps1 capture -Scale 2              # the panel redrawn at 2x, video included
-  tools/quest-dev.ps1 tap 120 80
-  tools/quest-dev.ps1 swipe 700 600 700 200
-  tools/quest-dev.ps1 back
-  tools/quest-dev.ps1 recenter                      # immersive only
-#>
 [CmdletBinding(PositionalBinding = $false)]
 param(
     [Parameter(Mandatory, Position = 0)][ValidateSet("capture", "tap", "swipe", "back", "recenter")][string]$Cmd,
@@ -22,7 +7,6 @@ param(
 $OutDir = "$PSScriptRoot\..\build\quest-run"
 $pkg = "com.anthonyla.hotaru.quest"
 $panels = @("window", "controls")
-# A capture only writes the panel of the activity that is up; clear both so a stale one is never pulled.
 if ($Cmd -eq "capture") { adb shell run-as $pkg rm -f ($panels | ForEach-Object { "files/dev/$_.png" }) }
 
 $bc = @("shell", "am", "broadcast", "-a", "com.anthonyla.hotaru.DEV", "-p", $pkg, "--es", "cmd", $Cmd)
