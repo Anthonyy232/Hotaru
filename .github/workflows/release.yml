@@ -33,6 +33,21 @@ jobs:
           grep -q "versionName = \"${GITHUB_REF_NAME#v}\"" app/quest/build.gradle.kts
           test "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = true
 
+      - name: Check the draft's title and notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          name="${GITHUB_REPOSITORY#*/} ${GITHUB_REF_NAME#v}"
+          banner="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/media/releases/$GITHUB_REF_NAME.png"
+          gh release view "$GITHUB_REF_NAME" --json name,body --jq '.name, .body' | tr -d '\r' > release.md
+          sed -n 1p release.md | grep -qx "$name" || fail "the title is '$name'"
+          sed -n 2p release.md | grep -qF "]($banner)" || fail "the notes open with the banner, $banner"
+          grep -qxE '### (New|Improved|Fixed)' release.md || fail "the changes go under ### New, ### Improved or ### Fixed, one line each, written for users"
+          if grep -E '^#{1,6} ' release.md | grep -qvxE '### (New|Improved|Fixed)'; then fail "the only headings are ### New, ### Improved and ### Fixed"; fi
+          grep -q '^\*\*Install:\*\* ' release.md || fail "an **Install:** line follows the changes"
+          grep -q '^\*\*Full changelog:\*\* ' release.md || fail "the notes end with a **Full changelog:** line"
+
       - name: Check versionCode is higher than the previous release's
         run: |
           prev=$(git describe --tags --abbrev=0 --match 'v*' "$GITHUB_REF_NAME^" 2>/dev/null) || exit 0
