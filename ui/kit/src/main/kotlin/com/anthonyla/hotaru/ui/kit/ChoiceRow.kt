@@ -22,7 +22,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import com.meta.spatial.uiset.theme.SpatialTheme
 
-/** A labelled segmented control: the options share a recessed track, and the chosen one is raised out of it. */
 @Composable
 fun <T> ChoiceRow(label: String, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = HotaruDimens.lg, vertical = HotaruDimens.md), verticalArrangement = Arrangement.spacedBy(HotaruDimens.sm)) {
@@ -35,7 +34,6 @@ fun <T> ChoiceRow(label: String, options: List<Pair<T, String>>, selected: T, on
                     Modifier
                         .weight(1f)
                         .heightIn(min = HotaruDimens.hitTarget)
-                        // Input over the track's full height; hover and press show on the inset pill.
                         .selectable(current, interaction, indication = null, role = Role.RadioButton) { onSelect(value) }
                         .padding(vertical = HotaruDimens.xs)
                         .filledWhen(current, HotaruShapes.pill)

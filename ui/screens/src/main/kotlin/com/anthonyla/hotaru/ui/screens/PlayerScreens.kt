@@ -92,11 +92,6 @@ import com.meta.spatial.uiset.theme.icons.SpatialIcons
 import com.meta.spatial.uiset.theme.SpatialTheme
 import kotlin.time.Duration.Companion.seconds
 
-/**
- * The in-window player: [video] is the host's video surface, letterboxed to fill the window, under a floating control bar
- * along the bottom. The view model shows and hides it (a tap or pinch on the picture, auto-hide), never hover. The skip
- * button stays up while the controls are hidden. Subtitles are part of the picture, so they are raised clear of the bar.
- */
 @Composable
 internal fun WindowPlayer(vm: PlayerViewModel, video: @Composable (Modifier) -> Unit) {
     val state by vm.state.collectAsState()
@@ -129,7 +124,6 @@ internal fun WindowPlayer(vm: PlayerViewModel, video: @Composable (Modifier) -> 
     }
 }
 
-/** A bar taller than this covers the subtitles rather than push them up the picture. */
 private const val MAX_SUBTITLE_LIFT = 0.4f
 
 private val BufferingSpinnerSize = 56.dp
@@ -140,20 +134,12 @@ private fun controlsEnter(above: Boolean) =
 private fun controlsExit(above: Boolean) =
     fadeOut(tween(HotaruMotion.quickMs)) + slideOutVertically(tween(HotaruMotion.quickMs)) { controlsSlide(it, above) }
 
-/** A quarter of the controls' height, towards the edge they hide behind. */
 private fun controlsSlide(height: Int, above: Boolean) = (if (above) -height else height) / 4
 
-/** The immersive controls panel: narrower than [RoomyBarWidth], so its bar shows icons only. */
 val CinemaControlsSize = DpSize(640.dp, 680.dp)
 
-/** The immersive status panel, centred on the screen: room for the buffering spinner. */
 val CinemaStatusSize = DpSize(120.dp, 120.dp)
 
-/**
- * The immersive controls panel, which the scene keeps just under the screen: the bar on top so it sits against the screen's
- * bottom edge, the skip button and the popovers below it. A pinch on the screen shows and hides it. The empty space, kept
- * for the popovers, lies between a hand's ray and the lower half of the screen, so a pinch there does the same.
- */
 @Composable
 fun CinemaControls(vm: PlayerViewModel, onRecenter: () -> Unit) {
     val state by vm.state.collectAsState()
@@ -193,7 +179,6 @@ private fun ToggleControlsArea(vm: PlayerViewModel) {
     Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, onClickLabel = "Show or hide controls") { vm.onIntent(PlayerIntent.ToggleControls) })
 }
 
-/** Taps on a bar or popover, between its buttons too, stay there instead of reaching the [ToggleControlsArea] under it. */
 private fun Modifier.keepTaps(): Modifier = pointerInput(Unit) {}
 
 @Composable
@@ -218,21 +203,16 @@ private fun TitleRow(state: PlayerUiState, vm: PlayerViewModel) {
     }
 }
 
-/** Capped, so a wide window does not spread the controls apart. */
 private val BarMaxWidth = 960.dp
 
-/** Wide enough for the labelled hand-off button; narrower bars keep icons only. */
 private val RoomyBarWidth = 860.dp
 
-/** Low enough to stay inside the cinema's controls panel, where the bar is at the top. */
 private val ScrubPreviewHeight = 64.dp
 
 private val ReadoutWidth = 64.dp
 
-/** Wider than [ReadoutWidth] for a signed delay such as "+10.25 s". */
 private val DelayReadoutWidth = 88.dp
 
-/** visionOS's player ornament: one pane of glass with the title over the scrubber and the transport under it. */
 @Composable
 private fun ControlBar(state: PlayerUiState, vm: PlayerViewModel) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -255,6 +235,7 @@ private fun ControlBar(state: PlayerUiState, vm: PlayerViewModel) {
                         { ImageRegion(t.sheet.value, t.headers, t.x, t.y, t.width, t.height, Modifier.height(ScrubPreviewHeight).aspectRatio(t.width.toFloat() / t.height)) }
                     },
                     onScrub = { vm.onIntent(PlayerIntent.Scrub(it)) },
+                    onScrubEnd = { vm.onIntent(PlayerIntent.ScrubEnded) },
                     onSeek = { vm.onIntent(PlayerIntent.SeekTo(it)) },
                     modifier = Modifier.weight(1f),
                 )
@@ -276,7 +257,6 @@ private fun ControlBar(state: PlayerUiState, vm: PlayerViewModel) {
                     if (roomy) SecondaryButton("Watch in immersive", { vm.onIntent(PlayerIntent.WatchInImmersive) }, leading = { Icon(SpatialIcons.Regular.MediaImmersiveVideo, null) })
                     else IconAction(SpatialIcons.Regular.MediaImmersiveVideo, "Watch in immersive") { vm.onIntent(PlayerIntent.WatchInImmersive) }
                 }
-                // The cinema bar is never roomy.
                 if (state.canWatchInWindow) IconAction(SpatialIcons.Regular.Media2d, "Watch in window") { vm.onIntent(PlayerIntent.ExitImmersive) }
             }
         }
@@ -325,7 +305,6 @@ private fun TrackColumn(title: String, options: List<TrackOption>, modifier: Mod
     }
 }
 
-/** A popover's rows are a group, so its corners are theirs plus this. */
 private val PopoverPadding = PaddingValues(HotaruDimens.md)
 
 @Composable

@@ -36,7 +36,6 @@ private const val FOLDER_CHILDREN_LIMIT = 500
 private const val PAGE_SIZE = 60
 private const val MIN_SEARCH_LENGTH = 2
 
-/** Rows are best effort, but when every row request fails Home has nothing to show and fails with the first error. */
 class LoadHome @Inject constructor(private val sessions: SessionManager) {
     suspend operator fun invoke(): Outcome<List<HomeRow>> = sessions.withSession { active ->
         val library = active.connection.library
@@ -81,14 +80,11 @@ class GetItem @Inject constructor(private val sessions: SessionManager, private 
 
 data class ItemDetail(
     val item: MediaItem,
-    /** A series' seasons, or a folder's direct children. */
     val children: List<MediaItem>,
-    /** A series' episodes in order: the play target and the autoplay queue. */
     val episodes: List<Episode>,
     val similar: List<MediaItem>,
 )
 
-/** Everything a detail page shows; children, episodes and similar items are best effort. */
 class LoadItemDetail @Inject constructor(private val sessions: SessionManager, private val getItem: GetItem) {
     suspend operator fun invoke(id: ItemId): Outcome<ItemDetail> = getItem(id).flatMap { item ->
         sessions.withSession { active ->
@@ -117,11 +113,9 @@ class LoadItemDetail @Inject constructor(private val sessions: SessionManager, p
 }
 
 class Search @Inject constructor(private val sessions: SessionManager) {
-    /** [term] comes from [Search.term]. */
     suspend operator fun invoke(term: String): Outcome<List<MediaItem>> = sessions.withSession { it.connection.library.search(term, SEARCH_LIMIT) }
 
     companion object {
-        /** The term to search for [query]; null when it is too short to search. */
         fun term(query: String): String? = query.trim().takeIf { it.length >= MIN_SEARCH_LENGTH }
     }
 }

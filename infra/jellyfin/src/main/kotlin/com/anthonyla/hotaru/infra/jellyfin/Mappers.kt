@@ -63,7 +63,6 @@ internal object Mappers {
         unplayedItemCount = dto.unplayedItemCount,
     )
 
-    /** Null for a library with nothing to watch: music, books, photos and live TV. */
     private fun collectionType(type: SdkCollectionType?): CollectionType? = when (type) {
         SdkCollectionType.MOVIES -> CollectionType.Movies
         SdkCollectionType.TVSHOWS -> CollectionType.TvShows

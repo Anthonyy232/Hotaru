@@ -31,7 +31,6 @@ import org.jellyfin.sdk.model.api.GeneralCommandType as SdkGeneralCommandType
 import org.jellyfin.sdk.model.api.PlayCommand as SdkPlayCommand
 import org.jellyfin.sdk.model.api.PlaystateCommand as SdkPlaystateCommand
 
-/** The remote-control commands this device takes, read from each command's arguments; capabilities advertise exactly these. */
 internal val GENERAL_COMMANDS: Map<SdkGeneralCommandType, (Map<String, String>) -> ServerEvent?> = mapOf(
     SdkGeneralCommandType.DISPLAY_MESSAGE to { args -> args["Text"]?.let { ServerEvent.DisplayMessage(args["Header"], it) } },
     SdkGeneralCommandType.SET_AUDIO_STREAM_INDEX to { args -> args["Index"]?.toIntOrNull()?.let(ServerEvent::SelectAudio) },
@@ -60,7 +59,6 @@ internal class JellyfinRealtimeGateway(private val api: ApiClient, private val l
         },
         api.webSocket.subscribe<LibraryChangedMessage>().mapNotNull(::libraryChanged),
         api.webSocket.subscribe<PlayMessage>().mapNotNull { m ->
-            // There is no queue to add to, shuffle or mix: only Play Now is taken.
             val r = m.data?.takeIf { it.playCommand == SdkPlayCommand.PLAY_NOW } ?: return@mapNotNull null
             ServerEvent.Play(
                 itemIds = r.itemIds.orEmpty().map { it.itemId() },

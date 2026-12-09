@@ -29,19 +29,11 @@ import java.io.File
 private const val ACTION = "com.anthonyla.hotaru.DEV"
 private const val STEPS = 12
 private const val EVENT_INTERVAL_MS = 16L
-private const val TAG = "Hotaru/DevBridge"   // AndroidLogger's prefix: built before the graph exists
+private const val TAG = "Hotaru/DevBridge"
 
-/**
- * Debug-build adb bridge so a headset lying on a desk can be driven and screenshotted without a
- * person wearing it. Immersive panels are Presentation windows on virtual displays, which screencap cannot
- * capture and `input` cannot reach, so we copy and touch the views directly; the panel window gets the
- * same treatment so one script drives both activities: the window, or the cinema's controls panel. Coordinates are
- * dp in the panel. Driven by tools/quest-dev.ps1.
- */
 class DevBridge(
     private val activity: Activity,
     private val panelName: String,
-    /** Null until the panel's view exists. */
     private val panel: () -> View?,
     private val actions: Map<String, () -> Unit>,
 ) : BroadcastReceiver() {
@@ -90,11 +82,6 @@ class DevBridge(
         view.rootView.invalidate()
     }
 
-    /**
-     * Redraws the panel's display lists at [scale] for sharper store screenshots. Hardware rendering, so hardware
-     * bitmaps still draw. A video SurfaceView is outside the view tree and only punches a hole in it, so its
-     * current frame is copied and drawn under the panel, as the compositor layers it.
-     */
     private fun render(view: View, scale: Float, completion: PendingResult) {
         val root = view.rootView
         val video = root.surfaceViews().firstOrNull { it.isShown && it.width > 0 }
@@ -132,7 +119,6 @@ class DevBridge(
         completion.finish()
     }
 
-    /** Where tools/quest-dev.ps1 pulls it from. */
     private fun save(bitmap: Bitmap) {
         val file = File(activity.filesDir, "dev/$panelName.png").apply { parentFile?.mkdirs() }
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -145,7 +131,6 @@ class DevBridge(
         else -> emptySequence()
     }
 
-    /** Down at the first point, a move per further point, up at the last, 16 ms apart so Compose sees velocity. */
     private fun gesture(view: View, points: List<Pair<Float, Float>>) {
         val path = if (points.size == 1) points + points else points
         val down = SystemClock.uptimeMillis()

@@ -98,7 +98,6 @@ class FakeCapabilitiesProvider : DeviceCapabilitiesProvider {
     }
 }
 
-/** A scripted player: play and pause take effect at once, and tests drive every other state explicitly. */
 class FakeMediaPlayer(val plan: PlaybackPlan, val headers: Map<String, String>) : MediaPlayer {
     override val state = MutableStateFlow<PlayerState>(PlayerState.Loading)
     override val position = MutableStateFlow(plan.startAt)
@@ -126,14 +125,13 @@ class FakeMediaPlayer(val plan: PlaybackPlan, val headers: Map<String, String>) 
     override fun selectAudio(trackId: String) { selectedAudio = trackId }
     override fun selectSubtitle(trackId: String?) { selectedSubtitle = trackId }
     override fun setSubtitleDelay(delay: Duration) { subtitleDelay = delay }
-    override fun setSubtitleLift(fraction: Float) { subtitleLift = fraction }
-    override fun setSpeed(speed: Float) { this.speed = speed }
-    override fun setVolume(volume: Float) { this.volume = volume }
+    override fun setSubtitleLift(pictureHeightFraction: Float) { subtitleLift = pictureHeightFraction }
+    override fun setSpeed(multiplier: Float) { speed = multiplier }
+    override fun setVolume(fraction: Float) { volume = fraction }
     override fun release() { isReleased = true; state.value = PlayerState.Idle }
 
     fun advance(by: Duration) { position.value = position.value + by }
 
-    /** What the real player does once it has read the media; by default a playable track for each stream the plan lists. */
     fun listTracks(
         audio: List<PlayerTrack> = List(plan.deliveredAudio.size) { PlayerTrack("a$it", isSupported = true) },
         subtitles: List<PlayerTrack> = List(plan.playerSubtitles.size) { PlayerTrack("s$it", isSupported = true) },

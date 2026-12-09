@@ -23,7 +23,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-private const val TAG_PREFIX = "Hotaru/"   // one logcat filter covers the app
+private const val TAG_PREFIX = "Hotaru/"
 
 @Singleton
 @ContributesBinding(AppScope::class)
@@ -47,7 +47,6 @@ private const val ALIAS = "hotaru-tokens"
 private const val TRANSFORMATION = "AES/GCM/NoPadding"
 private const val IV_SIZE = 12      // Keystore's GCM IV length
 
-/** AES-GCM under an Android Keystore key; ciphertext (IV first) in SharedPreferences. Tokens never sit in plain text. */
 @Singleton
 @ContributesBinding(AppScope::class)
 class KeystoreSecureStore(context: Context) : SecureStore {

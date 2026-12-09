@@ -122,7 +122,7 @@ class PlayerViewModelTest {
         vm.onIntent(PlayerIntent.ToggleControls)
         vm.onIntent(PlayerIntent.Scrub(0.5f))
         assertTrue(after(10))
-        vm.onIntent(PlayerIntent.Scrub(null))
+        vm.onIntent(PlayerIntent.ScrubEnded)
         assertFalse(after(5))
 
         vm.onIntent(PlayerIntent.WatchInImmersive)
@@ -222,7 +222,6 @@ class PlayerViewModelTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         val plan = h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow().plan
-        // Stream 2 sat behind a track the player can't play.
         val pickable = PickableStreams(
             audio = listOf(AudioStream(1, "English"), AudioStream(3, null)),
             subtitles = listOf(SubtitleStream(4, language = "eng", displayTitle = null, delivery = SubtitleDelivery.Embed)),

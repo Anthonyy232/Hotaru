@@ -10,7 +10,6 @@ import kotlin.test.assertTrue
 class CinemaAnchorTest {
     private val eyes = Vector3(0.3f, 1.2f, -0.5f)
 
-    /** Pitch, yaw and roll in degrees. */
     private fun head(pitch: Float, yaw: Float, roll: Float) = Pose(eyes, Quaternion(pitch, yaw, roll))
 
     private fun assertSame(expected: Vector3, actual: Vector3) = assertTrue(expected.distanceTo(actual) < 1e-3f, "expected $expected, got $actual")

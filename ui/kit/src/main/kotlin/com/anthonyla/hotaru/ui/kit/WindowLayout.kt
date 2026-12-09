@@ -12,7 +12,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.window.core.layout.computeWindowSizeClass
 import androidx.window.core.layout.WindowSizeClass
 
-/** What the panel window's current size allows; the user resizes it freely, from 640 x 400 dp up. */
 @Immutable
 data class WindowLayout(val width: Dp, val height: Dp) {
     private val sizeClass = WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(width.value, height.value)
@@ -29,7 +28,6 @@ data class WindowLayout(val width: Dp, val height: Dp) {
 
 val LocalWindowLayout = compositionLocalOf<WindowLayout> { error("WindowContent provides the window layout") }
 
-/** Resizing recomposes with the new size (PanelActivity handles the resize itself instead of being recreated). */
 @Composable
 fun ProvideWindowLayout(content: @Composable () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {

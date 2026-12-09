@@ -28,7 +28,6 @@ data class Server(
     val lastSeen: Instant,
 )
 
-/** What `/System/Info/Public` tells an unauthenticated client. */
 data class ServerInfo(
     val id: ServerId,
     val name: String,

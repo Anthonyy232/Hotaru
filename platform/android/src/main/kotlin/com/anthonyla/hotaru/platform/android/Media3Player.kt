@@ -141,7 +141,6 @@ internal class Media3Player(
         state.value = when {
             error != null -> PlayerState.Error(failureOf(error))
             player.playbackState == Player.STATE_ENDED -> PlayerState.Ended
-            // Paused while it buffers is paused: it won't start when the buffer fills.
             player.playbackState == Player.STATE_BUFFERING && player.playWhenReady -> PlayerState.Buffering
             player.playbackState == Player.STATE_IDLE -> PlayerState.Idle
             player.isPlaying -> PlayerState.Playing
@@ -183,7 +182,6 @@ internal class Media3Player(
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().apply(change).build()
     }
 
-    /** Null when the tracks changed since [trackId] was published. */
     private fun trackOverride(type: Int, trackId: String): TrackSelectionOverride? {
         val (gi, ti) = trackId.split(':').map { it.toInt() }
         val group = player.currentTracks.groups.getOrNull(gi)?.takeIf { it.type == type } ?: return null
@@ -192,11 +190,11 @@ internal class Media3Player(
 
     override fun setSubtitleDelay(delay: Duration) = subtitleDelayUs.set(delay.inWholeMicroseconds)
 
-    override fun setSubtitleLift(fraction: Float) { subtitleOverlay?.lift = fraction }
+    override fun setSubtitleLift(pictureHeightFraction: Float) { subtitleOverlay?.lift = pictureHeightFraction }
 
-    override fun setSpeed(speed: Float) = player.setPlaybackSpeed(speed)
+    override fun setSpeed(multiplier: Float) = player.setPlaybackSpeed(multiplier)
 
-    override fun setVolume(volume: Float) { player.volume = volume }
+    override fun setVolume(fraction: Float) { player.volume = fraction }
 
     override fun release() {
         scope.cancel()
@@ -238,7 +236,6 @@ private class SizedSurface(private val surface: Surface, width: Int, height: Int
     override fun getSurface() = surface
     override fun getSurfaceFrame() = frame
     override fun isCreating() = false
-    // The host reports a resize or loss of its surface through the stage, not through holder callbacks.
     override fun addCallback(callback: SurfaceHolder.Callback) = Unit
     override fun removeCallback(callback: SurfaceHolder.Callback) = Unit
     @Deprecated("Ignored by every surface since API 11")

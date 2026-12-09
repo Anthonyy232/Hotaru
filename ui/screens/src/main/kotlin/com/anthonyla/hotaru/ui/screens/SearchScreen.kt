@@ -31,7 +31,6 @@ import com.anthonyla.hotaru.ui.kit.Spinner
 import com.meta.spatial.uiset.input.SpatialSearchBar
 import com.meta.spatial.uiset.theme.SpatialTheme
 
-/** The field takes focus on open so the system keyboard is up at once. */
 @Composable
 internal fun SearchScreen(vm: SearchViewModel) {
     val state by vm.state.collectAsState()
@@ -46,7 +45,6 @@ internal fun SearchScreen(vm: SearchViewModel) {
                     query = state.query,
                     placeholder = "Movies, shows and episodes",
                     onQueryChange = { vm.onIntent(SearchIntent.QueryChanged(it)) },
-                    // Results follow the typing, so the keyboard's search key has nothing left to do.
                     onQuerySubmit = {},
                 )
                 if (state.isSearching) Spinner()

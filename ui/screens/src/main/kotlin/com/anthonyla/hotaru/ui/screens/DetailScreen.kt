@@ -69,7 +69,6 @@ internal fun DetailScreen(vm: DetailViewModel, onBack: () -> Unit) {
     val list = rememberLazyListState()
     val atTop by remember { derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 } }
     val heroGone by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
-    // The hero lies under the bar in full until it scrolls, and the bar carries the title once the hero has gone.
     FloatingBarScreen(bar = { ScreenHeader(if (heroGone) summary?.title.orEmpty() else "", onBack) }, fade = !atTop) { padding ->
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = HotaruDimens.section), verticalArrangement = Arrangement.spacedBy(HotaruDimens.lg)) {
             if (item == null || summary == null) {

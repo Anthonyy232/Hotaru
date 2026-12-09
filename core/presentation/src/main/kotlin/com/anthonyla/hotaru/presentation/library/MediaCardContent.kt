@@ -6,12 +6,10 @@ import com.anthonyla.hotaru.domain.ImageRef
 import com.anthonyla.hotaru.domain.MediaItem
 import com.anthonyla.hotaru.domain.ResumePolicy
 
-/** Episodes show as landscape stills, everything else as posters. */
 val MediaItem.hasLandscapeCard: Boolean get() = this is Episode
 
 data class MediaCardContent(
     val image: ImageRef?,
-    /** 0..1 watched, null when there is nothing to resume. */
     val progress: Float?,
     val overlayCode: String?,
     val subtitle: String?,

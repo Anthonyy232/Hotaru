@@ -29,7 +29,6 @@ interface AppGraph : ScreenViewModels {
     val okHttp: OkHttpClient
     val logger: Logger
 
-    /** App-lifetime work on the main thread: the shell, playback and realtime outlive any screen. */
     @Provides
     @Singleton
     private fun appScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)

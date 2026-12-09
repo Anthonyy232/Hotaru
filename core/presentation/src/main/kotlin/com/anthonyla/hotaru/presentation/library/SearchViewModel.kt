@@ -24,11 +24,9 @@ data class SearchState(
     val query: String = "",
     val results: List<MediaItem> = emptyList(),
     val isSearching: Boolean = false,
-    /** The term [results] answer; null while the query is too short to search. */
     val searchedTerm: String? = null,
     val error: String? = null,
 ) {
-    /** Null unless a searched term found nothing. */
     val noResultsMessage: String? get() = searchedTerm?.takeIf { !isSearching && results.isEmpty() }?.let { "Nothing matches “$it”." }
 
     val posterResults: List<MediaItem> get() = results.filterNot { it.hasLandscapeCard }

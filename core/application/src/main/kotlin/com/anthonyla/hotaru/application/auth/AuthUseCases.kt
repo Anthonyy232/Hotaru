@@ -32,16 +32,11 @@ class SignInWithPassword @Inject constructor(private val sessions: SessionManage
         connections.publicServer(server.baseUrl).authenticateByName(username.trim(), password).map { sessions.activate(server, it) }
 }
 
-/**
- * Polls until the code is approved on another device or the server expires it
- * ([AppError.QuickConnectExpired]), treating network failures as still pending; cancel the coroutine running [invoke] to abort.
- */
 class SignInWithQuickConnect @Inject constructor(private val sessions: SessionManager, private val connections: ServerConnectionFactory) {
     suspend operator fun invoke(server: Server, code: QuickConnectCode): Outcome<ActiveSession> {
         val publicServer = connections.publicServer(server.baseUrl)
         while (true) {
             when (val state = publicServer.quickConnectState(code.secret)) {
-                // Approving on a phone often means lifting the headset, which can drop its network for a while.
                 is Outcome.Failure -> if (state.error !is AppError.Network) return state
                 is Outcome.Success -> when (state.value) {
                     QuickConnectState.Pending -> Unit
@@ -68,11 +63,8 @@ class RestoreSession @Inject constructor(
         stored ?: return AppError.Unauthorized.failure()
         val server = servers.get(stored.serverId) ?: return AppError.Unauthorized.failure()
         return sessions.restore(server, stored).flatMap { active ->
-            // Activating replaces the screen that asked, which cancels its scope; the check must still finish.
             withContext(NonCancellable) {
                 val me = active.connection.account.currentUser().onSuccess { accounts.upsert(it, clock.now()) }
-                // Only a rejected token fails: offline or erroring, the session stays so the
-                // app recovers without a new sign-in once the server is back.
                 if (me is Outcome.Failure && me.error is AppError.Unauthorized) me.error.failure() else active.success()
             }
         }

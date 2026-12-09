@@ -47,7 +47,6 @@ class ServerImageMapper(private val urls: ImageUrls) : Mapper<ImageRef, String> 
     private fun Dimension.pixels(): Int? = (this as? Dimension.Pixels)?.px
 }
 
-/** Fetched at its rendered size through [ServerImageMapper], which the app registers with Coil's image loader. */
 @Composable
 fun ServerImage(
     ref: ImageRef?,
@@ -57,7 +56,6 @@ fun ServerImage(
     placeholderIcon: ImageVector? = null,
 ) = RemoteImage(ref, modifier, contentDescription, placeholderTint, placeholderIcon)
 
-/** An absolute URL, fetched as it is. */
 @Composable
 fun ServerImage(url: String?, modifier: Modifier = Modifier, placeholderIcon: ImageVector? = null) =
     RemoteImage(url, modifier, contentDescription = null, HotaruColors.Fill, placeholderIcon)

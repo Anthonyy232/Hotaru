@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.reflect.KClass
 import kotlin.time.Duration.Companion.seconds
 
 private const val MAX_NOTICES = 3
@@ -33,7 +34,6 @@ private val NOTICE_LIFETIME = 6.seconds
 
 data class ShellNotice(val header: String?, val text: String)
 
-/** [views] are the signed-in user's libraries for the tab bar; empty while offline. */
 data class ShellState(val notices: List<ShellNotice> = emptyList(), val views: List<LibraryView> = emptyList())
 
 @Singleton
@@ -46,7 +46,6 @@ class AppShellModel @Inject constructor(
     private val stage: Stage,
     private val player: PlayerViewModel,
 ) {
-    /** Every session event replaces the whole stack, so no screen of the previous session survives. */
     val backStack = BackStack(scope, Route.ServerPicker)
 
     private val _state = MutableStateFlow(ShellState())
@@ -87,7 +86,6 @@ class AppShellModel @Inject constructor(
         when (effect) {
             is ScreenEffect.OpenItem -> backStack.push(Route.Item(effect.id))
             is ScreenEffect.SignIn -> backStack.push(Route.SignIn(effect.server))
-            // A Play while one starts is a double tap.
             is ScreenEffect.Play -> if (starting?.isActive != true) starting = scope.launch {
                 playback.play(PlaybackRequest(effect.item, startAt = if (effect.isFromStart) Ticks.ZERO else null), effect.queue)
                     .onFailure { notice("Can't play", it.userMessage()) }
@@ -95,28 +93,27 @@ class AppShellModel @Inject constructor(
         }
     }
 
-    /** [entry]'s view model; the shell takes its effects for as long as the entry is on the stack, shown or not. */
-    fun <VM : ViewModel<*, *>> viewModel(entry: BackStackEntry, create: (CoroutineScope) -> VM): VM =
-        entry.viewModel { entryScope ->
+    inline fun <reified VM : ViewModel<*, *>> viewModel(entry: BackStackEntry, noinline create: (CoroutineScope) -> VM): VM =
+        viewModel(entry, VM::class, create)
+
+    @PublishedApi
+    internal fun <VM : ViewModel<*, *>> viewModel(entry: BackStackEntry, type: KClass<VM>, create: (CoroutineScope) -> VM): VM =
+        entry.viewModel(type) { entryScope ->
             create(entryScope).also { vm -> entryScope.launch(start = CoroutineStart.UNDISPATCHED) { vm.effects.collect(::handle) } }
         }
 
-    /** Controller B / system Back: the player while something plays, else the back stack; it never leaves the app. */
     fun back() {
         if (stage.state.value.playing == null) backStack.pop() else player.onIntent(PlayerIntent.Back)
     }
 
-    /** A window opened over immersive playback (from the app library) takes the playback back into the window. */
     fun windowOpened() {
         if (stage.state.value.isImmersive) player.onIntent(PlayerIntent.ExitImmersive)
     }
 
-    /** The user closed the window; nothing keeps playing without a picture. Handing over to immersive is not a close. */
     fun windowClosed() {
         if (!stage.state.value.isImmersive) player.onIntent(PlayerIntent.Stop)
     }
 
-    /** The immersive app was quit from the system; returning to the window is not a quit. */
     fun immersiveClosed() {
         if (stage.state.value.isImmersive) player.onIntent(PlayerIntent.Stop)
     }

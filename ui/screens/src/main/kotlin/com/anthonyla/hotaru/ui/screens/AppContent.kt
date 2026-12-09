@@ -80,7 +80,6 @@ import com.meta.spatial.uiset.theme.SpatialTheme
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 
-/** The screens' view model factories, implemented by the app graph. */
 interface ScreenViewModels {
     val serverPicker: ServerPickerViewModel.Factory
     val signIn: SignInViewModel.Factory
@@ -91,10 +90,6 @@ interface ScreenViewModels {
     val settings: SettingsViewModel.Factory
 }
 
-/**
- * The panel window: browsing, with the in-window player over it (so the screens keep their state) while playback is in the
- * window, and the server's notices over both.
- */
 @Composable
 fun WindowContent(shell: AppShellModel, viewModels: ScreenViewModels, player: PlayerViewModel, video: @Composable (Modifier) -> Unit) {
     val state by player.state.collectAsState()
@@ -106,10 +101,6 @@ fun WindowContent(shell: AppShellModel, viewModels: ScreenViewModels, player: Pl
     }
 }
 
-/**
- * Signed in, the tab bar floats beside a window of glass that holds every screen; the connect screens float alone as panes.
- * Each entry keeps its saved UI state, such as scroll, until it leaves the stack.
- */
 @Composable
 private fun BrowseContent(shell: AppShellModel, views: List<LibraryView>, viewModels: ScreenViewModels) {
     val stack by shell.backStack.stack.collectAsState()
@@ -129,10 +120,8 @@ private fun BrowseContent(shell: AppShellModel, views: List<LibraryView>, viewMo
     }
 }
 
-/** Restores what [entry]'s screen saved of its UI, and saves it again when the screen leaves, including when the window closes. */
 @Composable
 private fun SavedUi(entry: BackStackEntry, content: @Composable () -> Unit) {
-    // Kept in memory on the entry, never in a Bundle, so any value can be saved.
     val registry = remember(entry) { SaveableStateRegistry(entry.savedUi) { true } }
     CompositionLocalProvider(LocalSaveableStateRegistry provides registry, content = content)
     DisposableEffect(registry) { onDispose { entry.savedUi = registry.performSave() } }
@@ -154,17 +143,12 @@ private fun Screen(shell: AppShellModel, viewModels: ScreenViewModels, entry: Ba
 private val TabSize = HotaruDimens.hitTarget
 private val TabBarOpenDelay = 350.milliseconds
 
-/**
- * visionOS's tab bar: a capsule of round tabs floating beside the window, which opens over the window to name them while
- * the pointer rests on it. Settings stays at the bottom while the libraries scroll.
- */
 @Composable
 private fun TabBar(views: List<LibraryView>, selected: Route?, onOpen: (Route) -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     var expanded by remember { mutableStateOf(false) }
     LaunchedEffect(hovered) {
-        // A pointer on its way to the window crosses the bar without opening it.
         if (hovered) delay(TabBarOpenDelay)
         expanded = hovered
     }

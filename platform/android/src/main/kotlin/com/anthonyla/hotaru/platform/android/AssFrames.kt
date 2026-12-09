@@ -12,13 +12,11 @@ import io.github.peerless2012.ass.media.executor.AssExecutor
  */
 internal class AssFrames(handler: AssHandler, width: Int, height: Int, fontScale: Float) {
     private val render = handler.ass.createRender().apply { setFontScale(fontScale); setFrameSize(width, height) }
-    // Renders off the calling thread and keeps the last picture when libass is slow, rather than hold up the video.
     private val executor = AssExecutor(render)
     private val none = emptyArray<AssTex>()
     private var track: AssTrack? = null
     private var images = none
 
-    /** The picture at [timeUs] as alpha masks to tint, the same array for as long as the picture stays the same. */
     fun at(track: AssTrack, timeUs: Long): Array<AssTex> {
         if (track !== this.track) { render.setTrack(track); this.track = track }
         val frame = executor.renderFrame(timeUs, AssTexType.BITMAP_ALPHA)

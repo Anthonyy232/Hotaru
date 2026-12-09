@@ -34,7 +34,6 @@ data class SignInState(
     val effectiveUsername: String get() = selectedUser?.name ?: username
     val canSubmit: Boolean get() = effectiveUsername.isNotBlank()
 
-    /** The code to show; null while the password form is shown. */
     val shownQuickConnectCode: QuickConnectCode? get() = quickConnectCode?.takeIf { !showPassword }
 }
 
@@ -85,7 +84,6 @@ class SignInViewModel(
         }
     }
 
-    /** A user with a saved account here resumes it; any other, or a second tap on the selected one, goes to the password form. */
     private fun selectUser(user: PublicUser) {
         if (current.isBusy) return
         if (current.selectedUser?.id == user.id) {
@@ -127,7 +125,6 @@ class SignInViewModel(
         }
     }
 
-    // A 401 here: the server refused this sign-in, no session ended.
     private fun signInMessage(error: AppError): String =
         if (error == AppError.Unauthorized) "Sign-in failed. Check the name and password." else error.userMessage()
 }

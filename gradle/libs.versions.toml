@@ -73,7 +73,6 @@ junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher
 slf4j-simple = { module = "org.slf4j:slf4j-simple", version.ref = "slf4j" }
 slf4j-android = { module = "org.slf4j:slf4j-android", version.ref = "slf4j-android" }
 
-# used by build-logic
 plugin-kotlin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
 plugin-kotlin-compose = { module = "org.jetbrains.kotlin:compose-compiler-gradle-plugin", version.ref = "kotlin" }
 plugin-agp = { module = "com.android.tools.build:gradle", version.ref = "agp" }

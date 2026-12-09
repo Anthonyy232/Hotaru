@@ -58,13 +58,11 @@ private const val KEY = "settings"
 @Singleton
 @ContributesBinding(AppScope::class)
 class RoomSettingsStore(private val dao: PreferenceDao) : SettingsStore {
-    // Another build's row: unknown keys ignored; missing fields and unknown enum values take defaults.
     private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true; coerceInputValues = true }
     private val mutex = Mutex()
     private val state = MutableStateFlow(runBlocking { load() })
     override val settings: StateFlow<Settings> = state.asStateFlow()
 
-    // Unreadable row (truncated, wrong value type): defaults until the next change rewrites it.
     private suspend fun load(): Settings {
         val row = dao.get(KEY) ?: return Settings()
         return try {
@@ -76,7 +74,6 @@ class RoomSettingsStore(private val dao: PreferenceDao) : SettingsStore {
 
     private var stored = state.value
 
-    // Readers see a change at once. Writes queue and store the latest settings, so a slider drag waits on no write and makes few.
     override suspend fun update(transform: (Settings) -> Settings) {
         state.update(transform)
         mutex.withLock {

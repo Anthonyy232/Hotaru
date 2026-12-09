@@ -23,7 +23,6 @@ interface ServerStore {
 }
 
 interface AccountStore {
-    /** Most recently used first. */
     fun observeAll(): Flow<List<Account>>
     suspend fun get(serverId: ServerId, userId: UserId): Account?
     suspend fun upsert(account: Account, lastUsed: Instant)
@@ -38,7 +37,6 @@ interface SettingsStore {
 
 enum class AudioMode { DownmixStereo, ServerStereoAac }
 enum class SegmentAction { Skip, Prompt, Ignore }
-/** Text and styled subtitles; picture subtitles keep their size. [scale] is of each one's own size. */
 enum class SubtitleSize(val scale: Float) { Small(0.75f), Medium(1f), Large(1.4f), ExtraLarge(1.8f) }
 
 @Serializable
@@ -89,15 +87,12 @@ sealed interface PlayerState {
     data class Error(val failure: PlaybackFailure) : PlayerState
 }
 
-/** Why the player stopped: the stream from the server broke off, the media can't be read or decoded, or anything else. */
 enum class PlaybackFailure { Network, Unplayable, Other }
 
 data class PlayerTrack(val id: String, val isSupported: Boolean)
 
-/** Each type's tracks in the player's own order. */
 data class PlayerTracks(val audio: List<PlayerTrack> = emptyList(), val subtitles: List<PlayerTrack> = emptyList())
 
-/** Where frames go, [width] by [height] pixels. The surface is platform-typed (android.view.Surface on Quest). */
 data class VideoRenderTarget(val surface: Any, val width: Int, val height: Int)
 
 interface MediaPlayer {
@@ -107,25 +102,20 @@ interface MediaPlayer {
     val buffered: StateFlow<Ticks>
     val tracks: StateFlow<PlayerTracks>
 
-    /** null while no surface exists: playback (and audio) continues without a picture. */
     fun renderTo(target: VideoRenderTarget?)
     fun play()
     fun pause()
     fun seekTo(position: Ticks)
     fun selectAudio(trackId: String)
     fun selectSubtitle(trackId: String?)
-    /** Shows subtitles this much later than their own times, or earlier when negative. Subtitles in the picture stay. */
     fun setSubtitleDelay(delay: Duration)
-    /** Raises subtitles by this fraction of the picture's height, clear of what covers its bottom edge. Subtitles in the picture stay. */
-    fun setSubtitleLift(fraction: Float)
-    /** 1 is normal speed. */
-    fun setSpeed(speed: Float)
+    fun setSubtitleLift(pictureHeightFraction: Float)
+    fun setSpeed(multiplier: Float)
     /** App-level volume 0..1. Never touches system volume (Meta rule). */
-    fun setVolume(volume: Float)
+    fun setVolume(fraction: Float)
     fun release()
 }
 
 fun interface PlayerFactory {
-    /** Prepares the plan at [PlaybackPlan.startAt]; the player owns the start offset. [subtitleScale] sizes the subtitles it draws. */
     fun create(plan: PlaybackPlan, headers: Map<String, String>, subtitleScale: Float): MediaPlayer
 }
