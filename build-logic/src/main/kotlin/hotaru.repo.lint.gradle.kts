@@ -10,7 +10,6 @@ plugins {
 abstract class RepoLint : DefaultTask() {
     @get:Inject abstract val exec: ExecOperations
     @get:Internal abstract val root: DirectoryProperty
-    @get:Input abstract val commitRange: Property<String>
 
     private fun git(vararg args: String): String? {
         val out = ByteArrayOutputStream()
@@ -26,8 +25,6 @@ abstract class RepoLint : DefaultTask() {
 
     @TaskAction
     fun lint() {
-        // so a bad message fails the commit, not a later check
-        git("config", "core.hooksPath", HOOKS)
         val files = checkNotNull(git("ls-files")) { "git ls-files failed" }.lines().filter { it.isNotBlank() }
         val problems = files.flatMap(::fileProblems) + commitProblems()
         if (problems.isNotEmpty()) throw GradleException("Repo lint:\n" + problems.joinToString("\n") { "  $it" })
@@ -46,29 +43,21 @@ abstract class RepoLint : DefaultTask() {
     }
 
     private fun commitProblems(): List<String> {
-        // absent in a shallow clone or after a force push
-        val commits = git("rev-list", commitRange.get())?.lines()?.filter { it.isNotBlank() } ?: return emptyList<String>().also {
-            logger.warn("repoLint: ${commitRange.get()} is not in this clone; commits not checked")
+        val errors = ByteArrayOutputStream()
+        val result = exec.exec {
+            workingDir = root.get().asFile
+            // through git, for its sh
+            commandLine("git", "-c", "alias.x=!sh .githooks/check-commits", "x")
+            errorOutput = errors
+            isIgnoreExitValue = true
         }
-        return commits.mapNotNull { commit ->
-            val message = temporaryDir.resolve("message").apply { writeText(checkNotNull(git("log", "-1", "--format=%B", commit))) }
-            val errors = ByteArrayOutputStream()
-            val result = exec.exec {
-                workingDir = root.get().asFile
-                environment("CHANGED_FILES", checkNotNull(git("show", "--name-only", "--format=", commit)))
-                commandLine("git", "-c", "core.hooksPath=$HOOKS", "hook", "run", "commit-msg", "--", message.path)
-                errorOutput = errors
-                isIgnoreExitValue = true
-            }
-            errors.toString(Charsets.UTF_8).trim().takeIf { result.exitValue != 0 }
-        }
+        return errors.toString(Charsets.UTF_8).trim().lines().takeIf { result.exitValue != 0 }.orEmpty()
     }
 
     private companion object {
         val DOCS = setOf("README.md", "AGENTS.md", "SECURITY.md")
         val SIGNING_MATERIAL = Regex("""\.(jks|keystore|p12|pfx|pem|key)$|(^|/)(local|keystore)\.properties$""")
         val TEST_SOURCE = Regex("""/src/\w*[tT]est/""")
-        const val HOOKS = ".githooks"
     }
 }
 
@@ -76,7 +65,6 @@ val repoLint = tasks.register<RepoLint>("repoLint") {
     group = "verification"
     description = "Checks tracked files and new commits against the repo's rules."
     root = layout.projectDirectory
-    commitRange = providers.gradleProperty("commitRange").orElse("origin/main..HEAD")
     outputs.upToDateWhen { false }
 }
 
