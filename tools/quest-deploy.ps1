@@ -2,7 +2,7 @@ param(
     [string]$Server = "",
     [string]$User = "",
     [string]$Password = "",
-    [int]$WaitSeconds = 0,          # 0 = wait forever
+    [int]$DeviceTimeoutSeconds = [int]::MaxValue,
     [int]$CaptureSeconds = 45
 )
 $Apk = "$PSScriptRoot\..\app\quest\build\outputs\apk\debug\quest-debug.apk"
@@ -23,7 +23,7 @@ function Get-Device {
 
 $start = Get-Date
 while (-not ($serial = Get-Device)) {
-    if ($WaitSeconds -gt 0 -and ((Get-Date) - $start).TotalSeconds -gt $WaitSeconds) { Write-Host "no device after $WaitSeconds s"; exit 2 }
+    if (((Get-Date) - $start).TotalSeconds -gt $DeviceTimeoutSeconds) { Write-Host "no device after $DeviceTimeoutSeconds s"; exit 2 }
     Start-Sleep -Seconds 3
 }
 # adb reads its target from ANDROID_SERIAL: every call below, the logcat child and later quest-dev.ps1 runs in this shell hit this headset.
