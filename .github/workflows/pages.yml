@@ -4,28 +4,47 @@ on:
   push:
     branches: [main]
     paths: ['site/**', 'assets/logo.svg', '.github/workflows/pages.yml']
+  pull_request:
+    paths: ['site/**', 'assets/logo.svg', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: pages-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: cp assets/logo.svg site/icon.svg
+      - name: Check every local link and image exists
+        working-directory: site
+        run: |
+          missing=0
+          for ref in $(grep -ohE '(href|src)="[^"#?]+' *.html | cut -d'"' -f2 | grep -vE '^(https?:|mailto:|\./?$)' | sort -u); do
+            [ -e "$ref" ] || { echo "::error::site links to $ref, which does not exist"; missing=1; }
+          done
+          exit $missing
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: cp assets/logo.svg site/icon.svg
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
-        with:
-          path: site
       - id: deploy
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
