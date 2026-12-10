@@ -8,7 +8,9 @@ plugins {
 
 android {
     namespace = "com.anthonyla.hotaru.quest"
-    compileSdk = HotaruBuild.COMPILE_SDK
+    compileSdk {
+        version = release(HotaruBuild.COMPILE_SDK) { minorApiLevel = HotaruBuild.COMPILE_SDK_MINOR }
+    }
     defaultConfig {
         applicationId = "com.anthonyla.hotaru.quest"
         minSdk = HotaruBuild.MIN_SDK
