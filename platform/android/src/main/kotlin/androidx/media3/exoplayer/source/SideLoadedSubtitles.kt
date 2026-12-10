@@ -18,7 +18,6 @@ import androidx.media3.extractor.text.SubtitleParser
  */
 @OptIn(UnstableApi::class)
 internal fun sideLoadedSubtitles(dataSource: DataSource.Factory, parsers: SubtitleParser.Factory, uri: Uri, format: Format): MediaSource {
-    // The format SubtitleExtractor announces for the track.
     val cues = format.buildUpon()
         .setSampleMimeType(MimeTypes.APPLICATION_MEDIA3_CUES).setCodecs(format.sampleMimeType).setCueReplacementBehavior(parsers.getCueReplacementBehavior(format)).build()
     return ProgressiveMediaSource.Factory(dataSource, ExtractorsFactory { arrayOf(SubtitleExtractor(parsers.create(format), format)) })

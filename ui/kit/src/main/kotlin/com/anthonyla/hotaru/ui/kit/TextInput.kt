@@ -46,7 +46,6 @@ fun TextInput(
         snapshotFlow { state.text.toString() }.collect { if (it != currentValue) currentOnValueChange(it) }
     }
     val fieldModifier = modifier.heightIn(min = HotaruDimens.hitTargetPrimary)
-    // Material sizes these itself as the label floats; only the typeface is the app's.
     val labelText: @Composable () -> Unit = { Text(label, fontFamily = interFontFamily) }
     val placeholderText: (@Composable () -> Unit)? = placeholder?.let { { Text(it, color = HotaruColors.TextTertiary, fontFamily = interFontFamily) } }
     val keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ImeAction.Done)

@@ -45,7 +45,7 @@ class AndroidDeviceIdentity(context: Context) : DeviceIdentity {
 
 private const val ALIAS = "hotaru-tokens"
 private const val TRANSFORMATION = "AES/GCM/NoPadding"
-private const val IV_SIZE = 12      // Keystore's GCM IV length
+private const val IV_SIZE = 12
 
 @Singleton
 @ContributesBinding(AppScope::class)

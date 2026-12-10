@@ -296,7 +296,6 @@ internal class JellyfinPlaybackGateway(private val api: ApiClient, private val s
 
     override suspend fun ping(playSessionId: PlaySessionId): Outcome<Unit> = sdk { api.sessionApi.pingPlaybackSession(playSessionId.value) }
 
-    // The same builder (and value encoding) the SDK uses for its own API requests.
     override fun mediaRequestHeaders(): Map<String, String> =
         mapOf("Authorization" to AuthorizationHeaderBuilder.buildHeader(api.clientInfo.name, api.clientInfo.version, api.deviceInfo.id, api.deviceInfo.name, session.accessToken))
 

@@ -20,7 +20,6 @@ internal class AssFrames(handler: AssHandler, width: Int, height: Int, fontScale
     fun at(track: AssTrack, timeUs: Long): Array<AssTex> {
         if (track !== this.track) { render.setTrack(track); this.track = track }
         val frame = executor.renderFrame(timeUs, AssTexType.BITMAP_ALPHA)
-        // No frame is an empty picture, and an unchanged one carries no images.
         if (frame == null) images = none else if (frame.changed != 0) images = frame.images!!
         return images
     }
