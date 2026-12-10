@@ -35,7 +35,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs["release"].takeIf { it.storeFile != null }
+            signingConfig = signingConfigs["release"]
         }
     }
     buildFeatures { compose = true; buildConfig = true }

@@ -28,7 +28,17 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-      - run: ./gradlew check :app:quest:assembleDebug :app:quest:assembleRelease
+      - name: Create a throwaway release keystore
+        run: |
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/throwaway.jks" -storetype PKCS12 -alias throwaway \
+            -keyalg RSA -keysize 2048 -validity 1 -dname CN=throwaway -storepass "$password" -keypass "$password" -noprompt
+          echo "KEYSTORE_PASSWORD=$password" >> "$GITHUB_ENV"
+      - run: |
+          ./gradlew check :app:quest:assembleDebug :app:quest:assembleRelease \
+            "-Photaru.keystore=$RUNNER_TEMP/throwaway.jks" "-Photaru.keystorePassword=$KEYSTORE_PASSWORD" \
+            -Photaru.keyAlias=throwaway "-Photaru.keyPassword=$KEYSTORE_PASSWORD"
         env:
           COMMIT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           PR_TITLE: ${{ github.actor != 'dependabot[bot]' && github.event.pull_request.title || '' }}
