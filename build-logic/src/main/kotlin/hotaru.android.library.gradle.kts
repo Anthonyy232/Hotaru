@@ -9,7 +9,9 @@ val libs = the<LibrariesForLibs>()
 
 android {
     namespace = project.hotaruNamespace
-    compileSdk = HotaruBuild.COMPILE_SDK
+    compileSdk {
+        version = release(HotaruBuild.COMPILE_SDK) { minorApiLevel = HotaruBuild.COMPILE_SDK_MINOR }
+    }
     defaultConfig {
         minSdk = HotaruBuild.MIN_SDK
     }
