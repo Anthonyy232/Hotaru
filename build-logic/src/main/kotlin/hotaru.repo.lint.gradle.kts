@@ -39,6 +39,15 @@ abstract class RepoLint : DefaultTask() {
             if (TEST_SOURCE.containsMatchIn(path) && "Thread.sleep(" in text) add("$path: tests wait on fake time or an event, never Thread.sleep")
             if (!path.startsWith("ui/kit/") && "Color(0x" in text) add("$path: colours are defined once, in ui/kit")
         }
+        if (path.startsWith(".github/workflows/")) {
+            val lines = root.get().file(path).asFile.readLines()
+            lines.filter { USES.containsMatchIn(it) && !PINNED_USES.containsMatchIn(it) }.forEach {
+                add("$path: '${it.trim()}' is pinned to a full commit SHA followed by its full version, like '@<sha> # v1.2.3'")
+            }
+            if (lines.count { RUNS_ON.containsMatchIn(it) } != lines.count { TIMEOUT.containsMatchIn(it) }) {
+                add("$path: every job sets timeout-minutes")
+            }
+        }
     }
 
     private fun commitProblems(): List<String> {
@@ -56,6 +65,10 @@ abstract class RepoLint : DefaultTask() {
         val DOCS = setOf("README.md", "AGENTS.md", "SECURITY.md")
         val SIGNING_MATERIAL = Regex("""\.(jks|keystore|p12|pfx|pem|key)$|(^|/)(local|keystore)\.properties$""")
         val TEST_SOURCE = Regex("""/src/\w*[tT]est/""")
+        val USES = Regex("""^\s*(- )?uses:""")
+        val PINNED_USES = Regex("""uses: [\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$""")
+        val RUNS_ON = Regex("""^\s+runs-on:""")
+        val TIMEOUT = Regex("""^\s+timeout-minutes:""")
     }
 }
 
