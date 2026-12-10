@@ -39,12 +39,12 @@ abstract class RepoLint : DefaultTask() {
             if (TEST_SOURCE.containsMatchIn(path) && "Thread.sleep(" in text) add("$path: tests wait on fake time or an event, never Thread.sleep")
             if (!path.startsWith("ui/kit/") && "Color(0x" in text) add("$path: colours are defined once, in ui/kit")
         }
-        if (path.startsWith(".github/workflows/")) {
+        if (path.startsWith(".github/") && path.endsWith(".yml")) {
             val lines = root.get().file(path).asFile.readLines()
-            lines.filter { USES.containsMatchIn(it) && !PINNED_USES.containsMatchIn(it) }.forEach {
+            lines.filter { USES.containsMatchIn(it) && !PINNED_USES.containsMatchIn(it) && !LOCAL_USES.containsMatchIn(it) }.forEach {
                 add("$path: '${it.trim()}' is pinned to a full commit SHA followed by its full version, like '@<sha> # v1.2.3'")
             }
-            if (lines.count { RUNS_ON.containsMatchIn(it) } != lines.count { TIMEOUT.containsMatchIn(it) }) {
+            if (path.startsWith(".github/workflows/") && lines.count { RUNS_ON.containsMatchIn(it) } != lines.count { TIMEOUT.containsMatchIn(it) }) {
                 add("$path: every job sets timeout-minutes")
             }
         }
@@ -67,6 +67,7 @@ abstract class RepoLint : DefaultTask() {
         val TEST_SOURCE = Regex("""/src/\w*[tT]est/""")
         val USES = Regex("""^\s*(- )?uses:""")
         val PINNED_USES = Regex("""uses: [\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$""")
+        val LOCAL_USES = Regex("""uses: \./""")
         val RUNS_ON = Regex("""^\s+runs-on:""")
         val TIMEOUT = Regex("""^\s+timeout-minutes:""")
     }
