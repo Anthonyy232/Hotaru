@@ -30,6 +30,7 @@ data class ServerPickerState(
     val error: String? = null,
 ) {
     val canConnect: Boolean get() = address.isNotBlank()
+    val unsaved: List<DiscoveredServer> get() = discovered.filter { found -> servers.none { it.id.value == found.id } }
 
     fun lastAccountFor(server: Server): Account? = accounts.firstOrNull { it.serverId == server.id }
 }

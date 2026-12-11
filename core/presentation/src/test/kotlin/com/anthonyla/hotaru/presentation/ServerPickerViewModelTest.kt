@@ -160,4 +160,14 @@ class ServerPickerViewModelTest {
         runCurrent()
         assertEquals(listOf(den, attic), vm.state.value.discovered)
     }
+
+    @Test
+    fun `a saved server found on the network is not offered again`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val saved = h.server()
+        val den = DiscoveredServer("den", "Den", "http://10.0.0.2:8096")
+        val vm = serverPickerViewModel(h, NetworkDiscovery { flowOf(DiscoveredServer(saved.id.value, saved.name, "http://10.0.0.9:8096"), den) })
+        runCurrent()
+        assertEquals(listOf(den), vm.state.value.unsaved)
+    }
 }
