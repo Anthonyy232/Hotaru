@@ -2,6 +2,7 @@ package com.anthonyla.hotaru.application
 
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.playback.TrackSelection
+import com.anthonyla.hotaru.application.playback.UpNext
 import com.anthonyla.hotaru.application.ports.PlaybackFailure
 import com.anthonyla.hotaru.application.ports.PlaybackInfoResult
 import com.anthonyla.hotaru.application.ports.PlayerState
@@ -13,6 +14,7 @@ import com.anthonyla.hotaru.domain.MediaSourceId
 import com.anthonyla.hotaru.domain.PlaySessionId
 import com.anthonyla.hotaru.domain.Projection
 import com.anthonyla.hotaru.domain.SubtitleChoice
+import com.anthonyla.hotaru.domain.Ticks
 import com.anthonyla.hotaru.domain.ticks
 import com.anthonyla.hotaru.domain.UserData
 import com.anthonyla.hotaru.testing.ApplicationHarness
@@ -322,7 +324,7 @@ class PlaybackTest {
         h.signedIn()
         val (e0, e1, e2) = Fixtures.episodes
 
-        fun endPlayback() { h.players.last.state.value = PlayerState.Ended; runCurrent() }
+        fun endPlayback() { h.players.last.state.value = PlayerState.Ended; runCurrent(); advanceTimeBy(10.seconds); runCurrent() }
 
         h.playback.play(PlaybackRequest(e0), queue = listOf(e0, e2)).getOrThrow()
         val first = h.players.last
@@ -366,6 +368,7 @@ class PlaybackTest {
 
         h.players.last.state.value = PlayerState.Ended
         runCurrent()
+        advanceTimeBy(10.seconds); runCurrent()
         val next = h.players.last.plan
         assertEquals(e1.id, next.item.id)
         assertEquals(2, next.audioStreamIndex)
@@ -397,6 +400,7 @@ class PlaybackTest {
         assertTuned(h.players.last)
         h.players.last.state.value = PlayerState.Ended
         runCurrent()
+        advanceTimeBy(10.seconds); runCurrent()
         assertEquals(e1.id, h.players.last.plan.item.id)
         assertTuned(h.players.last)
 
@@ -574,6 +578,7 @@ class PlaybackTest {
         h.fake.playbackInfoDelay = 1.seconds
         h.players.last.state.value = PlayerState.Ended
         runCurrent()
+        advanceTimeBy(10.seconds); runCurrent()
 
         h.playback.setWorn(false)
         advanceTimeBy(1.seconds); runCurrent()
@@ -595,6 +600,7 @@ class PlaybackTest {
 
         h.players.last.state.value = PlayerState.Ended
         runCurrent()
+        advanceTimeBy(10.seconds); runCurrent()
         assertEquals(Fixtures.episodes[1].id, h.players.last.plan.item.id)
         assertIs<PlayerState.Playing>(h.players.last.state.value)
     }
@@ -673,6 +679,7 @@ class PlaybackTest {
         h.fake.playbackInfoDelay = 1.seconds
         h.players.last.state.value = PlayerState.Ended
         runCurrent()
+        advanceTimeBy(10.seconds); runCurrent()
         during(h)
         advanceTimeBy(1.seconds); runCurrent()
         return h.players.last.also { assertEquals(Fixtures.episodes[1].id, it.plan.item.id) }
@@ -697,23 +704,84 @@ class PlaybackTest {
     }
 
     @Test
-    fun `the headset coming off while the next episode is looked up starts it paused`() = runTest {
+    fun `the up next countdown runs only while the headset is on`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         h.playback.play(PlaybackRequest(Fixtures.episodes[0])).getOrThrow()
-        h.fake.episodesDelay = 1.seconds
         h.players.last.state.value = PlayerState.Ended
         runCurrent()
-        assertTrue(h.playback.isStartingNext.value)
-        assertNotNull(h.playback.current.value, "still looking up")
+        assertEquals(UpNext(Fixtures.episodes[1], 10.seconds), h.playback.upNext.value)
 
+        advanceTimeBy(3.seconds); runCurrent()
         h.playback.setWorn(false)
-        advanceTimeBy(1.seconds); runCurrent()
-        val next = h.players.last
-        assertEquals(Fixtures.episodes[1].id, next.plan.item.id)
-        assertIs<PlayerState.Loading>(next.state.value, "never told to play")
+        advanceTimeBy(1.minutes); runCurrent()
+        assertEquals(Fixtures.episodes[0].id, h.players.last.plan.item.id)
+        assertEquals(7.seconds, h.playback.upNext.value?.startsIn)
+
         h.playback.setWorn(true)
-        assertIs<PlayerState.Playing>(next.state.value)
+        advanceTimeBy(7.seconds); runCurrent()
+        assertNull(h.playback.upNext.value)
+        assertEquals(Fixtures.episodes[1].id, h.players.last.plan.item.id)
+        assertIs<PlayerState.Playing>(h.players.last.state.value)
+    }
+
+    @Test
+    fun `up next plays at once on request, and a cancel goes back to browsing from the window but holds the cinema's last frame`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val (e0, e1) = Fixtures.episodes
+        h.playback.play(PlaybackRequest(e0)).getOrThrow()
+        h.players.last.state.value = PlayerState.Ended
+        runCurrent()
+        h.playback.answerUpNext(play = true)
+        runCurrent()
+        assertEquals(e1.id, h.players.last.plan.item.id)
+
+        h.players.last.state.value = PlayerState.Ended
+        runCurrent()
+        h.playback.answerUpNext(play = false)
+        runCurrent()
+        assertNull(h.playback.current.value)
+        assertNull(h.stage.state.value.playing)
+
+        h.playback.play(PlaybackRequest(e0)).getOrThrow()
+        h.playback.setImmersive(true)
+        val ended = h.players.last
+        ended.state.value = PlayerState.Ended
+        runCurrent()
+        h.playback.answerUpNext(play = false)
+        advanceTimeBy(1.minutes); runCurrent()
+        assertSame(ended, h.playback.current.value?.player)
+        assertEquals(true, h.stage.state.value.playing?.isImmersive)
+        assertNull(h.playback.upNext.value)
+
+        h.playback.replay().getOrThrow()
+        assertTrue(ended.isReleased)
+        assertEquals(e0.id, h.players.last.plan.item.id)
+        assertEquals(Ticks.ZERO, h.players.last.plan.startAt)
+    }
+
+    @Test
+    fun `after three episodes nobody touched, the next waits to hear the viewer is still watching`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val queue = Fixtures.episodes + listOf(Fixtures.auroraDrift, Fixtures.neonTide, Fixtures.glassOrbit3D)
+        h.playback.play(PlaybackRequest(queue[0]), queue).getOrThrow()
+        fun endUnattended() { h.players.last.state.value = PlayerState.Ended; runCurrent(); advanceTimeBy(10.seconds); runCurrent() }
+
+        endUnattended()
+        h.playback.viewerActed()
+        repeat(3) { endUnattended() }
+        assertEquals(Fixtures.neonTide.id, h.players.last.plan.item.id)
+
+        h.players.last.state.value = PlayerState.Ended
+        advanceTimeBy(1.minutes); runCurrent()
+        assertEquals(UpNext(Fixtures.glassOrbit3D, startsIn = null), h.playback.upNext.value)
+        assertEquals(Fixtures.neonTide.id, h.players.last.plan.item.id)
+
+        h.playback.answerUpNext(play = true)
+        runCurrent()
+        assertEquals(Fixtures.glassOrbit3D.id, h.players.last.plan.item.id)
     }
 
     @Test

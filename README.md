@@ -43,7 +43,7 @@ Sign in by picking a user and entering the password, or with **Quick Connect**: 
 
 Home features one item to resume or play, then Continue Watching, Next Up and the latest additions to each library. Movies, shows, home videos, music videos, collections, playlists and mixed folders each get a tab; music, books, photos and live TV are not shown. Everything works with hands or controllers.
 
-Files play directly when the headset can decode them, and the server converts the rest. Styled ASS subtitles keep their fonts, positioning and animation. Intros, credits, recaps and previews can be skipped automatically, offered as a button, or left alone. Playback pauses when you take the headset off, progress is reported to the server, and other Jellyfin clients can cast to Hotaru.
+Files play directly when the headset can decode them, and the server converts the rest. Styled ASS subtitles keep their fonts, positioning and animation. Intros, credits, recaps and previews can be skipped automatically, offered as a button, or left alone. Playback pauses when you take the headset off, progress is reported to the server, and other Jellyfin clients can cast to Hotaru. The next episode starts after a short countdown you can skip or cancel, and after three in a row with no input Hotaru asks whether you are still watching.
 
 ## The cinema
 

@@ -115,6 +115,7 @@ internal fun WindowPlayer(vm: PlayerViewModel, video: @Composable (Modifier) -> 
         if (state.isBuffering) Spinner(size = BufferingSpinnerSize)
         Column(Modifier.align(Alignment.BottomCenter).padding(barInset).widthIn(max = BarMaxWidth).controlsArea(hover), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(HotaruDimens.md)) {
             state.skipSegmentLabel?.let { label -> SkipButton(label, vm) }
+            if (state.upNext != null) UpNextCard(state, vm)
             AnimatedVisibility(
                 state.showControls,
                 enter = controlsEnter(above = false),
@@ -162,6 +163,7 @@ fun CinemaControls(vm: PlayerViewModel, shell: AppShellModel, onRecenter: () -> 
                 ControlBar(state, vm)
             }
             state.skipSegmentLabel?.let { label -> Box(Modifier.controlsArea(hover)) { SkipButton(label, vm) } }
+            if (state.upNext != null) Box(Modifier.controlsArea(hover)) { UpNextCard(state, vm) }
             AnimatedVisibility(state.showControls, Modifier.weight(1f, fill = false).controlsArea(hover), enter = fadeIn(tween(HotaruMotion.standardMs)), exit = fadeOut(tween(HotaruMotion.quickMs))) {
                 Column(horizontalAlignment = Alignment.End) {
                     if (state.showTrackPicker) TrackPicker(state, vm)
@@ -203,6 +205,24 @@ private fun Modifier.controlsArea(hover: MutableInteractionSource): Modifier = p
 private fun SkipButton(label: String, vm: PlayerViewModel) {
     PrimaryTarget { PrimaryButton(label, { vm.onIntent(PlayerIntent.SkipSegment) }, leading = { Icon(SpatialIcons.Regular.PlayNext, null) }) }
 }
+
+@Composable
+private fun UpNextCard(state: PlayerUiState, vm: PlayerViewModel) {
+    Row(
+        Modifier.widthIn(max = UpNextMaxWidth).glass().padding(horizontal = HotaruDimens.xl, vertical = HotaruDimens.lg),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap),
+    ) {
+        Column(Modifier.weight(1f, fill = false)) {
+            state.upNextPrompt?.let { Text(it, style = SpatialTheme.typography.body1Strong) }
+            state.upNextTitle?.let { Text(it, style = SpatialTheme.typography.body2, color = HotaruColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+        SecondaryButton(state.upNextCancelLabel, { vm.onIntent(PlayerIntent.CancelUpNext) })
+        PrimaryTarget { PrimaryButton(state.upNextPlayLabel, { vm.onIntent(PlayerIntent.PlayUpNext) }, leading = { Icon(SpatialIcons.Regular.Play, null) }) }
+    }
+}
+
+private val UpNextMaxWidth = 640.dp
 
 @Composable
 private fun TitleRow(state: PlayerUiState, vm: PlayerViewModel) {

@@ -274,6 +274,7 @@ class PlayerViewModelTest {
 
         h.players.last.state.value = PlayerState.Ended
         runCurrent()
+        advanceTimeBy(10.seconds); runCurrent()
         assertTrue(vm.state.value.isBuffering)
         advanceTimeBy(2.seconds); runCurrent()
         assertEquals(e1.id, vm.state.value.plan?.item?.id)
@@ -286,6 +287,29 @@ class PlayerViewModelTest {
         assertNull(h.stage.state.value.playing)
         advanceTimeBy(2.seconds); runCurrent()
         assertNull(h.playback.current.value)
+    }
+
+    @Test
+    fun `an ended episode brings up the controls and counts down to the next, which can be turned down`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val vm = playerViewModel(h)
+        h.playback.play(PlaybackRequest(Fixtures.episodes[0])).getOrThrow()
+        runCurrent()
+        vm.onIntent(PlayerIntent.ToggleControls)
+
+        h.players.last.state.value = PlayerState.Ended
+        runCurrent()
+        assertTrue(vm.state.value.showControls)
+        assertEquals("Up next in 10 s", vm.state.value.upNextPrompt)
+        assertEquals("S01E02 · Carrier", vm.state.value.upNextTitle)
+        advanceTimeBy(3.seconds); runCurrent()
+        assertEquals("Up next in 7 s", vm.state.value.upNextPrompt)
+
+        vm.onIntent(PlayerIntent.CancelUpNext)
+        runCurrent()
+        assertNull(vm.state.value.upNext)
+        assertNull(h.stage.state.value.playing)
     }
 
     @Test
@@ -383,6 +407,7 @@ class PlayerViewModelTest {
 
         h.players.last.state.value = PlayerState.Ended
         runCurrent()
+        advanceTimeBy(10.seconds); runCurrent()
         assertEquals(Fixtures.episodes[1].id, h.players.last.plan.item.id)
         assertIs<PlayerState.Playing>(h.players.last.state.value)
     }
