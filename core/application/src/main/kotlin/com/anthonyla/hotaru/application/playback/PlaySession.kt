@@ -139,7 +139,6 @@ class PlaySession(
         player.seekTo(segment.end)
     }
 
-    /** Screens learn the new position here too: the server's own change event needs a live socket. */
     fun stop() {
         job.cancel()
         val last = report(player.position.value, paused = true)

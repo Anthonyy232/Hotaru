@@ -24,7 +24,6 @@ import com.meta.spatial.uiset.theme.SpatialTypography
 
 object HotaruColors {
     val Text = Color.White
-    // The lowest that keep WCAG AA's 4.5:1 over the glass in a dark room: secondary on a Fill tile, tertiary in a Recess.
     val TextSecondary = Color.White.copy(alpha = 0.75f)
     val TextTertiary = Color.White.copy(alpha = 0.55f)
     val Fill = Color.White.copy(alpha = 0.1f)

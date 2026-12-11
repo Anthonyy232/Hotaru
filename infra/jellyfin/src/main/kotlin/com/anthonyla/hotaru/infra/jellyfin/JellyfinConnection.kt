@@ -45,9 +45,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
 import org.jellyfin.sdk.model.ClientInfo as SdkClientInfo
 
-// A socket that died while the headset slept otherwise looks connected until a write fails, which can take minutes.
 private val SOCKET_PING_INTERVAL = 15.seconds
-// The SDK's default backs off to five minutes, so after a long outage the server could be back for minutes unnoticed.
 private val MAX_RECONNECT_DELAY = 30.seconds
 
 /**

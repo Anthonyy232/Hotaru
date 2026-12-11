@@ -51,7 +51,6 @@ private val UP_NEXT_COUNTDOWN = 10.seconds
 private val COUNTDOWN_STEP = 1.seconds
 private const val UNATTENDED_AUTOPLAYS_BEFORE_ASKING = 3
 
-/** Without [startsIn], autoplay waits for the viewer to say they are still watching. */
 data class UpNext(val item: MediaItem, val startsIn: Duration?)
 
 data class PlaybackTuning(
@@ -340,7 +339,6 @@ class PlaybackCoordinator @Inject constructor(
             .onFailure { close(); _nextFailed.tryEmit(it) }
     }
 
-    /** The cinema holds the last frame until the viewer leaves: closing it would drop someone lying in the dark into Home. */
     private fun finish() {
         if (!stage.state.value.isImmersive) close()
     }

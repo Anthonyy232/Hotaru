@@ -52,7 +52,6 @@ internal fun RowScope.TileText(title: String, subtitle: String) {
     }
 }
 
-/** Stands in for a destructive button until confirmed, so a stray pinch can't undo what takes a headset keyboard to redo. */
 @Composable
 internal fun RowScope.ConfirmPrompt(prompt: String, detail: String, action: String, onConfirm: () -> Unit, onCancel: () -> Unit) {
     TileText(prompt, detail)

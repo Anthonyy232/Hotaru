@@ -96,10 +96,6 @@ private const val DIMMED_LEVEL = 0.3f
 private const val FADE_MS = 250L
 private const val TAG = "QuestScene"
 
-/**
- * Where the viewer last left a flat screen, relative to the cinema's anchor: the next video and the next visit to the cinema
- * put it there again, in front of wherever the viewer now faces, and only a Recenter goes back to the default seat.
- */
 private var flatScreenFromAnchor: Pose? = null
 
 abstract class QuestSceneHost : AppSystemActivity() {
@@ -196,9 +192,8 @@ abstract class QuestSceneHost : AppSystemActivity() {
     }
 
     /**
-     * Places the cinema on entering and on a Recenter the viewer asks for: the scene stays in the SDK's default STAGE space,
-     * fixed to the room, so a recenter the system makes itself (tracking lost in the dark, the headset back on) moves nothing.
-     * The viewer pose is identity until tracking delivers a frame.
+     * The scene stays in the SDK's default STAGE space, fixed to the room, so a recenter the system makes itself (tracking
+     * lost in the dark, the headset back on) moves nothing. The viewer pose is identity until tracking delivers a frame.
      */
     private inner class PlacementSystem : SystemBase() {
         override fun execute() {

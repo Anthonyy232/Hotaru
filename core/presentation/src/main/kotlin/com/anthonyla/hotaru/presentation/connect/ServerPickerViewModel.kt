@@ -127,7 +127,6 @@ class ServerPickerViewModel(
         }
     }
 
-    /** Adding a saved server again, as at a new address, resumes its account rather than asking for the password. */
     private suspend fun open(server: Server) {
         val last = current.lastAccountFor(server)
         if (last == null || restore(server.id, last.userId) is Outcome.Failure) emit(ScreenEffect.SignIn(server))

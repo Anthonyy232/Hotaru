@@ -106,7 +106,6 @@ internal fun serverInfo(info: PublicSystemInfo): Outcome<ServerInfo> {
     return ServerInfo(ServerId(id), name, version).success()
 }
 
-/** Public info needs no sign-in, so a client error or a body that isn't its JSON comes from something other than Jellyfin. */
 internal fun probeError(e: ApiClientException): AppError =
     if (e is InvalidContentException || e is InvalidStatusException && e.status in 400..499) AppError.NotJellyfin else mapSdkError(e)
 

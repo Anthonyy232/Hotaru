@@ -189,7 +189,6 @@ private fun ToggleControlsArea(vm: PlayerViewModel) {
     Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, onClickLabel = "Show or hide controls") { vm.onIntent(PlayerIntent.ToggleControls) })
 }
 
-/** One source for every controls area, so a pointer passing from one to another, or a second hand, still counts as one hover. */
 @Composable
 private fun rememberControlsHover(vm: PlayerViewModel): MutableInteractionSource {
     val hover = remember { MutableInteractionSource() }

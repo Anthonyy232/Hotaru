@@ -41,7 +41,6 @@ private const val FOLDER_CHILDREN_LIMIT = 500
 private const val PAGE_SIZE = 60
 private const val MIN_SEARCH_LENGTH = 2
 
-/** The signed-in user's libraries, as last fetched by anything that needed them, so Home's own retry brings back the tabs. */
 @Singleton
 class LibraryViews @Inject constructor(sessions: SessionManager) {
     private val fetched = MutableStateFlow<Pair<ActiveSession, List<LibraryView>>?>(null)

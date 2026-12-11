@@ -17,10 +17,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlin.time.Clock
 
 class AddServer @Inject constructor(private val connections: ServerConnectionFactory, private val servers: ServerStore, private val clock: Clock) {
-    /**
-     * Asks every candidate at once, as one that never answers holds its probe for the whole connect timeout, and takes the
-     * first in the SDK's order of preference that answers.
-     */
     suspend operator fun invoke(input: String): Outcome<Server> {
         val candidates = connections.addressCandidates(input.trim())
         if (candidates.isEmpty()) return AppError.BadAddress.failure()
@@ -45,7 +41,6 @@ class AddServer @Inject constructor(private val connections: ServerConnectionFac
         if (info.version < ServerVersion.MINIMUM_SUPPORTED) AppError.ServerIncompatible(info.version).failure() else (candidate.trimEnd('/') to info).success()
     }
 
-    /** What the person can act on: something answered as Jellyfin, then something answered at all, beats silence. */
     private val AppError.telling: Int get() = when (this) {
         is AppError.ServerIncompatible -> 3
         AppError.UntrustedCertificate -> 2
@@ -54,10 +49,6 @@ class AddServer @Inject constructor(private val connections: ServerConnectionFac
     }
 }
 
-/**
- * A server the router gave a new address answers discovery there, while its saved address goes quiet or answers as
- * another machine. Restoring a session doesn't notice, as it rides out an unreachable server.
- */
 class RelocateServer @Inject constructor(private val connections: ServerConnectionFactory, private val servers: ServerStore, private val clock: Clock) {
     suspend operator fun invoke(server: Server, address: String): Server {
         val found = address.trimEnd('/')

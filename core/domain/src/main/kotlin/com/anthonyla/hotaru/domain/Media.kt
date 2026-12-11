@@ -99,7 +99,6 @@ data class PlaybackPlan(
         source.subtitleStreams.filter { it.delivery == SubtitleDelivery.Embed || it.delivery == SubtitleDelivery.Hls } + externalSubtitles.map { it.stream }
     val isFlat: Boolean get() = projection == Projection.Rectilinear
     val needsImmersive: Boolean get() = stereo != StereoLayout.Mono || !isFlat
-    /** Only a name marks a projection, so a mono one may be a mistake that the viewer can undo. */
     val canShowFlat: Boolean get() = stereo == StereoLayout.Mono
 }
 

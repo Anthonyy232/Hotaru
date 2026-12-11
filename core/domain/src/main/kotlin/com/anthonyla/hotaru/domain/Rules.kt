@@ -63,11 +63,6 @@ object StereoRules {
         }
     }
 
-    /**
-     * Projection is not a Jellyfin field, so the name tells: a marker such as vr180, 360°, 180x180 or a 180 or 360 next to a
-     * layout tag (_180_sbs, mono_360) settles it. A bare 180 or 360 is as likely an episode number or a title, so it counts only
-     * when the frame is square or 2:1, the shapes equirect video comes in.
-     */
     fun projectionFor(name: String, frameWidth: Int?, frameHeight: Int?): Projection {
         val tokens = name.lowercase().split(NAME_TOKEN)
         tokens.firstNotNullOfOrNull { FIELD_MARKER.matchEntire(it)?.groupValues?.drop(1)?.firstOrNull(String::isNotEmpty) }?.let { return projectionOf(it) }

@@ -140,7 +140,6 @@ class AppShellModel @Inject constructor(
         if (stage.state.value.isImmersive) player.onIntent(PlayerIntent.ExitImmersive)
     }
 
-    /** The window drops out of sight when the headset comes off and the system stops it; the cinema has its own headset signal. */
     fun windowSeen(isSeen: Boolean) {
         isWindowSeen.value = isSeen
         if (!stage.state.value.isImmersive) player.onIntent(PlayerIntent.HeadsetWorn(isSeen))
@@ -159,7 +158,6 @@ class AppShellModel @Inject constructor(
         viewsJob = scope.launch { realtime.retryWhileConnected { sessions.withSession { libraryViews.fetch(it) } } }
     }
 
-    /** A notice waits out its time where it can be read, so one raised as the cinema closes is still there when the window opens. */
     private fun notice(header: String?, text: String) {
         val n = ShellNotice(header, text)
         _state.update { it.copy(notices = (it.notices + n).takeLast(MAX_NOTICES)) }

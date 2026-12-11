@@ -50,7 +50,6 @@ fun AppError.userMessage(): String = when (this) {
     AppError.PlaybackUnsupported.NoWayToPlay -> "The server offered no way to play this."
 }
 
-/** No server has been reached yet, so the in-session wording, which blames the server or the item, would mislead. */
 fun AppError.addServerMessage(): String = when (this) {
     is AppError.Network -> "No Jellyfin server answers at that address. Check it, and that the server is running."
     else -> userMessage()

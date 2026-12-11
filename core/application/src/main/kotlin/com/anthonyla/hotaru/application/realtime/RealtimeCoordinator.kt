@@ -68,7 +68,6 @@ class RealtimeCoordinator @Inject constructor(
     private val _isConnected = MutableStateFlow(false)
     val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
 
-    /** Each time the socket comes up after collection starts: what was loaded while it was down may be stale or missing. */
     val reconnects: Flow<Unit> = isConnected.drop(1).filter { it }.map { }
 
     init {
@@ -79,7 +78,6 @@ class RealtimeCoordinator @Inject constructor(
         }
     }
 
-    /** A network failure while the socket is up is most likely a blip, such as Wi-Fi rejoining after sleep. */
     suspend fun <T> retryWhileConnected(request: suspend () -> Outcome<T>): Outcome<T> {
         var wait = FIRST_RETRY_DELAY
         while (true) {
@@ -113,9 +111,7 @@ class RealtimeCoordinator @Inject constructor(
                     _isConnected.value = event.isConnected
                     announcing?.cancel()
                     if (event.isConnected) {
-                        // The cache stays fresh only through change events, and those sent while the socket was down are lost.
                         cache.forget(active.server.id, active.account.userId)
-                        // Casting needs them on the socket's session, which a server restart or a long drop starts afresh.
                         announcing = launch { retryWhileConnected { realtime.postCapabilities() }.logFailure(logger, TAG, "capabilities post") }
                     }
                 }

@@ -58,7 +58,6 @@ class BackStack(private val scope: CoroutineScope, initial: Route) {
         if (stack.value.size > 1) set(stack.value.dropLast(1))
     }
 
-    /** A tab left for another keeps its screens, and with them its scroll, filters and query; back still closes it. */
     fun openTopLevel(route: Route) {
         val root = stack.value.first()
         val above = stack.value.drop(1)
