@@ -96,6 +96,12 @@ private const val DIMMED_LEVEL = 0.3f
 private const val FADE_MS = 250L
 private const val TAG = "QuestScene"
 
+/**
+ * Where the viewer last left a flat screen, relative to the cinema's anchor: the next video and the next visit to the cinema
+ * put it there again, in front of wherever the viewer now faces, and only a Recenter goes back to the default seat.
+ */
+private var flatScreenFromAnchor: Pose? = null
+
 abstract class QuestSceneHost : AppSystemActivity() {
 
     protected abstract val stage: Stage
@@ -131,7 +137,6 @@ abstract class QuestSceneHost : AppSystemActivity() {
     private var isLeaving = false
     private var needsPanelPlacement = false
     private var isPlacing = true
-    private var flatPose: Pose? = null
 
     override fun registerFeatures(): List<SpatialFeature> = listOf(VRFeature(this, handMicrogestureLocomotion = false), ComposeFeature())
 
@@ -216,7 +221,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
 
     private fun recenter() {
         isPlacing = true
-        flatPose = null
+        flatScreenFromAnchor = null
     }
 
     override fun registerPanels(): List<PanelRegistration> = listOf(
@@ -285,7 +290,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
                 },
             ),
         )
-        val pose = flatPose?.takeIf { plan.isFlat } ?: cinemaPose(plan, geometry)
+        val pose = flatScreenFromAnchor?.takeIf { plan.isFlat }?.let { anchor * it } ?: cinemaPose(plan, geometry)
         screen = Cinema(plan, geometry, Entity.create(Panel(id), Transform(pose), Scale(Vector3(1f)), Visible(true)))
         if (plan.isFlat) {
             val showControls = player.state.value.showControls
@@ -319,9 +324,13 @@ abstract class QuestSceneHost : AppSystemActivity() {
         val screen = cinema ?: return
         screen.surface?.let(stage::surfaceDestroyed)
         if (screen.isHeld) player.onIntent(PlayerIntent.ScreenHeld(false))
-        if (screen.plan.isFlat) flatPose = screen.entity.getComponent<Transform>().transform
+        rememberPlacement(screen)
         screen.entity.destroy()
         cinema = null
+    }
+
+    private fun rememberPlacement(screen: Cinema) {
+        if (screen.plan.isFlat) flatScreenFromAnchor = anchor.inverse() * screen.entity.getComponent<Transform>().transform
     }
 
     private class Cinema(val plan: PlaybackPlan, var geometry: ScreenGeometry, val entity: Entity) {
@@ -375,6 +384,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
             val held = grabbed || resizing
             if (screen.isHeld != held) {
                 screen.isHeld = held
+                if (!held) rememberPlacement(screen)
                 player.onIntent(PlayerIntent.ScreenHeld(held))
             }
             if (!resizing && !grabbed && abs(distance / screen.handleScale - 1f) > HANDLE_RESCALE_DISTANCE_DRIFT) {
