@@ -53,7 +53,8 @@ class ApplicationHarness(scope: CoroutineScope) {
     val quickConnect = SignInWithQuickConnect(sessions, connections)
     val restoreSession = RestoreSession(sessions, servers, accounts, clock)
     var discovered: List<DiscoveredServer> = emptyList()
-    val discovery = NetworkDiscovery { discovered.asFlow() }
+    var discoveries = 0
+    val discovery = NetworkDiscovery { discoveries++; discovered.asFlow() }
     private val probe = ServerProbe(connections)
     val openServer = OpenServer(probe, discovery, servers, accounts, restoreSession, clock)
     val addServer = AddServer(connections, probe, servers, openServer, clock)

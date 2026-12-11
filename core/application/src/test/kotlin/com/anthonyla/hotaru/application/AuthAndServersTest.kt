@@ -131,18 +131,6 @@ class AuthAndServersTest {
     }
 
     @Test
-    fun `the last used server is looked for on the network at launch when its saved address stops answering`() = runTest {
-        val h = ApplicationHarness(backgroundScope)
-        val server = h.signedIn()
-        h.signOut(forgetAccount = false)
-        h.fake.probeError = { if (it == "http://fake-moved:8096") null else AppError.Network("no route to host") }
-        h.discovered = listOf(DiscoveredServer(server.id.value, server.name, "http://fake-moved:8096"))
-
-        assertEquals("http://fake-moved:8096", h.restoreLastUsed().server.baseUrl)
-        assertEquals(listOf("http://fake-moved:8096"), h.servers.observeAll().first().map { it.baseUrl })
-    }
-
-    @Test
     fun `a server found nowhere else opens offline at its saved address without waiting for it to answer`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val server = h.signedIn()
@@ -282,6 +270,20 @@ class AuthAndServersTest {
         assertIs<Opened.NeedsSignIn>(h.openServer.lastUsed())
         assertIs<SessionEvent.Unauthorized>(h.sessions.events.value)
         assertTrue(h.secure.map.isEmpty())
+    }
+
+    @Test
+    fun `opening the last used server at app start does not search the network first`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.signedIn()
+        h.signOut(forgetAccount = false)
+
+        assertIs<Opened.SignedIn>(h.openServer.lastUsed())
+        assertEquals(0, h.discoveries)
+
+        h.signOut(forgetAccount = false)
+        h.openServer(server)
+        assertEquals(1, h.discoveries)
     }
 
     @Test

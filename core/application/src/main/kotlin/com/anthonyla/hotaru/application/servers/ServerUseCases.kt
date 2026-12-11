@@ -80,8 +80,15 @@ class OpenServer @Inject constructor(
     private val restore: RestoreSession,
     private val clock: Clock,
 ) {
-    suspend operator fun invoke(server: Server, hint: String? = null): Opened {
-        val located = locate(server, hint)
+    suspend operator fun invoke(server: Server, hint: String? = null): Opened = open(server, hint, searchesNetwork = true)
+
+    suspend fun lastUsed(): Opened? {
+        val account = accounts.lastUsed() ?: return null
+        return servers.get(account.serverId)?.let { open(it, hint = null, searchesNetwork = false) }
+    }
+
+    private suspend fun open(server: Server, hint: String?, searchesNetwork: Boolean): Opened {
+        val located = locate(server, hint, searchesNetwork)
         val account = accounts.observeAll().first().firstOrNull { it.serverId == located.id } ?: return Opened.NeedsSignIn(located)
         return when (val restored = restore(located.id, account.userId)) {
             is Outcome.Success -> Opened.SignedIn(restored.value)
@@ -89,14 +96,9 @@ class OpenServer @Inject constructor(
         }
     }
 
-    suspend fun lastUsed(): Opened? {
-        val account = accounts.lastUsed() ?: return null
-        return servers.get(account.serverId)?.let { invoke(it) }
-    }
-
-    private suspend fun locate(server: Server, hint: String?): Server = coroutineScope {
+    private suspend fun locate(server: Server, hint: String?, searchesNetwork: Boolean): Server = coroutineScope {
         val atSaved = async { probe(server.baseUrl) }
-        val elsewhere = (hint ?: discovered(server.id))?.trimEnd('/')?.takeIf { it != server.baseUrl }
+        val elsewhere = (hint ?: if (searchesNetwork) discovered(server.id) else null)?.trimEnd('/')?.takeIf { it != server.baseUrl }
         if (elsewhere == null) {
             atSaved.cancel()
             return@coroutineScope server
