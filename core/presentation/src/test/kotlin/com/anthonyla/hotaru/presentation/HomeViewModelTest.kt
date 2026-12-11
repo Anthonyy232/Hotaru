@@ -52,7 +52,7 @@ class HomeViewModelTest {
 
         h.fake.views = { Fixtures.views }
         h.fake.isOffline = false
-        h.socketReconnects()
+        h.fake.events.emit(ServerEvent.Connection(isConnected = true))
         runCurrent()
         assertNull(vm.state.value.error)
         assertEquals(4, vm.state.value.rows.size)
@@ -85,7 +85,7 @@ class HomeViewModelTest {
         val (_, second, third) = Fixtures.episodes
 
         h.fake.updateUserData(second.id) { it.copy(isPlayed = true) }
-        h.socketReconnects()
+        h.fake.events.emit(ServerEvent.Connection(isConnected = true))
         runCurrent()
 
         assertEquals(listOf(third.id), vm.state.value.rows.first { it.title == "Next Up" }.items.map { it.id })

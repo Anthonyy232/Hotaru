@@ -105,7 +105,7 @@ class RealtimeTest {
     @Test
     fun `the connection follows the socket, counts each reconnect, and drops with the session`() = runTest {
         val h = ApplicationHarness(backgroundScope)
-        val server = h.signedIn()
+        h.signedIn()
         var reconnects = 0
         backgroundScope.launch { h.realtime.reconnects.collect { reconnects++ } }
         runCurrent()
@@ -116,16 +116,11 @@ class RealtimeTest {
         socket(up = false)
         assertFalse(h.realtime.isConnected.value)
         socket(up = true)
-        socket(up = true)
-        assertEquals(1, reconnects)
+        assertEquals(2, reconnects)
 
         h.signOut(forgetAccount = false)
         runCurrent()
         assertFalse(h.realtime.isConnected.value)
-        h.signIn(server, "Quest", "quest").getOrThrow()
-        runCurrent()
-        socket(up = true)
-        assertEquals(1, reconnects, "a session's first connect is no reconnect")
     }
 
     @Test

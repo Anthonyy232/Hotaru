@@ -72,7 +72,7 @@ class LibraryViewViewModelTest {
         assertEquals(OFFLINE_MESSAGE, vm.state.value.error)
 
         h.fake.isOffline = false
-        h.socketReconnects()
+        h.fake.events.emit(ServerEvent.Connection(isConnected = true))
         runCurrent()
         assertNull(vm.state.value.error)
         assertTrue(vm.state.value.items.isNotEmpty())
