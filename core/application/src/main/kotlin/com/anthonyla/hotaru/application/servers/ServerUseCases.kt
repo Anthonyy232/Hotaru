@@ -53,14 +53,15 @@ class RelocateServer @Inject constructor(private val connections: ServerConnecti
     suspend operator fun invoke(server: Server, address: String): Server {
         val found = address.trimEnd('/')
         if (found == server.baseUrl) return server
-        val (atSaved, atFound) = coroutineScope {
-            val atSaved = async { connections.publicServer(server.baseUrl).info() }
-            val atFound = async { connections.publicServer(found).info() }
-            atSaved.await() to atFound.await()
-        }
-        val stillAnswersAtSavedAddress = atSaved.getOrNull()?.id == server.id
-        val foundAddressIsSameServer = atFound.getOrNull()?.id == server.id
-        if (stillAnswersAtSavedAddress || !foundAddressIsSameServer) return server
+        val atSaved = connections.publicServer(server.baseUrl).info()
+        if (atSaved.getOrNull()?.id == server.id) return server
+        if (server.baseUrl.isHttps && !found.isHttps && !atSaved.answeredAsAnotherServer) return server
+        if (connections.publicServer(found).info().getOrNull()?.id != server.id) return server
         return server.copy(baseUrl = found, lastSeen = clock.now()).also { servers.upsert(it) }
     }
+
+    private val String.isHttps: Boolean get() = startsWith("https://", ignoreCase = true)
+
+    private val Outcome<ServerInfo>.answeredAsAnotherServer: Boolean
+        get() = this is Outcome.Success || (this as Outcome.Failure).error == AppError.NotJellyfin
 }

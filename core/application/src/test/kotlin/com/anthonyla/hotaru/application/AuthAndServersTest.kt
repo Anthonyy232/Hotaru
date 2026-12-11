@@ -106,6 +106,28 @@ class AuthAndServersTest {
     }
 
     @Test
+    fun `a saved address that still answers is the only one probed`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.server()
+        val probed = mutableListOf<String>()
+        h.fake.probeError = { probed += it; null }
+        assertEquals(server, h.relocateServer(server, "http://fake-moved:8096"))
+        assertEquals(listOf(server.baseUrl), probed)
+    }
+
+    @Test
+    fun `a saved https address gives way to plain http only once it answers as something else`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.addServer("https://fake").getOrThrow()
+
+        h.fake.probeError = { if (it == "http://fake-moved:8096") null else AppError.Network("timed out") }
+        assertEquals(server, h.relocateServer(server, "http://fake-moved:8096"))
+
+        h.fake.probeError = { if (it == "http://fake-moved:8096") null else AppError.NotJellyfin }
+        assertEquals("http://fake-moved:8096", h.relocateServer(server, "http://fake-moved:8096").baseUrl)
+    }
+
+    @Test
     fun `adding an address with no candidate is a bad address`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.connections.candidates = { emptyList() }
