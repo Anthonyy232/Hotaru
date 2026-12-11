@@ -70,8 +70,7 @@ data class Page<T>(val items: List<T>, val totalCount: Int)
 interface LibraryGateway {
     suspend fun views(): Outcome<List<LibraryView>>
     suspend fun items(query: ItemQuery): Outcome<Page<MediaItem>>
-    /** In the order asked, without the ids the server doesn't have. */
-    suspend fun items(ids: List<ItemId>): Outcome<List<MediaItem>>
+    suspend fun itemsInOrder(ids: List<ItemId>): Outcome<List<MediaItem>>
     suspend fun item(id: ItemId): Outcome<MediaItem>
     suspend fun resume(limit: Int): Outcome<List<MediaItem>>
     suspend fun nextUp(limit: Int): Outcome<List<MediaItem>>

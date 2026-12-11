@@ -12,6 +12,7 @@ import com.anthonyla.hotaru.application.ports.PlaystateCommand
 import com.anthonyla.hotaru.application.ports.SegmentAction
 import com.anthonyla.hotaru.application.ports.ServerEvent
 import com.anthonyla.hotaru.application.ports.VideoRenderTarget
+import com.anthonyla.hotaru.application.stage.ViewerPresence
 import com.anthonyla.hotaru.domain.ItemId
 import com.anthonyla.hotaru.domain.MediaSourceId
 import com.anthonyla.hotaru.domain.PlaySessionId
@@ -688,6 +689,49 @@ class PlaybackTest {
         h.presence.headsetWorn(false); runCurrent()
         h.presence.headsetWorn(true); runCurrent()
         assertIs<PlayerState.Playing>(player.state.value)
+    }
+
+    @Test
+    fun `moving the picture from the window to the cinema and back never pauses it`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.play(PlaybackRequest(Fixtures.auroraDrift))
+        val states = mutableListOf<PlayerState>()
+        backgroundScope.launch { h.players.last.state.toList(states) }
+        runCurrent()
+
+        h.presence.windowShown(false); runCurrent()
+        advanceTimeBy(1.seconds); runCurrent()
+        h.presence.cinemaShown(true); runCurrent()
+        advanceTimeBy(1.minutes); runCurrent()
+        h.presence.cinemaShown(false); runCurrent()
+        advanceTimeBy(1.seconds); runCurrent()
+        h.presence.windowShown(true); runCurrent()
+        advanceTimeBy(1.minutes); runCurrent()
+
+        assertEquals(listOf<PlayerState>(PlayerState.Playing), states)
+    }
+
+    @Test
+    fun `the last surface closing pauses once a hand-off had time to land, but the headset coming off pauses at once`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.play(PlaybackRequest(Fixtures.auroraDrift))
+        val player = h.players.last
+
+        h.presence.windowShown(false); runCurrent()
+        advanceTimeBy(ViewerPresence.HAND_OFF - 1.milliseconds); runCurrent()
+        assertIs<PlayerState.Playing>(player.state.value)
+        advanceTimeBy(1.milliseconds); runCurrent()
+        assertIs<PlayerState.Paused>(player.state.value)
+        h.presence.windowShown(true); runCurrent()
+        assertIs<PlayerState.Playing>(player.state.value)
+
+        h.presence.cinemaShown(true)
+        h.presence.windowShown(false); runCurrent()
+        h.presence.cinemaShown(false); runCurrent()
+        h.presence.headsetWorn(false); runCurrent()
+        assertIs<PlayerState.Paused>(player.state.value)
     }
 
     @Test

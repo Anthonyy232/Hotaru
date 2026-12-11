@@ -14,7 +14,6 @@ import com.anthonyla.hotaru.application.ports.ServerStore
 import com.anthonyla.hotaru.application.session.ActiveSession
 import com.anthonyla.hotaru.application.session.SessionManager
 import com.anthonyla.hotaru.application.success
-import com.anthonyla.hotaru.domain.Account
 import com.anthonyla.hotaru.domain.Server
 import com.anthonyla.hotaru.domain.ServerId
 import com.anthonyla.hotaru.domain.UserId
@@ -55,13 +54,9 @@ class RestoreSession @Inject constructor(
     private val accounts: AccountStore,
     private val clock: Clock,
 ) {
-    suspend operator fun invoke(): Outcome<ActiveSession> = restore(accounts.lastUsed())
-
-    suspend operator fun invoke(serverId: ServerId, userId: UserId): Outcome<ActiveSession> = restore(accounts.get(serverId, userId))
-
-    private suspend fun restore(stored: Account?): Outcome<ActiveSession> {
-        stored ?: return AppError.Unauthorized.failure()
-        val server = servers.get(stored.serverId) ?: return AppError.Unauthorized.failure()
+    suspend operator fun invoke(serverId: ServerId, userId: UserId): Outcome<ActiveSession> {
+        val stored = accounts.get(serverId, userId) ?: return AppError.Unauthorized.failure()
+        val server = servers.get(serverId) ?: return AppError.Unauthorized.failure()
         return sessions.restore(server, stored).flatMap { active ->
             withContext(NonCancellable) {
                 val me = active.connection.account.currentUser().onSuccess { accounts.upsert(it, clock.now()) }

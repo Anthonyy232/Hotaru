@@ -71,6 +71,26 @@ class ServerPickerViewModelTest {
     }
 
     @Test
+    fun `a connect started again right after a cancel stays busy until the new one ends`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.fake.probeDelay = { 6.seconds }
+        val vm = serverPickerViewModel(h)
+        val effects = effectsOf(vm)
+        vm.onIntent(ServerPickerIntent.AddressChanged("fake"))
+        vm.onIntent(ServerPickerIntent.Connect)
+        runCurrent()
+
+        vm.onIntent(ServerPickerIntent.CancelConnect)
+        vm.onIntent(ServerPickerIntent.Connect)
+        runCurrent()
+        assertTrue(vm.state.value.isBusy)
+
+        advanceTimeBy(7.seconds); runCurrent()
+        assertFalse(vm.state.value.isBusy)
+        assertEquals(listOf<ScreenEffect>(ScreenEffect.SignIn(vm.state.value.servers.single())), effects)
+    }
+
+    @Test
     fun `picking a server while one connects is ignored`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val saved = h.server()
@@ -80,7 +100,7 @@ class ServerPickerViewModelTest {
         vm.onIntent(ServerPickerIntent.Connect)
         vm.onIntent(ServerPickerIntent.Pick(saved))
         runCurrent()
-        assertEquals(listOf<ScreenEffect>(ScreenEffect.SignIn(vm.state.value.servers.single { it != saved })), effects)
+        assertEquals(listOf<ScreenEffect>(ScreenEffect.SignIn(saved)), effects)
     }
 
     @Test
@@ -121,10 +141,11 @@ class ServerPickerViewModelTest {
     }
 
     @Test
-    fun `adding a saved server at its new address resumes its account`() = runTest {
+    fun `adding a saved server at its new address moves it there once the old one stops answering, and resumes its account`() = runTest {
         val h = ApplicationHarness(backgroundScope)
-        h.signedIn()
+        val server = h.signedIn()
         h.signOut(forgetAccount = false)
+        h.fake.probeError = { if (it == server.baseUrl) AppError.Network("no route to host") else null }
         val vm = serverPickerViewModel(h)
         val effects = effectsOf(vm)
         runCurrent()
@@ -134,6 +155,23 @@ class ServerPickerViewModelTest {
         runCurrent()
         assertEquals("http://fake-moved:8096", h.sessions.active.value?.server?.baseUrl)
         assertEquals(listOf("http://fake-moved:8096"), vm.state.value.servers.map { it.baseUrl })
+        assertTrue(effects.isEmpty())
+    }
+
+    @Test
+    fun `picking a saved server before discovery found it still finds it at its new address`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.signedIn()
+        h.signOut(forgetAccount = false)
+        h.fake.probeError = { if (it == server.baseUrl) AppError.Network("no route to host") else null }
+        h.discovered = listOf(DiscoveredServer(server.id.value, server.name, "http://fake-moved:8096"))
+        val vm = serverPickerViewModel(h)
+        val effects = effectsOf(vm)
+        runCurrent()
+
+        vm.onIntent(ServerPickerIntent.Pick(server))
+        runCurrent()
+        assertEquals("http://fake-moved:8096", h.sessions.active.value?.server?.baseUrl)
         assertTrue(effects.isEmpty())
     }
 

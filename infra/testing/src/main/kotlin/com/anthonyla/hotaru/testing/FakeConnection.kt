@@ -76,7 +76,8 @@ class FakeServer {
     }
     var isOffline = false
     var isNextUpFailing = false
-    var lastPlaybackInfo: PlaybackInfoRequest? = null
+    val playbackInfoRequests = mutableListOf<PlaybackInfoRequest>()
+    val lastPlaybackInfo: PlaybackInfoRequest? get() = playbackInfoRequests.lastOrNull()
     var views: suspend () -> List<LibraryView> = { Fixtures.views }
     var playbackInfoDelay = Duration.ZERO
     var episodesDelay = Duration.ZERO
@@ -197,7 +198,7 @@ private class FakeServerConnection(
             }
             Page(sorted.drop(query.startIndex).take(query.limit), sorted.size)
         }
-        override suspend fun items(ids: List<ItemId>): Outcome<List<MediaItem>> = authed {
+        override suspend fun itemsInOrder(ids: List<ItemId>): Outcome<List<MediaItem>> = authed {
             delay(fake.itemDelay)
             ids.mapNotNull { fake.items[it] }
         }
@@ -238,7 +239,7 @@ private class FakeServerConnection(
     override val playback: PlaybackGateway = object : PlaybackGateway {
         override suspend fun playbackInfo(request: PlaybackInfoRequest): Outcome<PlaybackInfoResult> = authed {
             delay(fake.playbackInfoDelay)
-            fake.lastPlaybackInfo = request
+            fake.playbackInfoRequests += request
             fake.playbackInfo(fake.items[request.itemId] ?: fail(AppError.NotFound))
         }
         override fun directPlayUrl(itemId: ItemId, source: MediaSource): OpaqueUrl = OpaqueUrl("$baseUrl/Videos/${itemId.value}/stream?static=true&mediaSourceId=${source.id.value}&tag=${source.eTag}")

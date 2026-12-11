@@ -71,7 +71,7 @@ class GatewaysTest {
         val (first, second, gone) = (1..3).map { ItemId("00000000-0000-0000-0000-00000000000$it") }
         val body = """{"Items":[{"Id":"${second.value}","Name":"B","Type":"Movie"},{"Id":"${first.value}","Name":"A","Type":"Movie"}],"TotalRecordCount":2,"StartIndex":0}"""
         val library = JellyfinLibraryGateway(api(body = body))
-        assertEquals(listOf(first, second), library.items(listOf(first, second, gone)).getOrNull()?.map { it.id })
+        assertEquals(listOf(first, second), library.itemsInOrder(listOf(first, second, gone)).getOrNull()?.map { it.id })
     }
 
     @Test

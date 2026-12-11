@@ -1,13 +1,14 @@
 package com.anthonyla.hotaru.presentation.connect
 
-import com.anthonyla.hotaru.application.auth.RestoreSession
-import com.anthonyla.hotaru.application.Outcome
+import com.anthonyla.hotaru.application.onFailure
+import com.anthonyla.hotaru.application.onSuccess
 import com.anthonyla.hotaru.application.ports.AccountStore
 import com.anthonyla.hotaru.application.ports.DiscoveredServer
 import com.anthonyla.hotaru.application.ports.NetworkDiscovery
 import com.anthonyla.hotaru.application.ports.ServerStore
 import com.anthonyla.hotaru.application.servers.AddServer
-import com.anthonyla.hotaru.application.servers.RelocateServer
+import com.anthonyla.hotaru.application.servers.OpenServer
+import com.anthonyla.hotaru.application.servers.Opened
 import com.anthonyla.hotaru.application.session.SessionManager
 import com.anthonyla.hotaru.domain.Account
 import com.anthonyla.hotaru.domain.Server
@@ -18,7 +19,6 @@ import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 
 data class ServerPickerState(
     val servers: List<Server> = emptyList(),
@@ -56,8 +56,7 @@ class ServerPickerViewModel(
     accounts: AccountStore,
     private val discovery: NetworkDiscovery,
     private val add: AddServer,
-    private val relocate: RelocateServer,
-    private val restore: RestoreSession,
+    private val open: OpenServer,
     private val sessions: SessionManager,
 ) : ViewModel<ServerPickerState, ServerPickerIntent>(ServerPickerState(), scope) {
 
@@ -66,8 +65,8 @@ class ServerPickerViewModel(
         fun create(scope: CoroutineScope): ServerPickerViewModel
     }
 
-    private var connecting: Job? = null
-    private var discovering: Job? = null
+    private val connecting = task { st, isRunning -> st.copy(isBusy = isRunning) }
+    private val discovering = task { st, isRunning -> st.copy(isDiscovering = isRunning) }
 
     init {
         launch { servers.observeAll().collect { s -> update { it.copy(servers = s) } } }
@@ -79,56 +78,32 @@ class ServerPickerViewModel(
         when (intent) {
             is ServerPickerIntent.AddressChanged -> update { it.copy(address = intent.value, error = null) }
             ServerPickerIntent.Connect -> if (current.canConnect) connect(current.address)
-            ServerPickerIntent.CancelConnect -> {
-                connecting?.cancel()
-                update { it.copy(isBusy = false) }
-            }
+            ServerPickerIntent.CancelConnect -> connecting.cancel()
             is ServerPickerIntent.ConnectDiscovered -> connect(intent.server.address)
-            is ServerPickerIntent.Pick -> if (!current.isBusy) pick(intent.server)
+            is ServerPickerIntent.Pick -> pick(intent.server)
             is ServerPickerIntent.Remove -> launch { sessions.removeServer(intent.server) }
             ServerPickerIntent.Discover -> discover()
         }
     }
 
-    private fun discover() {
-        if (discovering?.isActive == true) return
-        update { it.copy(discovered = emptyList(), isDiscovering = true) }
-        discovering = launch {
-            try {
-                discovery.discover().collect { found ->
-                    update { it.copy(discovered = (it.discovered + found).distinctBy(DiscoveredServer::id)) }
-                }
-            } finally {
-                update { it.copy(isDiscovering = false) }
-            }
+    private fun discover() = discovering.launch {
+        update { it.copy(discovered = emptyList()) }
+        discovery.discover().collect { found ->
+            update { it.copy(discovered = (it.discovered + found).distinctBy(DiscoveredServer::id)) }
         }
     }
 
-    private fun connect(address: String) {
-        if (current.isBusy) return
-        update { it.copy(isBusy = true, error = null) }
-        connecting = launch {
-            when (val result = add(address)) {
-                is Outcome.Success -> {
-                    open(result.value)
-                    update { it.copy(isBusy = false) }
-                }
-                is Outcome.Failure -> update { it.copy(isBusy = false, error = result.error.addServerMessage()) }
-            }
-        }
+    private fun connect(address: String) = connecting.launch {
+        update { it.copy(error = null) }
+        add(address).onSuccess(::opened).onFailure { e -> update { it.copy(error = e.addServerMessage()) } }
     }
 
-    private fun pick(server: Server) {
-        val found = current.discovered.firstOrNull { it.id == server.id.value }
-        update { it.copy(isBusy = true, error = null) }
-        connecting = launch {
-            open(found?.let { relocate(server, it.address) } ?: server)
-            update { it.copy(isBusy = false) }
-        }
+    private fun pick(server: Server) = connecting.launch {
+        update { it.copy(error = null) }
+        opened(open(server, hint = current.discovered.firstOrNull { it.id == server.id.value }?.address))
     }
 
-    private suspend fun open(server: Server) {
-        val last = current.lastAccountFor(server)
-        if (last == null || restore(server.id, last.userId) is Outcome.Failure) emit(ScreenEffect.SignIn(server))
+    private fun opened(opened: Opened) {
+        if (opened is Opened.NeedsSignIn) emit(ScreenEffect.SignIn(opened.server))
     }
 }

@@ -1,12 +1,12 @@
 package com.anthonyla.hotaru.presentation
 
-import com.anthonyla.hotaru.application.auth.RestoreSession
 import com.anthonyla.hotaru.application.library.LibraryViews
 import com.anthonyla.hotaru.application.playback.PlaybackCoordinator
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.playback.StartCause
 import com.anthonyla.hotaru.application.realtime.RealtimeCoordinator
 import com.anthonyla.hotaru.application.realtime.RealtimeNotice
+import com.anthonyla.hotaru.application.servers.OpenServer
 import com.anthonyla.hotaru.application.session.SessionEvent
 import com.anthonyla.hotaru.application.session.SessionManager
 import com.anthonyla.hotaru.application.stage.Stage
@@ -46,7 +46,7 @@ data class ShellState(
 class AppShellModel @Inject constructor(
     private val scope: CoroutineScope,
     private val sessions: SessionManager,
-    private val restore: RestoreSession,
+    private val open: OpenServer,
     private val libraryViews: LibraryViews,
     private val playback: PlaybackCoordinator,
     private val realtime: RealtimeCoordinator,
@@ -60,7 +60,7 @@ class AppShellModel @Inject constructor(
     val state: StateFlow<ShellState> = _state.asStateFlow()
 
     fun start() {
-        scope.launch { restore() }
+        scope.launch { open.lastUsed() }
         scope.launch {
             sessions.events.filterNotNull().collect { event ->
                 when (event) {

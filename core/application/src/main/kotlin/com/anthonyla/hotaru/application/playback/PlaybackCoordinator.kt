@@ -139,7 +139,7 @@ class PlaybackCoordinator @Inject constructor(
         if (itemIds.isEmpty()) return
         val startId = itemIds[startIndex.coerceIn(0, itemIds.lastIndex)]
         launchStart(StartCause.Remote) {
-            sessions.withSession { it.connection.library.items(itemIds) }
+            sessions.withSession { it.connection.library.itemsInOrder(itemIds) }
                 .flatMap { queue -> queue.firstOrNull { it.id == startId }?.let { (it to queue).success() } ?: AppError.NotFound.failure() }
                 .onSuccess { (first, queue) -> playNew(request(first), queue) }
                 .onFailure { _failures.tryEmit(PlayFailure(StartCause.Remote, it)) }

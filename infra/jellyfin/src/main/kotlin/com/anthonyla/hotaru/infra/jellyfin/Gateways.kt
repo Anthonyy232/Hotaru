@@ -180,7 +180,7 @@ internal class JellyfinLibraryGateway(private val api: ApiClient) : LibraryGatew
         Page(result.items.map(Mappers::item), result.totalRecordCount)
     }
 
-    override suspend fun items(ids: List<ItemId>): Outcome<List<MediaItem>> = sdk {
+    override suspend fun itemsInOrder(ids: List<ItemId>): Outcome<List<MediaItem>> = sdk {
         val found = api.libraryApi.getItems(GetItemsRequest(ids = ids.map { it.uuid() }, fields = listOf(ItemFields.OVERVIEW), imageTypeLimit = IMAGE_TYPE_LIMIT))
             .content.items.map(Mappers::item).associateBy { it.id }
         ids.mapNotNull(found::get)
