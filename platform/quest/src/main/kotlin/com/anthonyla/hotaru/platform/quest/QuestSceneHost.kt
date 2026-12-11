@@ -97,8 +97,6 @@ private const val DIMMED_LEVEL = 0.3f
 private const val FADE_MS = 250L
 private const val TAG = "QuestScene"
 
-private var flatScreenFromAnchor: Pose? = null
-
 abstract class QuestSceneHost : AppSystemActivity() {
 
     protected abstract val stage: Stage
@@ -228,7 +226,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
 
     private fun recenter() {
         isPlacing = true
-        flatScreenFromAnchor = null
+        player.onIntent(PlayerIntent.Recentered)
     }
 
     override fun registerPanels(): List<PanelRegistration> = listOf(
@@ -297,7 +295,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
                 },
             ),
         )
-        val pose = flatScreenFromAnchor?.takeIf { plan.isFlat }?.let { anchor * it } ?: cinemaPose(plan, geometry)
+        val pose = stage.screenPlacement?.takeIf { plan.isFlat }?.let { anchor * it.toPose() } ?: cinemaPose(plan, geometry)
         screen = Cinema(plan, geometry, Entity.create(Panel(id), Transform(pose), Scale(Vector3(1f)), Visible(true)))
         if (plan.isFlat) {
             val showControls = player.state.value.showControls
@@ -330,14 +328,16 @@ abstract class QuestSceneHost : AppSystemActivity() {
     private fun destroyCinema() {
         val screen = cinema ?: return
         screen.surface?.let(stage::surfaceDestroyed)
-        if (screen.isHeld) player.onIntent(PlayerIntent.ScreenHeld(false))
-        rememberPlacement(screen)
+        if (screen.isHeld) {
+            rememberPlacement(screen)
+            player.onIntent(PlayerIntent.ScreenHeld(false))
+        }
         screen.entity.destroy()
         cinema = null
     }
 
     private fun rememberPlacement(screen: Cinema) {
-        if (screen.plan.isFlat) flatScreenFromAnchor = anchor.inverse() * screen.entity.getComponent<Transform>().transform
+        if (screen.plan.isFlat) player.onIntent(PlayerIntent.ScreenMoved((anchor.inverse() * screen.entity.getComponent<Transform>().transform).toPlacement()))
     }
 
     private class Cinema(val plan: PlaybackPlan, var geometry: ScreenGeometry, val entity: Entity) {

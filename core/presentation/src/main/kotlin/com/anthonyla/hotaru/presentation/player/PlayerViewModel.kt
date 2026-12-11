@@ -12,6 +12,7 @@ import com.anthonyla.hotaru.application.playback.UpNext
 import com.anthonyla.hotaru.application.playback.seekBy
 import com.anthonyla.hotaru.application.ports.PlaybackFailure
 import com.anthonyla.hotaru.application.ports.PlayerState
+import com.anthonyla.hotaru.application.ports.ScreenPlacement
 import com.anthonyla.hotaru.application.ports.Settings
 import com.anthonyla.hotaru.application.ports.SettingsStore
 import com.anthonyla.hotaru.application.stage.Stage
@@ -182,6 +183,8 @@ sealed interface PlayerIntent {
     data class ResizeScreen(val fraction: Float) : PlayerIntent
     data class ScreenHeld(val isHeld: Boolean) : PlayerIntent
     data class ScreenResized(val widthMeters: Float) : PlayerIntent
+    data class ScreenMoved(val placement: ScreenPlacement) : PlayerIntent
+    data object Recentered : PlayerIntent
     data class SetEnvironment(val environment: Environment) : PlayerIntent
     data object Stop : PlayerIntent
     data object WatchInImmersive : PlayerIntent
@@ -290,6 +293,8 @@ class PlayerViewModel @Inject constructor(
             is PlayerIntent.ResizeScreen -> setCinema { it.copy(cinemaScreenWidthMeters = ScreenGeometry.MIN_WIDTH_METERS + intent.fraction * SCREEN_WIDTH_SPAN) }
             is PlayerIntent.ScreenHeld -> update { it.copy(isScreenHeld = intent.isHeld) }
             is PlayerIntent.ScreenResized -> setCinema { it.copy(cinemaScreenWidthMeters = intent.widthMeters) }
+            is PlayerIntent.ScreenMoved -> setCinema { it.copy(cinemaScreenPlacement = intent.placement) }
+            PlayerIntent.Recentered -> setCinema { it.copy(cinemaScreenPlacement = null) }
             is PlayerIntent.SetEnvironment -> setCinema { it.copy(cinemaEnvironment = intent.environment) }
             PlayerIntent.Stop -> launch { playback.stop() }
             PlayerIntent.WatchInImmersive -> launch { playback.setImmersive(true) }

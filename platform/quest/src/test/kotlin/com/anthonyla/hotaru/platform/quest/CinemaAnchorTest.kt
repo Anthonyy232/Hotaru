@@ -40,4 +40,18 @@ class CinemaAnchorTest {
             assertSame(viewer.up(), anchor.up())
         }
     }
+
+    @Test
+    fun `a screen placed off the anchor comes back at the same pose relative to a new anchor`() {
+        val firstAnchor = cinemaAnchor(head(pitch = 0f, yaw = 10f, roll = 0f))
+        val screen = Pose(Vector3(1.5f, 1.8f, -3f), Quaternion(5f, 30f, 0f))
+        val placement = (firstAnchor.inverse() * screen).toPlacement()
+
+        val laterAnchor = Pose(Vector3(-2f, 1.1f, 4f), Quaternion(0f, 120f, 0f))
+        val restored = laterAnchor * placement.toPose()
+        val expected = laterAnchor * (firstAnchor.inverse() * screen)
+        assertSame(expected.t, restored.t)
+        assertSame(expected.forward(), restored.forward())
+        assertSame(expected.up(), restored.up())
+    }
 }

@@ -5,6 +5,7 @@ import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.playback.TrackSelection
 import com.anthonyla.hotaru.application.ports.PlaybackFailure
 import com.anthonyla.hotaru.application.ports.PlayerState
+import com.anthonyla.hotaru.application.ports.ScreenPlacement
 import com.anthonyla.hotaru.domain.AudioStream
 import com.anthonyla.hotaru.domain.Environment
 import com.anthonyla.hotaru.domain.ScreenGeometry
@@ -60,6 +61,28 @@ class PlayerViewModelTest {
         runCurrent()
         assertEquals(ScreenGeometry.MAX_WIDTH_METERS, h.stage.state.value.screen.widthMeters)
         assertEquals(1f, vm.state.value.screenSizeFraction)
+    }
+
+    @Test
+    fun `a moved screen stays where it was put for later items until a recenter`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val vm = playerViewModel(h)
+        h.play(PlaybackRequest(Fixtures.auroraDrift))
+        vm.onIntent(PlayerIntent.WatchInImmersive)
+        runCurrent()
+        val placement = ScreenPlacement(0.5f, 0.2f, -3f, 1f, 0f, 0f, 0f)
+
+        vm.onIntent(PlayerIntent.ScreenMoved(placement))
+        runCurrent()
+        assertEquals(placement, h.settings.settings.value.cinemaScreenPlacement)
+        h.play(PlaybackRequest(Fixtures.neonTide))
+        runCurrent()
+        assertEquals(placement, h.stage.screenPlacement)
+
+        vm.onIntent(PlayerIntent.Recentered)
+        runCurrent()
+        assertNull(h.stage.screenPlacement)
     }
 
     @Test
