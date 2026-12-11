@@ -75,7 +75,7 @@ class RealtimeTest {
     }
 
     @Test
-    fun `messages, a server restart and a reconnect reach the user`() = runTest {
+    fun `messages and a server restart reach the user`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         val notices = mutableListOf<RealtimeNotice>()
@@ -84,11 +84,52 @@ class RealtimeTest {
 
         h.fake.events.emit(ServerEvent.DisplayMessage("Admin", "Restarting soon"))
         h.fake.events.emit(ServerEvent.ServerStopping)
-        h.fake.events.emit(ServerEvent.Connection(isConnected = false))
-        h.fake.events.emit(ServerEvent.Connection(isConnected = true))
         runCurrent()
 
-        assertEquals(listOf(RealtimeNotice.Message("Admin", "Restarting soon"), RealtimeNotice.ServerRestarting, RealtimeNotice.Connected), notices)
+        assertEquals(listOf(RealtimeNotice.Message("Admin", "Restarting soon"), RealtimeNotice.ServerRestarting), notices)
+    }
+
+    @Test
+    fun `the connection follows the socket, counts each reconnect, and drops with the session`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        var reconnects = 0
+        backgroundScope.launch { h.realtime.reconnects.collect { reconnects++ } }
+        runCurrent()
+        suspend fun socket(up: Boolean) { h.fake.events.emit(ServerEvent.Connection(up)); runCurrent() }
+
+        socket(up = true)
+        assertTrue(h.realtime.isConnected.value)
+        socket(up = false)
+        assertFalse(h.realtime.isConnected.value)
+        socket(up = true)
+        assertEquals(2, reconnects)
+
+        h.signOut(forgetAccount = false)
+        runCurrent()
+        assertFalse(h.realtime.isConnected.value)
+    }
+
+    @Test
+    fun `a network failure is retried a few times while the socket is up, and not at all while it is down`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        runCurrent()
+        var attempts = 0
+        val offline: suspend () -> Outcome<Unit> = { attempts++; AppError.Network("down").failure() }
+
+        h.realtime.retryWhileConnected(offline)
+        assertEquals(1, attempts)
+
+        h.fake.events.emit(ServerEvent.Connection(isConnected = true))
+        runCurrent()
+        attempts = 0
+        h.realtime.retryWhileConnected(offline)
+        assertEquals(4, attempts)
+
+        attempts = 0
+        h.realtime.retryWhileConnected { attempts++; AppError.NotFound.failure() }
+        assertEquals(1, attempts)
     }
 
     @Test

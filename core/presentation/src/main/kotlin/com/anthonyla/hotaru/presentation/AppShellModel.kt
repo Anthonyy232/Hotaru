@@ -75,10 +75,10 @@ class AppShellModel @Inject constructor(
                     is RealtimeNotice.Message -> notice(n.header, n.text)
                     RealtimeNotice.ServerRestarting -> notice(null, "The server is restarting.")
                     RealtimeNotice.LibraryChanged -> refreshViews()
-                    RealtimeNotice.Connected -> if (_state.value.views.isEmpty()) refreshViews()
                 }
             }
         }
+        scope.launch { realtime.reconnects.collect { if (_state.value.views.isEmpty()) refreshViews() } }
         scope.launch { playback.nextFailed.collect { notice("Can't play the next item", it.userMessage()) } }
     }
 

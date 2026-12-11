@@ -1,8 +1,10 @@
 package com.anthonyla.hotaru.application.realtime
 
+import com.anthonyla.hotaru.application.AppError
 import com.anthonyla.hotaru.application.library.GetItem
 import com.anthonyla.hotaru.application.library.ItemCache
 import com.anthonyla.hotaru.application.logFailure
+import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.playback.PlaybackCoordinator
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.playback.seekBy
@@ -18,22 +20,32 @@ import jakarta.inject.Inject
 import jakarta.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.seconds
 
 private val REWIND_STEP = 10.seconds
 private val FAST_FORWARD_STEP = 30.seconds
 private const val VOLUME_STEP = 0.1f
+private val FIRST_RETRY_DELAY = 1.seconds
+private val LAST_RETRY_DELAY = 4.seconds
 
 sealed interface RealtimeNotice {
     data class Message(val header: String?, val text: String) : RealtimeNotice
     data object LibraryChanged : RealtimeNotice
     data object ServerRestarting : RealtimeNotice
-    data object Connected : RealtimeNotice
 }
 
 @Singleton
@@ -49,6 +61,12 @@ class RealtimeCoordinator @Inject constructor(
     private val _notices = MutableSharedFlow<RealtimeNotice>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val notices: SharedFlow<RealtimeNotice> = _notices.asSharedFlow()
 
+    private val _isConnected = MutableStateFlow(false)
+    val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
+
+    /** Each time the socket comes up after collection starts: what was loaded while it was down may be stale or missing. */
+    val reconnects: Flow<Unit> = isConnected.drop(1).filter { it }.map { }
+
     init {
         scope.launch {
             sessions.active.collectLatest { active ->
@@ -57,11 +75,22 @@ class RealtimeCoordinator @Inject constructor(
         }
     }
 
+    /** A network failure while the socket is up is most likely a blip, such as Wi-Fi rejoining after sleep. */
+    suspend fun <T> retryWhileConnected(request: suspend () -> Outcome<T>): Outcome<T> {
+        var wait = FIRST_RETRY_DELAY
+        while (true) {
+            val result = request()
+            if (result !is Outcome.Failure || result.error !is AppError.Network || !isConnected.value || wait > LAST_RETRY_DELAY) return result
+            delay(wait)
+            wait *= 2
+        }
+    }
+
     private suspend fun run(active: ActiveSession) {
         val realtime = active.connection.realtime
         realtime.postCapabilities().logFailure(logger, TAG, "capabilities post")
 
-        realtime.events.collect { event ->
+        realtime.events.onCompletion { _isConnected.value = false }.collect { event ->
             when (event) {
                 is ServerEvent.UserDataChanged -> userDataEvents.publish(active.server.id, event.changes)
                 is ServerEvent.LibraryChanged -> {
@@ -76,7 +105,7 @@ class RealtimeCoordinator @Inject constructor(
                 is ServerEvent.SetVolume -> playback.setVolume(event.percent / 100f)
                 is ServerEvent.Volume -> playback.setVolume(volumeAfter(event.command, playback.tuning.value.volumeFraction))
                 ServerEvent.ServerStopping -> _notices.emit(RealtimeNotice.ServerRestarting)
-                is ServerEvent.Connection -> if (event.isConnected) _notices.emit(RealtimeNotice.Connected)
+                is ServerEvent.Connection -> _isConnected.value = event.isConnected
             }
         }
     }

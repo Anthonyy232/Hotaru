@@ -30,13 +30,22 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import org.jellyfin.sdk.Jellyfin
 import org.jellyfin.sdk.api.client.ApiClient
+import org.jellyfin.sdk.api.client.HttpClientOptions
 import org.jellyfin.sdk.api.client.exception.ApiClientException
 import org.jellyfin.sdk.api.client.exception.InvalidStatusException
 import org.jellyfin.sdk.api.okhttp.OkHttpFactory
+import org.jellyfin.sdk.api.sockets.SocketReconnectPolicy
 import org.jellyfin.sdk.createJellyfin
 import org.jellyfin.sdk.model.DeviceInfo
 import java.util.Locale
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.toJavaDuration
 import org.jellyfin.sdk.model.ClientInfo as SdkClientInfo
+
+// A socket that died while the headset slept otherwise looks connected until a write fails, which can take minutes.
+private val SOCKET_PING_INTERVAL = 15.seconds
+// The SDK's default backs off to five minutes, so after a long outage the server could be back for minutes unnoticed.
+private val MAX_RECONNECT_DELAY = 30.seconds
 
 /**
  * Sign-in runs on the anonymous client (base DeviceId); authenticated clients announce the per-user
@@ -57,7 +66,7 @@ class JellyfinConnectionFactory(
     private val jellyfin: Jellyfin = createJellyfin {
         clientInfo = SdkClientInfo(client.name, client.version)
         deviceInfo = baseDevice
-        val factory = OkHttpFactory(okHttp)
+        val factory = OkHttpFactory(okHttp.newBuilder().pingInterval(SOCKET_PING_INTERVAL.toJavaDuration()).build())
         apiClientFactory = factory
         socketConnectionFactory = factory
     }
@@ -67,7 +76,12 @@ class JellyfinConnectionFactory(
     override fun publicServer(baseUrl: String): PublicServer = JellyfinPublicServer(jellyfin.createApi(baseUrl = baseUrl, deviceInfo = baseDevice))
 
     override fun connect(baseUrl: String, session: Session): ServerConnection {
-        val api = jellyfin.createApi(baseUrl = baseUrl, accessToken = session.accessToken, deviceInfo = baseDevice.copy(id = session.account.deviceId.value))
+        val api = jellyfin.createApi(
+            baseUrl = baseUrl,
+            accessToken = session.accessToken,
+            deviceInfo = baseDevice.copy(id = session.account.deviceId.value),
+            httpClientOptions = HttpClientOptions(socketReconnectPolicy = SocketReconnectPolicy.ExponentialDelayReconnect(maxDelay = MAX_RECONNECT_DELAY)),
+        )
         return JellyfinServerConnection(api, session, logger)
     }
 
