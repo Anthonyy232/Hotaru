@@ -194,8 +194,8 @@ private fun TabBar(views: List<LibraryView>, selected: Route?, onOpen: (Route) -
 }
 
 @Composable
-private fun NoticeStack(notices: List<ShellNotice>, leading: @Composable () -> Unit = {}) {
-    Column(Modifier.fillMaxWidth().padding(top = HotaruDimens.xl), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(HotaruDimens.sm)) {
+internal fun NoticeStack(notices: List<ShellNotice>, modifier: Modifier = Modifier, leading: @Composable () -> Unit = {}) {
+    Column(modifier.fillMaxWidth().padding(top = HotaruDimens.xl), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(HotaruDimens.sm)) {
         leading()
         notices.forEach { n ->
             Column(Modifier.widthIn(max = 640.dp).glass().padding(horizontal = HotaruDimens.xl, vertical = HotaruDimens.lg)) {

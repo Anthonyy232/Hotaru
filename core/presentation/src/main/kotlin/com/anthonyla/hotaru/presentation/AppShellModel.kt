@@ -22,7 +22,9 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -58,6 +60,8 @@ class AppShellModel @Inject constructor(
     val state: StateFlow<ShellState> = _state.asStateFlow()
     private var viewsJob: Job? = null
     private var starting: Job? = null
+    private val isWindowSeen = MutableStateFlow(false)
+    private val isNoticeSeen = combine(isWindowSeen, stage.state) { window, s -> window || s.isImmersive }
 
     fun start() {
         scope.launch { restore() }
@@ -134,6 +138,7 @@ class AppShellModel @Inject constructor(
 
     /** The window drops out of sight when the headset comes off and the system stops it; the cinema has its own headset signal. */
     fun windowSeen(isSeen: Boolean) {
+        isWindowSeen.value = isSeen
         if (!stage.state.value.isImmersive) player.onIntent(PlayerIntent.HeadsetWorn(isSeen))
     }
 
@@ -150,10 +155,12 @@ class AppShellModel @Inject constructor(
         viewsJob = scope.launch { realtime.retryWhileConnected { sessions.withSession { libraryViews.fetch(it) } } }
     }
 
+    /** A notice waits out its time where it can be read, so one raised as the cinema closes is still there when the window opens. */
     private fun notice(header: String?, text: String) {
         val n = ShellNotice(header, text)
         _state.update { it.copy(notices = (it.notices + n).takeLast(MAX_NOTICES)) }
         scope.launch {
+            isNoticeSeen.first { it }
             delay(NOTICE_LIFETIME)
             _state.update { st -> st.copy(notices = st.notices - n) }
         }

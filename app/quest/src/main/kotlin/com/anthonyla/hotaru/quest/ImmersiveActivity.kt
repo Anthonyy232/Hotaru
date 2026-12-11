@@ -22,7 +22,7 @@ class ImmersiveActivity : QuestSceneHost() {
     override val logger: Logger get() = graph.logger
 
     override val controlsPanelSize = CinemaControlsSize
-    @Composable override fun ControlsPanel(recenter: () -> Unit) = HotaruTheme { CinemaControls(player, recenter) }
+    @Composable override fun ControlsPanel(recenter: () -> Unit) = HotaruTheme { CinemaControls(player, shell, recenter) }
     override val statusPanelSize = CinemaStatusSize
     @Composable override fun StatusPanel() = HotaruTheme { CinemaStatus(player) }
 

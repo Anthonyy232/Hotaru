@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.DpSize
+import com.anthonyla.hotaru.presentation.AppShellModel
 import com.anthonyla.hotaru.presentation.CinemaOptions
 import com.anthonyla.hotaru.presentation.player.PlayAction
 import com.anthonyla.hotaru.presentation.player.PlayerIntent
@@ -145,8 +146,9 @@ val CinemaControlsSize = DpSize(640.dp, 680.dp)
 val CinemaStatusSize = DpSize(120.dp, 120.dp)
 
 @Composable
-fun CinemaControls(vm: PlayerViewModel, onRecenter: () -> Unit) {
+fun CinemaControls(vm: PlayerViewModel, shell: AppShellModel, onRecenter: () -> Unit) {
     val state by vm.state.collectAsState()
+    val shellState by shell.state.collectAsState()
     val hover = rememberControlsHover(vm)
     Box(Modifier.fillMaxSize()) {
         ToggleControlsArea(vm)
@@ -167,6 +169,7 @@ fun CinemaControls(vm: PlayerViewModel, onRecenter: () -> Unit) {
                 }
             }
         }
+        NoticeStack(shellState.notices, Modifier.align(Alignment.BottomCenter))
     }
 }
 

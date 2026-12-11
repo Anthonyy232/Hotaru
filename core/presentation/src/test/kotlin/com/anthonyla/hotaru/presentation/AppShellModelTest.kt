@@ -118,6 +118,7 @@ class AppShellModelTest {
         val h = ApplicationHarness(backgroundScope)
         val shell = shell(h)
         shell.start()
+        shell.windowSeen(true)
         h.signedIn()
         runCurrent()
         fun notices() = shell.state.value.notices
@@ -255,6 +256,30 @@ class AppShellModelTest {
         runCurrent()
         assertNull(h.stage.state.value.playing)
         assertEquals("Can't play the next item", shell.state.value.notices.single().header)
+    }
+
+    @Test
+    fun `a notice raised as the cinema closes waits for the window to open before its time runs`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val shell = shell(h)
+        shell.start()
+        h.signedIn()
+        runCurrent()
+        h.playback.play(PlaybackRequest(Fixtures.episodes[0])).getOrThrow()
+        h.playback.setImmersive(true)
+        shell.windowSeen(false)
+        runCurrent()
+
+        h.fake.isOffline = true
+        h.players.last.state.value = PlayerState.Ended
+        advanceTimeBy(10.seconds); runCurrent()
+        assertEquals("Can't play the next item", shell.state.value.notices.single().header)
+
+        shell.windowSeen(true)
+        advanceTimeBy(5.seconds); runCurrent()
+        assertEquals(1, shell.state.value.notices.size)
+        advanceTimeBy(2.seconds); runCurrent()
+        assertTrue(shell.state.value.notices.isEmpty())
     }
 
     @Test
