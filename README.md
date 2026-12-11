@@ -43,13 +43,13 @@ Sign in by picking a user and entering the password, or with **Quick Connect**: 
 
 Home features one item to resume or play, then Continue Watching, Next Up and the latest additions to each library. Movies, shows, home videos, music videos, collections, playlists and mixed folders each get a tab; music, books, photos and live TV are not shown. Everything works with hands or controllers.
 
-Files play directly when the headset can decode them, and the server converts the rest. Styled ASS subtitles keep their fonts, positioning and animation. Intros, credits, recaps and previews can be skipped automatically, offered as a button, or left alone. Playback pauses when you take the headset off, progress is reported to the server, and other Jellyfin clients can cast to Hotaru.
+Files play directly when the headset can decode them, and the server converts the rest. Styled ASS subtitles keep their fonts, positioning and animation. Intros, credits, recaps and previews can be skipped automatically, offered as a button, or left alone. Playback pauses when you take the headset off, progress is reported to the server, and other Jellyfin clients can cast to Hotaru. The next episode starts after a short countdown you can skip or cancel, and after three in a row with no input Hotaru asks whether you are still watching.
 
 ## The cinema
 
-**Watch in immersive** moves what is playing from the window to the cinema without restarting it, and **Watch in window** brings it back. Grab the screen to move and resize it, and **Recenter** puts it back in front of you, tilted to face you when you are lying down.
+**Watch in immersive** moves what is playing from the window to the cinema without restarting it, and **Watch in window** brings it back. Grab the screen to move and resize it; it stays where you leave it for the next video, and **Recenter** puts it back in front of you, tilted to face you when you are lying down.
 
-The headset's boundary stays out of the cinema, so in **Dark** nothing warns you before you walk into something. Side-by-side and top-and-bottom 3D plays in stereo. 180° and 360° videos surround you when `180`, `360`, `vr180` or `vr360` is in the file name or path.
+The headset's boundary stays out of the cinema, so in **Dark** nothing warns you before you walk into something. Side-by-side and top-and-bottom 3D plays in stereo. 180° and 360° videos surround you when the file name marks them, as with `vr180`, `360°` or `_180_sbs`, or has a plain `180` or `360` and the picture is square or twice as wide as it is tall. **Watch in window** shows one flat if it was not meant to surround you.
 
 ## Install
 

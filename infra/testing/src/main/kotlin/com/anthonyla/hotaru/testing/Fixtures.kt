@@ -88,8 +88,8 @@ object Fixtures {
         transcodingProtocol = if (directPlay) TranscodingProtocol.Http else TranscodingProtocol.Hls,
         streams = listOf(
             VideoStream(index = 0, width = 1920, height = 1080),
-            AudioStream(index = 1, displayTitle = "English - EAC3 5.1"),
-            AudioStream(index = 2, displayTitle = "French - AAC"),
+            AudioStream(index = 1, displayTitle = "English - EAC3 5.1", language = "eng"),
+            AudioStream(index = 2, displayTitle = "French - AAC", language = "fre"),
             SubtitleStream(
                 index = 3, language = "eng", delivery = SubtitleDelivery.External, displayTitle = "English",
                 deliveryUrl = OpaqueUrl("/Videos/${item.id.value}/src-${item.id.value}/Subtitles/3/0/Stream.srt"), deliveryFormat = TextSubtitleFormat.SubRip,

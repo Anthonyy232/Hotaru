@@ -22,10 +22,12 @@ import com.anthonyla.hotaru.domain.Episode
 import com.anthonyla.hotaru.domain.itemAfter
 import com.anthonyla.hotaru.domain.MediaItem
 import com.anthonyla.hotaru.domain.PlaybackPlan
+import com.anthonyla.hotaru.domain.Projection
 import com.anthonyla.hotaru.domain.SubtitleChoice
 import com.anthonyla.hotaru.domain.Ticks
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -41,7 +43,16 @@ import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+private val UP_NEXT_COUNTDOWN = 10.seconds
+private val COUNTDOWN_STEP = 1.seconds
+private const val UNATTENDED_AUTOPLAYS_BEFORE_ASKING = 3
+
+/** Without [startsIn], autoplay waits for the viewer to say they are still watching. */
+data class UpNext(val item: MediaItem, val startsIn: Duration?)
 
 data class PlaybackTuning(
     val speedMultiplier: Float = 1f,
@@ -69,6 +80,12 @@ class PlaybackCoordinator @Inject constructor(
 
     private val _nextFailed = MutableSharedFlow<AppError>(extraBufferCapacity = 1)
     val nextFailed: SharedFlow<AppError> = _nextFailed.asSharedFlow()
+
+    private val _upNext = MutableStateFlow<UpNext?>(null)
+    val upNext: StateFlow<UpNext?> = _upNext.asStateFlow()
+    private var upNextAnswer: CompletableDeferred<Boolean>? = null
+    private var unattendedAutoplays = 0
+    private var isViewerAway = false
 
     private val _tuning = MutableStateFlow(PlaybackTuning())
     val tuning: StateFlow<PlaybackTuning> = _tuning.asStateFlow()
@@ -101,6 +118,7 @@ class PlaybackCoordinator @Inject constructor(
     }
 
     suspend fun play(request: PlaybackRequest, queue: List<MediaItem> = emptyList()): Outcome<PlaySession> = mutex.withLock {
+        unattendedAutoplays = 0
         whileStarting {
             sessions.withSession { active ->
                 prepare(active, request).flatMap { plan ->
@@ -145,12 +163,13 @@ class PlaybackCoordinator @Inject constructor(
         isPausedByHeadsetRemoval = held
         endWatch = scope.launch {
             player.state.first { it is PlayerState.Ended }
-            advance { if (_current.value === session) playNext() }
+            advances.launch { autoplayAfter(session) }
         }
         return session.success()
     }
 
     fun setWorn(worn: Boolean) {
+        isViewerAway = !worn
         val player = _current.value?.player
         if (!worn) {
             if (player != null && player.state.value.let { it is PlayerState.Playing || it is PlayerState.Buffering || it is PlayerState.Loading }) {
@@ -172,6 +191,7 @@ class PlaybackCoordinator @Inject constructor(
     }
 
     fun resume() {
+        isViewerAway = false
         _current.value?.player?.play()
         isPausedByHeadsetRemoval = false
         if (isStarting) pendingStartPause = null
@@ -218,53 +238,111 @@ class PlaybackCoordinator @Inject constructor(
         }
     }
 
+    suspend fun replay(): Outcome<Unit> = mutex.withLock {
+        val session = _current.value ?: return@withLock Unit.success()
+        restart(session, session.selection.value ?: session.plan.selection, startAt = Ticks.ZERO)
+    }
+
     suspend fun retry(): Outcome<Unit> = mutex.withLock {
         val session = _current.value ?: return@withLock Unit.success()
         isPausedByHeadsetRemoval = false
         restart(session, session.selection.value ?: session.plan.selection)
     }
 
-    private suspend fun restart(session: PlaySession, selection: TrackSelection): Outcome<Unit> = whileStarting {
+    private suspend fun restart(
+        session: PlaySession,
+        selection: TrackSelection,
+        projection: Projection = session.plan.projection,
+        startAt: Ticks = session.player.position.value,
+    ): Outcome<Unit> = whileStarting {
         val plan = session.plan
         val request = PlaybackRequest(
             item = plan.item,
-            startAt = session.player.position.value,
+            startAt = startAt,
             audioStreamIndex = selection.audio,
             subtitles = selection.subtitle?.let(SubtitleChoice::Stream) ?: SubtitleChoice.Off,
+            projection = projection,
         )
         prepare(session.owner, request).flatMap { startPlan(it, session.owner, play = session.player.state.value !is PlayerState.Paused || isPausedByHeadsetRemoval) }.map { }
     }
 
-    fun next() = advance { playNext(requested = true) }
+    fun next() = advance {
+        val current = _current.value ?: return@advance
+        startingNext {
+            val next = when (val following = itemAfter(current.owner, current.plan.item)) {
+                is Outcome.Success -> following.value
+                is Outcome.Failure -> { following.logFailure(logger, TAG, "next item lookup"); null }
+            }
+            if (next != null) start(current, next)
+        }
+    }
 
     private fun advance(block: suspend () -> Unit) {
         advances.launch { mutex.withLock { block() } }
     }
 
-    private suspend fun playNext(requested: Boolean = false) {
-        val current = _current.value ?: return
-        val owner = current.owner
-        if (!requested && !settings.settings.value.isAutoplayEnabled) {
-            close()
-            return
-        }
-        _isStartingNext.value = true
-        try {
-            whileStarting {
-                val following = itemAfter(owner, current.plan.item)
-                if (requested && (following !is Outcome.Success || following.value == null)) {
-                    following.logFailure(logger, TAG, "next item lookup")
-                    return@whileStarting
-                }
-                stopCurrent()
-                following
-                    .flatMap { next -> if (next == null) null.success() else prepare(owner, PlaybackRequest(next, startAt = Ticks.ZERO)).flatMap { startPlan(it, owner) } }
-                    .onSuccess { if (it == null) close() }
-                    .onFailure { close(); _nextFailed.tryEmit(it) }
+    private suspend fun autoplayAfter(ended: PlaySession) {
+        val next = mutex.withLock {
+            if (_current.value !== ended) return
+            if (!settings.settings.value.isAutoplayEnabled) return finish()
+            when (val following = startingNext { itemAfter(ended.owner, ended.plan.item) }) {
+                is Outcome.Failure -> { close(); _nextFailed.tryEmit(following.error); return }
+                is Outcome.Success -> following.value ?: return finish()
             }
-        } finally {
-            _isStartingNext.value = false
         }
+        val isWanted = upNextChosen(next)
+        mutex.withLock {
+            if (_current.value !== ended) return
+            if (isWanted) startingNext { start(ended, next) } else finish()
+        }
+    }
+
+    private suspend fun upNextChosen(next: MediaItem): Boolean {
+        val answer = CompletableDeferred<Boolean>().also { upNextAnswer = it }
+        try {
+            if (unattendedAutoplays >= UNATTENDED_AUTOPLAYS_BEFORE_ASKING) {
+                _upNext.value = UpNext(next, startsIn = null)
+                return answer.await()
+            }
+            var left = UP_NEXT_COUNTDOWN
+            while (left > Duration.ZERO) {
+                _upNext.value = UpNext(next, left)
+                withTimeoutOrNull(COUNTDOWN_STEP) { answer.await() }?.let { return it }
+                if (!isViewerAway) left -= COUNTDOWN_STEP
+            }
+            unattendedAutoplays++
+            return true
+        } finally {
+            _upNext.value = null
+            upNextAnswer = null
+        }
+    }
+
+    fun answerUpNext(play: Boolean) {
+        viewerActed()
+        upNextAnswer?.complete(play)
+    }
+
+    fun viewerActed() {
+        unattendedAutoplays = 0
+    }
+
+    private suspend fun <T> startingNext(block: suspend () -> T): T {
+        _isStartingNext.value = true
+        return try { whileStarting(block) } finally { _isStartingNext.value = false }
+    }
+
+    private suspend fun start(current: PlaySession, next: MediaItem) {
+        val played = current.selection.value?.let { PlayedTracks(current.plan.source, it) }
+        stopCurrent()
+        prepare(current.owner, PlaybackRequest(next, startAt = Ticks.ZERO, tracksLike = played))
+            .flatMap { startPlan(it, current.owner) }
+            .onFailure { close(); _nextFailed.tryEmit(it) }
+    }
+
+    /** The cinema holds the last frame until the viewer leaves: closing it would drop someone lying in the dark into Home. */
+    private fun finish() {
+        if (!stage.state.value.isImmersive) close()
     }
 
     private suspend fun itemAfter(owner: ActiveSession, item: MediaItem): Outcome<MediaItem?> {
@@ -273,9 +351,14 @@ class PlaybackCoordinator @Inject constructor(
         return owner.connection.library.episodes(seriesId).map { it.itemAfter(item.id) }
     }
 
-    suspend fun setImmersive(immersive: Boolean) = mutex.withLock {
-        val plan = _current.value?.plan ?: return@withLock
-        if (!immersive && plan.needsImmersive) close() else stage.setImmersive(immersive)
+    suspend fun setImmersive(immersive: Boolean): Outcome<Unit> = mutex.withLock {
+        val session = _current.value ?: return@withLock Unit.success()
+        val plan = session.plan
+        when {
+            immersive || !plan.needsImmersive -> stage.setImmersive(immersive).success()
+            plan.canShowFlat -> restart(session, session.selection.value ?: plan.selection, Projection.Rectilinear).onSuccess { stage.setImmersive(false) }
+            else -> close().success()
+        }
     }
 
     suspend fun stop() {
@@ -290,6 +373,7 @@ class PlaybackCoordinator @Inject constructor(
     }
 
     private fun stopCurrent() {
+        upNextAnswer?.complete(false)
         endWatch?.cancel()
         stage.detachPlayer()
         _current.value?.stop()

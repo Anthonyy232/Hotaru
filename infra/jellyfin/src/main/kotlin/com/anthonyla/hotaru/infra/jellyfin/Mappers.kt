@@ -174,7 +174,7 @@ internal object Mappers {
             width = s.width, height = s.height,
         )
         MediaStreamType.AUDIO -> AudioStream(
-            index = s.index, displayTitle = s.displayTitle,
+            index = s.index, displayTitle = s.displayTitle, language = s.language,
         )
         MediaStreamType.SUBTITLE -> SubtitleStream(
             index = s.index, language = s.language, displayTitle = s.displayTitle,

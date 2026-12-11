@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -31,6 +32,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.Modifier
@@ -57,15 +59,19 @@ fun SeekBar(
     onScrub: (durationFraction: Float) -> Unit,
     onScrubEnd: () -> Unit,
     onSeek: (durationFraction: Float) -> Unit,
+    onHover: (durationFraction: Float?) -> Unit,
     buffered: Float,
     chapterFractions: List<Float>,
     bubble: String?,
+    bubbleAt: Float,
     preview: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val currentOnScrub by rememberUpdatedState(onScrub)
     val currentOnScrubEnd by rememberUpdatedState(onScrubEnd)
     val currentOnSeek by rememberUpdatedState(onSeek)
+    val currentOnHover by rememberUpdatedState(onHover)
+    DisposableEffect(Unit) { onDispose { currentOnHover(null) } }
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val hovered by interaction.collectIsHoveredAsState()
@@ -87,6 +93,17 @@ fun SeekBar(
                         Key.DirectionLeft -> { onSeek((progress - 0.02f).coerceIn(0f, 1f)); true }
                         Key.DirectionRight -> { onSeek((progress + 0.02f).coerceIn(0f, 1f)); true }
                         else -> false
+                    }
+                }
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            when (event.type) {
+                                PointerEventType.Enter, PointerEventType.Move -> currentOnHover(fractionAt(event.changes.first().position.x, size.width))
+                                PointerEventType.Exit -> currentOnHover(null)
+                            }
+                        }
                     }
                 }
                 .pointerInput(Unit) {
@@ -129,7 +146,7 @@ fun SeekBar(
                         val p = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0, maxHeight = Constraints.Infinity))
                         layout(constraints.maxWidth, constraints.maxHeight) {
                             val inset = TrackInset.toPx()
-                            val x = (inset + (constraints.maxWidth - 2 * inset) * progress - p.width / 2f).roundToInt().coerceIn(0, constraints.maxWidth - p.width)
+                            val x = (inset + (constraints.maxWidth - 2 * inset) * bubbleAt - p.width / 2f).roundToInt().coerceIn(0, constraints.maxWidth - p.width)
                             p.place(x, constraints.maxHeight / 2 - ThumbRadius.roundToPx() - p.height)
                         }
                     }

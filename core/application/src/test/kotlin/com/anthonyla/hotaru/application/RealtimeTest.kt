@@ -289,6 +289,7 @@ class RealtimeTest {
         h.fake.playbackInfoDelay = 1.seconds
         ended.state.value = PlayerState.Ended
         runCurrent()
+        advanceTimeBy(10.seconds); runCurrent()
         assertTrue(h.playback.isStartingNext.value)
 
         h.fake.events.emit(ServerEvent.Playstate(PlaystateCommand.Stop, null))

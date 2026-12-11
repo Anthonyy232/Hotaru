@@ -47,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.anthonyla.hotaru.domain.LibraryView
@@ -72,6 +73,8 @@ import com.anthonyla.hotaru.ui.kit.HotaruShapes
 import com.anthonyla.hotaru.ui.kit.libraryIcon
 import com.anthonyla.hotaru.ui.kit.ProvideWindowLayout
 import com.anthonyla.hotaru.ui.kit.selectableFill
+import com.anthonyla.hotaru.ui.kit.Spinner
+import com.meta.spatial.uiset.button.SecondaryButton
 import com.meta.spatial.uiset.theme.icons.regular.Home
 import com.meta.spatial.uiset.theme.icons.regular.Search
 import com.meta.spatial.uiset.theme.icons.regular.Settings
@@ -97,7 +100,7 @@ fun WindowContent(shell: AppShellModel, viewModels: ScreenViewModels, player: Pl
     ProvideWindowLayout {
         BrowseContent(shell, shellState.views, viewModels)
         if (state.stage.isInWindow) WindowPlayer(player, video)
-        NoticeStack(shellState.notices)
+        NoticeStack(shellState.notices) { shellState.starting?.let { StartingCard(it, shell::cancelStart) } }
     }
 }
 
@@ -191,13 +194,27 @@ private fun TabBar(views: List<LibraryView>, selected: Route?, onOpen: (Route) -
 }
 
 @Composable
-private fun NoticeStack(notices: List<ShellNotice>) {
-    Column(Modifier.fillMaxWidth().padding(top = HotaruDimens.xl), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(HotaruDimens.sm)) {
+internal fun NoticeStack(notices: List<ShellNotice>, modifier: Modifier = Modifier, leading: @Composable () -> Unit = {}) {
+    Column(modifier.fillMaxWidth().padding(top = HotaruDimens.xl), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(HotaruDimens.sm)) {
+        leading()
         notices.forEach { n ->
             Column(Modifier.widthIn(max = 640.dp).glass().padding(horizontal = HotaruDimens.xl, vertical = HotaruDimens.lg)) {
                 n.header?.let { Text(it, style = SpatialTheme.typography.body1Strong) }
                 Text(n.text, style = SpatialTheme.typography.body2, color = HotaruColors.TextSecondary)
             }
         }
+    }
+}
+
+@Composable
+private fun StartingCard(title: String, onCancel: () -> Unit) {
+    Row(
+        Modifier.widthIn(max = 640.dp).glass().padding(horizontal = HotaruDimens.xl, vertical = HotaruDimens.md),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(HotaruDimens.md),
+    ) {
+        Spinner()
+        Text("Starting $title", style = SpatialTheme.typography.body1Strong, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        SecondaryButton("Cancel", onCancel)
     }
 }

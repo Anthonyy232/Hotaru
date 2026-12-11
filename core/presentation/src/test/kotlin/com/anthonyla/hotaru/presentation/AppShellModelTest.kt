@@ -118,6 +118,7 @@ class AppShellModelTest {
         val h = ApplicationHarness(backgroundScope)
         val shell = shell(h)
         shell.start()
+        shell.windowSeen(true)
         h.signedIn()
         runCurrent()
         fun notices() = shell.state.value.notices
@@ -194,6 +195,36 @@ class AppShellModelTest {
     }
 
     @Test
+    fun `a play shows what is starting until it plays, and back or cancel drops it`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val shell = shell(h)
+        shell.backStack.push(Route.Search)
+        h.fake.playbackInfoDelay = 1.seconds
+        shell.handle(ScreenEffect.Play(Fixtures.auroraDrift))
+        runCurrent()
+        assertEquals("Aurora Drift", shell.state.value.starting)
+        advanceTimeBy(2.seconds); runCurrent()
+        assertNull(shell.state.value.starting)
+        h.playback.stop()
+
+        shell.handle(ScreenEffect.Play(Fixtures.neonTide))
+        runCurrent()
+        shell.back()
+        advanceTimeBy(2.seconds); runCurrent()
+        assertNull(shell.state.value.starting)
+        assertNull(h.playback.current.value)
+        assertEquals(2, shell.backStack.stack.value.size, "back dropped the start, not the screen")
+
+        shell.handle(ScreenEffect.Play(Fixtures.neonTide))
+        runCurrent()
+        shell.cancelStart()
+        advanceTimeBy(2.seconds); runCurrent()
+        assertNull(h.playback.current.value)
+        assertTrue(shell.state.value.notices.isEmpty())
+    }
+
+    @Test
     fun `a play while another starts is ignored`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
@@ -228,6 +259,30 @@ class AppShellModelTest {
     }
 
     @Test
+    fun `a notice raised as the cinema closes waits for the window to open before its time runs`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val shell = shell(h)
+        shell.start()
+        h.signedIn()
+        runCurrent()
+        h.playback.play(PlaybackRequest(Fixtures.episodes[0])).getOrThrow()
+        h.playback.setImmersive(true)
+        shell.windowSeen(false)
+        runCurrent()
+
+        h.fake.isOffline = true
+        h.players.last.state.value = PlayerState.Ended
+        advanceTimeBy(10.seconds); runCurrent()
+        assertEquals("Can't play the next item", shell.state.value.notices.single().header)
+
+        shell.windowSeen(true)
+        advanceTimeBy(5.seconds); runCurrent()
+        assertEquals(1, shell.state.value.notices.size)
+        advanceTimeBy(2.seconds); runCurrent()
+        assertTrue(shell.state.value.notices.isEmpty())
+    }
+
+    @Test
     fun `back pops the stack while browsing and stops the player in the window or in immersive`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
@@ -255,6 +310,24 @@ class AppShellModelTest {
         runCurrent()
         assertNull(h.stage.state.value.playing)
         assertTrue(h.players.last.isReleased)
+    }
+
+    @Test
+    fun `the window going out of sight pauses what plays in it until it is back, but leaves the cinema alone`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val shell = shell(h)
+        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        val player = h.players.last
+
+        shell.windowSeen(false)
+        assertEquals(PlayerState.Paused, player.state.value)
+        shell.windowSeen(true)
+        assertEquals(PlayerState.Playing, player.state.value)
+
+        h.playback.setImmersive(true)
+        shell.windowSeen(false)
+        assertEquals(PlayerState.Playing, player.state.value)
     }
 
     @Test
