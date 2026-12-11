@@ -370,7 +370,7 @@ class PlaybackCoordinator @Inject constructor(
         when {
             immersive && isFlatForced -> restart(session, selection, isFlatForced = false).onSuccess { stage.setImmersive(true) }
             immersive || !plan.needsImmersive -> stage.setImmersive(immersive).success()
-            plan.canShowFlat -> restart(session, selection, isFlatForced = true).onSuccess { stage.setImmersive(false) }
+            plan.canShowFlat -> restart(session, selection, isFlatForced = true).onSuccess { stage.setImmersive(false) }.onFailure { close() }
             else -> close().success()
         }
     }

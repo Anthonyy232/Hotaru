@@ -266,6 +266,23 @@ class PlaybackTest {
     }
 
     @Test
+    fun `a projected video the window can't restart flat closes instead of staying immersive`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.fake.playbackInfo = { item ->
+            PlaybackInfoResult.Playable(listOf(Fixtures.source(item, directPlay = true).copy(name = "Lagoon VR360")), PlaySessionId("ps"))
+        }
+        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        val projected = h.players.last
+
+        h.fake.isOffline = true
+        h.playback.setImmersive(false)
+        assertTrue(projected.isReleased)
+        assertNull(h.playback.current.value)
+        assertNull(h.stage.state.value.playing)
+    }
+
+    @Test
     fun `back in the cinema a video shown flat in the window gets its own projection again, and keeps it on restarts`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
