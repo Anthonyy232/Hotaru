@@ -44,11 +44,11 @@ class PanelActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        graph.shell.windowSeen(true)
+        graph.presence.windowShown(true)
     }
 
     override fun onStop() {
-        graph.shell.windowSeen(false)
+        graph.presence.windowShown(false)
         super.onStop()
     }
 

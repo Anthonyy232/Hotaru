@@ -1,6 +1,7 @@
 package com.anthonyla.hotaru.application.stage
 
 import com.anthonyla.hotaru.application.ports.MediaPlayer
+import com.anthonyla.hotaru.application.ports.ScreenPlacement
 import com.anthonyla.hotaru.application.ports.Settings
 import com.anthonyla.hotaru.application.ports.SettingsStore
 import com.anthonyla.hotaru.application.ports.VideoRenderTarget
@@ -24,6 +25,8 @@ class Stage @Inject constructor(private val settings: SettingsStore, scope: Coro
         settings.settings.value.let { StageState(playing = null, screenFor(it, StereoRules.DEFAULT_ASPECT), it.cinemaEnvironment) },
     )
     val state: StateFlow<StageState> = _state.asStateFlow()
+
+    val screenPlacement: ScreenPlacement? get() = settings.settings.value.cinemaScreenPlacement
 
     private var player: MediaPlayer? = null
     private var surface: VideoRenderTarget? = null

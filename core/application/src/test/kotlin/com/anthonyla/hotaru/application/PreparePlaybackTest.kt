@@ -3,6 +3,7 @@ package com.anthonyla.hotaru.application
 import com.anthonyla.hotaru.application.playback.PlayedTracks
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.playback.TrackSelection
+import com.anthonyla.hotaru.application.playback.ViewingChoice
 import com.anthonyla.hotaru.application.ports.AudioMode
 import com.anthonyla.hotaru.application.ports.PlaybackInfoResult
 import com.anthonyla.hotaru.application.ports.PlaybackRefusal
@@ -59,7 +60,7 @@ class PreparePlaybackTest {
         )
         suspend fun after(played: TrackSelection, offered: MediaSource = next): TrackSelection {
             h.fake.playbackInfo = { PlaybackInfoResult.Playable(listOf(offered), PlaySessionId("ps")) }
-            val plan = h.prepare(h.active, PlaybackRequest(Fixtures.neonTide, tracksLike = PlayedTracks(was, played))).getOrThrow()
+            val plan = h.prepare(h.active, PlaybackRequest(Fixtures.neonTide, choice = ViewingChoice(PlayedTracks(was, played)))).getOrThrow()
             return TrackSelection(plan.audioStreamIndex, plan.subtitleStreamIndex)
         }
 

@@ -12,6 +12,7 @@ import com.anthonyla.hotaru.application.playback.UpNext
 import com.anthonyla.hotaru.application.playback.seekBy
 import com.anthonyla.hotaru.application.ports.PlaybackFailure
 import com.anthonyla.hotaru.application.ports.PlayerState
+import com.anthonyla.hotaru.application.ports.ScreenPlacement
 import com.anthonyla.hotaru.application.ports.Settings
 import com.anthonyla.hotaru.application.ports.SettingsStore
 import com.anthonyla.hotaru.application.stage.Stage
@@ -117,7 +118,7 @@ data class PlayerUiState(
     }
 
     val canWatchInImmersive: Boolean get() = stage.isInWindow
-    val canWatchInWindow: Boolean get() = stage.isImmersive && plan?.let { !it.needsImmersive || it.canShowFlat } == true
+    val canWatchInWindow: Boolean get() = stage.isImmersive && plan?.canPlayInWindow == true
 
     val canAdjustCinema: Boolean get() = stage.isImmersive
     val canAdjustScreen: Boolean get() = canAdjustCinema && plan?.isFlat == true
@@ -182,11 +183,12 @@ sealed interface PlayerIntent {
     data class ResizeScreen(val fraction: Float) : PlayerIntent
     data class ScreenHeld(val isHeld: Boolean) : PlayerIntent
     data class ScreenResized(val widthMeters: Float) : PlayerIntent
+    data class ScreenMoved(val placement: ScreenPlacement) : PlayerIntent
+    data object Recentered : PlayerIntent
     data class SetEnvironment(val environment: Environment) : PlayerIntent
     data object Stop : PlayerIntent
     data object WatchInImmersive : PlayerIntent
     data object ExitImmersive : PlayerIntent
-    data class ViewerPresent(val isPresent: Boolean) : PlayerIntent
 }
 
 @Singleton
@@ -207,12 +209,12 @@ class PlayerViewModel @Inject constructor(
             }
         }
         launch {
-            combine(playback.current, playback.isStartingNext) { session, starting -> session to (session == null && starting) }
+            combine(playback.current, playback.starting) { session, starting -> session to (session == null && starting != null) }
                 .distinctUntilChanged()
-                .collectLatest { (session, isStartingNext) ->
+                .collectLatest { (session, isStarting) ->
                     when {
                         session != null -> bind(session)
-                        isStartingNext -> update { it.copy(playerState = PlayerState.Loading) }
+                        isStarting -> update { it.copy(playerState = PlayerState.Loading) }
                         else -> update { it.copy(playerState = PlayerState.Idle) }
                     }
                 }
@@ -291,11 +293,12 @@ class PlayerViewModel @Inject constructor(
             is PlayerIntent.ResizeScreen -> setCinema { it.copy(cinemaScreenWidthMeters = ScreenGeometry.MIN_WIDTH_METERS + intent.fraction * SCREEN_WIDTH_SPAN) }
             is PlayerIntent.ScreenHeld -> update { it.copy(isScreenHeld = intent.isHeld) }
             is PlayerIntent.ScreenResized -> setCinema { it.copy(cinemaScreenWidthMeters = intent.widthMeters) }
+            is PlayerIntent.ScreenMoved -> setCinema { it.copy(cinemaScreenPlacement = intent.placement) }
+            PlayerIntent.Recentered -> setCinema { it.copy(cinemaScreenPlacement = null) }
             is PlayerIntent.SetEnvironment -> setCinema { it.copy(cinemaEnvironment = intent.environment) }
             PlayerIntent.Stop -> launch { playback.stop() }
             PlayerIntent.WatchInImmersive -> launch { playback.setImmersive(true) }
             PlayerIntent.ExitImmersive -> launch { playback.setImmersive(false).onFailure(::showRestartError) }
-            is PlayerIntent.ViewerPresent -> playback.setViewerPresent(intent.isPresent)
         }
     }
 
@@ -314,7 +317,7 @@ class PlayerViewModel @Inject constructor(
 }
 
 private val PlayerIntent.isFromViewer: Boolean
-    get() = this !is PlayerIntent.ViewerPresent && this !is PlayerIntent.LiftSubtitles && this !is PlayerIntent.HoverControls && this !is PlayerIntent.HoverSeekBar
+    get() = this !is PlayerIntent.LiftSubtitles && this !is PlayerIntent.HoverControls && this !is PlayerIntent.HoverSeekBar
 
 private val PlayerUiState.autoHides: Boolean
     get() = showControls && isPlaying && !showTrackPicker && !showCinemaSettings && scrubPosition == null && !isScreenHeld && !isControlsHovered

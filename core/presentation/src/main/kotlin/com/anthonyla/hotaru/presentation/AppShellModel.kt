@@ -2,14 +2,15 @@ package com.anthonyla.hotaru.presentation
 
 import com.anthonyla.hotaru.application.auth.RestoreSession
 import com.anthonyla.hotaru.application.library.LibraryViews
-import com.anthonyla.hotaru.application.onFailure
 import com.anthonyla.hotaru.application.playback.PlaybackCoordinator
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
+import com.anthonyla.hotaru.application.playback.StartCause
 import com.anthonyla.hotaru.application.realtime.RealtimeCoordinator
 import com.anthonyla.hotaru.application.realtime.RealtimeNotice
 import com.anthonyla.hotaru.application.session.SessionEvent
 import com.anthonyla.hotaru.application.session.SessionManager
 import com.anthonyla.hotaru.application.stage.Stage
+import com.anthonyla.hotaru.application.stage.ViewerPresence
 import com.anthonyla.hotaru.domain.DisplayTitles
 import com.anthonyla.hotaru.domain.LibraryView
 import com.anthonyla.hotaru.domain.Ticks
@@ -19,16 +20,14 @@ import jakarta.inject.Inject
 import jakarta.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.reflect.KClass
 import kotlin.time.Duration.Companion.seconds
 
@@ -52,15 +51,13 @@ class AppShellModel @Inject constructor(
     private val playback: PlaybackCoordinator,
     private val realtime: RealtimeCoordinator,
     private val stage: Stage,
+    private val presence: ViewerPresence,
     private val player: PlayerViewModel,
 ) {
     val backStack = BackStack(scope, Route.ServerPicker)
 
     private val _state = MutableStateFlow(ShellState())
     val state: StateFlow<ShellState> = _state.asStateFlow()
-    private var starting: Job? = null
-    private val isWindowSeen = MutableStateFlow(false)
-    private val isNoticeSeen = combine(isWindowSeen, stage.state) { window, s -> window || s.isImmersive }
 
     fun start() {
         scope.launch { restore() }
@@ -86,7 +83,6 @@ class AppShellModel @Inject constructor(
                     is RealtimeNotice.Message -> notice(n.header, n.text)
                     RealtimeNotice.ServerRestarting -> notice(null, "The server is restarting.")
                     RealtimeNotice.LibraryChanged -> Unit
-                    is RealtimeNotice.PlayFailed -> notice("Can't play", n.error.userMessage())
                 }
             }
         }
@@ -96,7 +92,12 @@ class AppShellModel @Inject constructor(
                 _state.update { it.copy(views = views) }
             }
         }
-        scope.launch { playback.nextFailed.collect { notice("Can't play the next item", it.userMessage()) } }
+        scope.launch {
+            playback.failures.collect { notice(if (it.cause == StartCause.Next) "Can't play the next item" else "Can't play", it.error.userMessage()) }
+        }
+        scope.launch {
+            playback.starting.collect { s -> _state.update { it.copy(starting = s?.takeIf { it.cause != StartCause.Next }?.item?.let(DisplayTitles::headline)) } }
+        }
     }
 
     fun handle(effect: ScreenEffect) {
@@ -104,22 +105,12 @@ class AppShellModel @Inject constructor(
             is ScreenEffect.OpenItem -> backStack.push(Route.Item(effect.id))
             is ScreenEffect.SignIn -> backStack.push(Route.SignIn(effect.server))
             is ScreenEffect.Play -> if (_state.value.starting == null) {
-                _state.update { it.copy(starting = DisplayTitles.headline(effect.item)) }
-                starting = scope.launch {
-                    try {
-                        playback.play(PlaybackRequest(effect.item, startAt = if (effect.isFromStart) Ticks.ZERO else null), effect.queue)
-                            .onFailure { notice("Can't play", it.userMessage()) }
-                    } finally {
-                        _state.update { it.copy(starting = null) }
-                    }
-                }
+                playback.play(PlaybackRequest(effect.item, startAt = if (effect.isFromStart) Ticks.ZERO else null), effect.queue)
             }
         }
     }
 
-    fun cancelStart() {
-        starting?.cancel()
-    }
+    fun cancelStart() = playback.cancelStart()
 
     inline fun <reified VM : ViewModel<*, *>> viewModel(entry: BackStackEntry, noinline create: (CoroutineScope) -> VM): VM =
         viewModel(entry, VM::class, create)
@@ -142,11 +133,6 @@ class AppShellModel @Inject constructor(
         if (stage.state.value.isImmersive) player.onIntent(PlayerIntent.ExitImmersive)
     }
 
-    fun windowSeen(isSeen: Boolean) {
-        isWindowSeen.value = isSeen
-        if (!stage.state.value.isImmersive) player.onIntent(PlayerIntent.ViewerPresent(isSeen))
-    }
-
     fun windowClosed() {
         if (!stage.state.value.isImmersive) player.onIntent(PlayerIntent.Stop)
     }
@@ -159,8 +145,7 @@ class AppShellModel @Inject constructor(
         val n = ShellNotice(header, text)
         _state.update { it.copy(notices = (it.notices + n).takeLast(MAX_NOTICES)) }
         scope.launch {
-            isNoticeSeen.first { it }
-            delay(NOTICE_LIFETIME)
+            do presence.isWatching.first { it } while (withTimeoutOrNull(NOTICE_LIFETIME) { presence.isWatching.first { !it } } != null)
             _state.update { st -> st.copy(notices = st.notices - n) }
         }
     }

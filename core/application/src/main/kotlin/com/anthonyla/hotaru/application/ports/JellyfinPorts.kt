@@ -83,6 +83,7 @@ interface LibraryGateway {
 }
 
 interface UserDataGateway {
+    suspend fun get(id: ItemId): Outcome<UserData>
     suspend fun setFavorite(id: ItemId, favorite: Boolean): Outcome<UserData>
     suspend fun setPlayed(id: ItemId, played: Boolean): Outcome<UserData>
 }

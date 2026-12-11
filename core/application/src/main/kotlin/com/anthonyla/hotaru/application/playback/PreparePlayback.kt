@@ -16,7 +16,6 @@ import com.anthonyla.hotaru.domain.MediaItem
 import com.anthonyla.hotaru.domain.MediaSource
 import com.anthonyla.hotaru.domain.PlaybackPlan
 import com.anthonyla.hotaru.domain.PlayMethod
-import com.anthonyla.hotaru.domain.Projection
 import com.anthonyla.hotaru.domain.ResumePolicy
 import com.anthonyla.hotaru.domain.StereoRules
 import com.anthonyla.hotaru.domain.SubtitleChoice
@@ -30,11 +29,12 @@ data class PlaybackRequest(
     val startAt: Ticks? = null,
     val audioStreamIndex: Int? = null,
     val subtitles: SubtitleChoice = SubtitleChoice.Default,
-    val tracksLike: PlayedTracks? = null,
-    val projection: Projection? = null,
+    val choice: ViewingChoice = ViewingChoice(),
 )
 
 data class PlayedTracks(val source: MediaSource, val selection: TrackSelection)
+
+data class ViewingChoice(val tracks: PlayedTracks? = null, val isFlat: Boolean = false)
 
 class PreparePlayback @Inject constructor(
     private val capabilitiesProvider: DeviceCapabilitiesProvider,
@@ -42,7 +42,7 @@ class PreparePlayback @Inject constructor(
 ) {
     suspend operator fun invoke(session: ActiveSession, request: PlaybackRequest): Outcome<PlaybackPlan> =
         prepare(session, request).flatMap { plan ->
-            val wanted = request.tracksLike?.let { plan.selectionLike(it) } ?: plan.selection
+            val wanted = request.choice.tracks?.let { plan.selectionLike(it) } ?: plan.selection
             if (wanted == plan.selection) plan.success()
             else prepare(session, request.copy(audioStreamIndex = wanted.audio, subtitles = wanted.subtitle?.let(SubtitleChoice::Stream) ?: SubtitleChoice.Off))
         }
@@ -106,7 +106,8 @@ class PreparePlayback @Inject constructor(
                 startAt = startAt,
                 playSessionId = info.playSessionId,
                 externalSubtitles = external,
-                projection = request.projection ?: StereoRules.projectionFor(source.name ?: item.name, source.videoStream?.width, source.videoStream?.height),
+                detectedProjection = StereoRules.projectionFor(source.name ?: item.name, source.videoStream?.width, source.videoStream?.height),
+                isFlatChosen = request.choice.isFlat,
             ).success()
         }
     }

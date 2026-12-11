@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.compose.runtime.Composable
 import com.anthonyla.hotaru.application.ports.Logger
 import com.anthonyla.hotaru.application.stage.Stage
+import com.anthonyla.hotaru.application.stage.ViewerPresence
 import com.anthonyla.hotaru.platform.quest.QuestSceneHost
 import com.anthonyla.hotaru.presentation.AppShellModel
 import com.anthonyla.hotaru.presentation.player.PlayerViewModel
@@ -17,6 +18,7 @@ import com.anthonyla.hotaru.ui.screens.CinemaStatusSize
 class ImmersiveActivity : QuestSceneHost() {
     private val graph get() = (application as HotaruApp).graph
     override val stage: Stage get() = graph.stage
+    override val viewer: ViewerPresence get() = graph.presence
     override val player: PlayerViewModel get() = graph.player
     override val shell: AppShellModel get() = graph.shell
     override val logger: Logger get() = graph.logger

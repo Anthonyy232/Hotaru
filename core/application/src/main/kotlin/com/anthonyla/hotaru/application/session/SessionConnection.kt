@@ -41,6 +41,7 @@ internal class SessionConnection(
     }
 
     override val userData = object : UserDataGateway {
+        override suspend fun get(id: ItemId) = request { connection.userData.get(id) }
         override suspend fun setFavorite(id: ItemId, favorite: Boolean) = request { connection.userData.setFavorite(id, favorite) }
         override suspend fun setPlayed(id: ItemId, played: Boolean) = request { connection.userData.setPlayed(id, played) }
     }

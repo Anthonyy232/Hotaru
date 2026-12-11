@@ -206,7 +206,7 @@ internal fun NoticeStack(notices: List<ShellNotice>, modifier: Modifier = Modifi
 }
 
 @Composable
-private fun StartingCard(title: String, onCancel: () -> Unit) {
+internal fun StartingCard(title: String, onCancel: () -> Unit) {
     Row(
         Modifier.widthIn(max = 640.dp).glass().padding(horizontal = HotaruDimens.xl, vertical = HotaruDimens.md),
         verticalAlignment = Alignment.CenterVertically,

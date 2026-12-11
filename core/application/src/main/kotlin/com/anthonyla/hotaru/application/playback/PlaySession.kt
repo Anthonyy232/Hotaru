@@ -1,6 +1,7 @@
 package com.anthonyla.hotaru.application.playback
 
 import com.anthonyla.hotaru.application.logFailure
+import com.anthonyla.hotaru.application.onSuccess
 import com.anthonyla.hotaru.application.ports.Logger
 import com.anthonyla.hotaru.application.ports.MediaPlayer
 import com.anthonyla.hotaru.application.ports.PlaybackReport
@@ -20,7 +21,6 @@ import com.anthonyla.hotaru.domain.PlaybackPlan
 import com.anthonyla.hotaru.domain.SubtitleStream
 import com.anthonyla.hotaru.domain.Ticks
 import com.anthonyla.hotaru.domain.Trickplay
-import com.anthonyla.hotaru.domain.UserData
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -71,7 +71,6 @@ class PlaySession(
     val plan: PlaybackPlan,
     val player: MediaPlayer,
     internal val owner: ActiveSession,
-    private val activeSession: StateFlow<ActiveSession?>,
     private val tuning: StateFlow<PlaybackTuning>,
     private val settings: SettingsStore,
     private val userDataEvents: UserDataEvents,
@@ -143,17 +142,13 @@ class PlaySession(
     fun stop() {
         job.cancel()
         val last = report(player.position.value, paused = true)
-        val stopped = stoppedUserData(isEnded = player.state.value is PlayerState.Ended, last.position)
         player.release()
         if (hasStarted) scope.launch {
             gateway.reportStopped(last).logFailure(logger, TAG, "report stopped")
-            if (activeSession.value === owner) userDataEvents.publish(owner.server.id, mapOf(plan.item.id to stopped))
+            owner.connection.userData.get(plan.item.id)
+                .onSuccess { userDataEvents.publish(owner, mapOf(plan.item.id to it)) }
+                .logFailure(logger, TAG, "user data after stop")
         }
-    }
-
-    private fun stoppedUserData(isEnded: Boolean, position: Ticks): UserData {
-        val data = plan.item.userData ?: UserData()
-        return if (isEnded) data.copy(isPlayed = true, resumePosition = null) else data.copy(resumePosition = position)
     }
 
     private suspend fun reportingLoop() {

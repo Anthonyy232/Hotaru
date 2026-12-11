@@ -51,8 +51,12 @@ data class Settings(
     val subtitleSize: SubtitleSize = SubtitleSize.Medium,
     val librarySort: LibrarySort = LibrarySort.Name,
     val cinemaScreenWidthMeters: Float = 4.0f,
+    val cinemaScreenPlacement: ScreenPlacement? = null,
     val cinemaEnvironment: Environment = Environment.Passthrough,
 )
+
+@Serializable
+data class ScreenPlacement(val x: Float, val y: Float, val z: Float, val qw: Float, val qx: Float, val qy: Float, val qz: Float)
 
 interface SecureStore {
     suspend fun read(key: String): String?
