@@ -194,6 +194,36 @@ class AppShellModelTest {
     }
 
     @Test
+    fun `a play shows what is starting until it plays, and back or cancel drops it`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val shell = shell(h)
+        shell.backStack.push(Route.Search)
+        h.fake.playbackInfoDelay = 1.seconds
+        shell.handle(ScreenEffect.Play(Fixtures.auroraDrift))
+        runCurrent()
+        assertEquals("Aurora Drift", shell.state.value.starting)
+        advanceTimeBy(2.seconds); runCurrent()
+        assertNull(shell.state.value.starting)
+        h.playback.stop()
+
+        shell.handle(ScreenEffect.Play(Fixtures.neonTide))
+        runCurrent()
+        shell.back()
+        advanceTimeBy(2.seconds); runCurrent()
+        assertNull(shell.state.value.starting)
+        assertNull(h.playback.current.value)
+        assertEquals(2, shell.backStack.stack.value.size, "back dropped the start, not the screen")
+
+        shell.handle(ScreenEffect.Play(Fixtures.neonTide))
+        runCurrent()
+        shell.cancelStart()
+        advanceTimeBy(2.seconds); runCurrent()
+        assertNull(h.playback.current.value)
+        assertTrue(shell.state.value.notices.isEmpty())
+    }
+
+    @Test
     fun `a play while another starts is ignored`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()

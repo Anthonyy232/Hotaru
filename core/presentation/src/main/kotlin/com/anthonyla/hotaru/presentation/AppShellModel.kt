@@ -10,6 +10,7 @@ import com.anthonyla.hotaru.application.realtime.RealtimeNotice
 import com.anthonyla.hotaru.application.session.SessionEvent
 import com.anthonyla.hotaru.application.session.SessionManager
 import com.anthonyla.hotaru.application.stage.Stage
+import com.anthonyla.hotaru.domain.DisplayTitles
 import com.anthonyla.hotaru.domain.LibraryView
 import com.anthonyla.hotaru.domain.Ticks
 import com.anthonyla.hotaru.presentation.player.PlayerIntent
@@ -34,7 +35,11 @@ private val NOTICE_LIFETIME = 6.seconds
 
 data class ShellNotice(val header: String?, val text: String)
 
-data class ShellState(val notices: List<ShellNotice> = emptyList(), val views: List<LibraryView> = emptyList())
+data class ShellState(
+    val notices: List<ShellNotice> = emptyList(),
+    val views: List<LibraryView> = emptyList(),
+    val starting: String? = null,
+)
 
 @Singleton
 class AppShellModel @Inject constructor(
@@ -88,11 +93,22 @@ class AppShellModel @Inject constructor(
         when (effect) {
             is ScreenEffect.OpenItem -> backStack.push(Route.Item(effect.id))
             is ScreenEffect.SignIn -> backStack.push(Route.SignIn(effect.server))
-            is ScreenEffect.Play -> if (starting?.isActive != true) starting = scope.launch {
-                playback.play(PlaybackRequest(effect.item, startAt = if (effect.isFromStart) Ticks.ZERO else null), effect.queue)
-                    .onFailure { notice("Can't play", it.userMessage()) }
+            is ScreenEffect.Play -> if (_state.value.starting == null) {
+                _state.update { it.copy(starting = DisplayTitles.headline(effect.item)) }
+                starting = scope.launch {
+                    try {
+                        playback.play(PlaybackRequest(effect.item, startAt = if (effect.isFromStart) Ticks.ZERO else null), effect.queue)
+                            .onFailure { notice("Can't play", it.userMessage()) }
+                    } finally {
+                        _state.update { it.copy(starting = null) }
+                    }
+                }
             }
         }
+    }
+
+    fun cancelStart() {
+        starting?.cancel()
     }
 
     inline fun <reified VM : ViewModel<*, *>> viewModel(entry: BackStackEntry, noinline create: (CoroutineScope) -> VM): VM =
@@ -105,7 +121,11 @@ class AppShellModel @Inject constructor(
         }
 
     fun back() {
-        if (stage.state.value.playing == null) backStack.pop() else player.onIntent(PlayerIntent.Back)
+        when {
+            _state.value.starting != null -> cancelStart()
+            stage.state.value.playing == null -> backStack.pop()
+            else -> player.onIntent(PlayerIntent.Back)
+        }
     }
 
     fun windowOpened() {
