@@ -19,7 +19,9 @@ import com.anthonyla.hotaru.domain.Ticks
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -86,9 +88,9 @@ class RealtimeCoordinator @Inject constructor(
         }
     }
 
-    private suspend fun run(active: ActiveSession) {
+    private suspend fun run(active: ActiveSession) = coroutineScope {
         val realtime = active.connection.realtime
-        realtime.postCapabilities().logFailure(logger, TAG, "capabilities post")
+        var announcing: Job? = null
 
         realtime.events.onCompletion { _isConnected.value = false }.collect { event ->
             when (event) {
@@ -106,9 +108,14 @@ class RealtimeCoordinator @Inject constructor(
                 is ServerEvent.Volume -> playback.setVolume(volumeAfter(event.command, playback.tuning.value.volumeFraction))
                 ServerEvent.ServerStopping -> _notices.emit(RealtimeNotice.ServerRestarting)
                 is ServerEvent.Connection -> {
-                    // The cache stays fresh only through change events, and those sent while the socket was down are lost.
-                    if (event.isConnected) cache.forget(active.server.id, active.account.userId)
                     _isConnected.value = event.isConnected
+                    announcing?.cancel()
+                    if (event.isConnected) {
+                        // The cache stays fresh only through change events, and those sent while the socket was down are lost.
+                        cache.forget(active.server.id, active.account.userId)
+                        // Casting needs them on the socket's session, which a server restart or a long drop starts afresh.
+                        announcing = launch { retryWhileConnected { realtime.postCapabilities() }.logFailure(logger, TAG, "capabilities post") }
+                    }
                 }
             }
         }

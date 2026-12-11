@@ -426,6 +426,27 @@ class RealtimeTest {
     }
 
     @Test
+    fun `capabilities are posted on every connect, and retried while the socket stays up`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        runCurrent()
+        suspend fun socket(up: Boolean) { h.fake.events.emit(ServerEvent.Connection(up)); runCurrent() }
+
+        socket(up = true)
+        assertEquals(1, h.fake.capabilityPosts)
+        socket(up = false)
+        socket(up = true)
+        assertEquals(2, h.fake.capabilityPosts)
+
+        h.fake.isOffline = true
+        socket(up = false)
+        socket(up = true)
+        h.fake.isOffline = false
+        advanceTimeBy(1.seconds); runCurrent()
+        assertEquals(3, h.fake.capabilityPosts)
+    }
+
+    @Test
     fun `a rejected capability post ends the session`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val server = h.signedIn()
@@ -434,6 +455,8 @@ class RealtimeTest {
         h.fake.validTokens.clear()
 
         h.sessions.restore(server, account).getOrThrow()
+        runCurrent()
+        h.fake.events.emit(ServerEvent.Connection(isConnected = true))
         runCurrent()
 
         assertNull(h.sessions.active.value)

@@ -68,6 +68,7 @@ class FakeServer {
     val validTokens = mutableSetOf<String>()
     val reports = mutableListOf<Pair<String, PlaybackReport>>()
     val pings = mutableListOf<PlaySessionId>()
+    var capabilityPosts = 0
     val events = MutableSharedFlow<ServerEvent>(extraBufferCapacity = 32)
     var supportsDirectPlay = true
     var playbackInfo: (MediaItem) -> PlaybackInfoResult = { item ->
@@ -219,7 +220,7 @@ private class FakeServerConnection(
 
     override val realtime: RealtimeGateway = object : RealtimeGateway {
         override val events: Flow<ServerEvent> get() = fake.events
-        override suspend fun postCapabilities(): Outcome<Unit> = authed { }
+        override suspend fun postCapabilities(): Outcome<Unit> = authed { fake.capabilityPosts++ }
     }
 
     override val images: ImageUrlResolver = ImageUrlResolver { ref, _ -> "$baseUrl/Items/${ref.itemId.value}/Images/${ref.type}?tag=${ref.tag}" }
