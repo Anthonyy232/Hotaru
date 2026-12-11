@@ -266,6 +266,30 @@ class PlaybackTest {
     }
 
     @Test
+    fun `back in the cinema a video shown flat in the window gets its own projection again, and keeps it on restarts`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.fake.playbackInfo = { item ->
+            PlaybackInfoResult.Playable(listOf(Fixtures.source(item, directPlay = true).copy(name = "Lagoon VR360")), PlaySessionId("ps"))
+        }
+        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        h.playback.setImmersive(false).getOrThrow()
+        val flat = h.players.last
+        flat.seekTo(42.minutes.ticks)
+
+        h.playback.setImmersive(true).getOrThrow()
+        val projected = h.players.last
+        assertTrue(flat.isReleased)
+        assertEquals(Projection.Equirect360, projected.plan.projection)
+        assertEquals(42.minutes.ticks, projected.plan.startAt)
+        assertEquals(true, h.stage.state.value.playing?.isImmersive)
+
+        h.playback.retry().getOrThrow()
+        assertEquals(Projection.Equirect360, h.players.last.plan.projection)
+        assertEquals(true, h.stage.state.value.playing?.isImmersive)
+    }
+
+    @Test
     fun `paused server streams are pinged so the transcode stays alive`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()

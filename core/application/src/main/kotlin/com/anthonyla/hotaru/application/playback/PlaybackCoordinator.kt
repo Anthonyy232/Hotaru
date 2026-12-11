@@ -103,6 +103,7 @@ class PlaybackCoordinator @Inject constructor(
     private var isStarting = false
     private var pendingStartPause: StartPauseCause? = null
     private var isPausedByViewerLeaving = false
+    private var isFlatForced = false
 
     private enum class StartPauseCause { ViewerLeft, ViewerPaused }
 
@@ -140,7 +141,12 @@ class PlaybackCoordinator @Inject constructor(
         return try { block() } finally { isStarting = false; pendingStartPause = null }
     }
 
-    private suspend fun startPlan(plan: PlaybackPlan, active: ActiveSession, play: Boolean = true): Outcome<PlaySession> {
+    private suspend fun startPlan(
+        plan: PlaybackPlan,
+        active: ActiveSession,
+        play: Boolean = true,
+        isFlatForced: Boolean = false,
+    ): Outcome<PlaySession> {
         val held = play && (isPausedByViewerLeaving || pendingStartPause == StartPauseCause.ViewerLeft)
         val paused = !play || held || pendingStartPause == StartPauseCause.ViewerPaused
         stopCurrent()
@@ -164,6 +170,7 @@ class PlaybackCoordinator @Inject constructor(
         if (!paused) player.play()
         stage.show(plan, player)
         _current.value = session
+        this.isFlatForced = isFlatForced
         isPausedByViewerLeaving = held
         endWatch = scope.launch {
             player.state.first { it is PlayerState.Ended }
@@ -256,8 +263,8 @@ class PlaybackCoordinator @Inject constructor(
     private suspend fun restart(
         session: PlaySession,
         selection: TrackSelection,
-        projection: Projection = session.plan.projection,
         startAt: Ticks = session.player.position.value,
+        isFlatForced: Boolean = this.isFlatForced,
     ): Outcome<Unit> = whileStarting {
         val plan = session.plan
         val request = PlaybackRequest(
@@ -265,9 +272,11 @@ class PlaybackCoordinator @Inject constructor(
             startAt = startAt,
             audioStreamIndex = selection.audio,
             subtitles = selection.subtitle?.let(SubtitleChoice::Stream) ?: SubtitleChoice.Off,
-            projection = projection,
+            projection = Projection.Rectilinear.takeIf { isFlatForced },
         )
-        prepare(session.owner, request).flatMap { startPlan(it, session.owner, play = session.player.state.value !is PlayerState.Paused || isPausedByViewerLeaving) }.map { }
+        prepare(session.owner, request).flatMap {
+            startPlan(it, session.owner, play = session.player.state.value !is PlayerState.Paused || isPausedByViewerLeaving, isFlatForced)
+        }.map { }
     }
 
     fun next() = advance {
@@ -357,9 +366,11 @@ class PlaybackCoordinator @Inject constructor(
     suspend fun setImmersive(immersive: Boolean): Outcome<Unit> = mutex.withLock {
         val session = _current.value ?: return@withLock Unit.success()
         val plan = session.plan
+        val selection = session.selection.value ?: plan.selection
         when {
+            immersive && isFlatForced -> restart(session, selection, isFlatForced = false).onSuccess { stage.setImmersive(true) }
             immersive || !plan.needsImmersive -> stage.setImmersive(immersive).success()
-            plan.canShowFlat -> restart(session, session.selection.value ?: plan.selection, Projection.Rectilinear).onSuccess { stage.setImmersive(false) }
+            plan.canShowFlat -> restart(session, selection, isFlatForced = true).onSuccess { stage.setImmersive(false) }
             else -> close().success()
         }
     }
