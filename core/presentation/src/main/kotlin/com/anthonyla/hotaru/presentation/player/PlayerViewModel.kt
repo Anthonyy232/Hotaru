@@ -97,9 +97,13 @@ data class PlayerUiState(
     val skipSegmentLabel: String? get() = activeSegment?.let { "Skip " + segmentName(it.kind) }
 
     val upNextTitle: String? get() = upNext?.item?.let { item -> (item as? Episode)?.let(DisplayTitles::episodeTitle) ?: item.name }
-    val upNextPrompt: String? get() = upNext?.let { u -> u.startsIn?.let { "Up next in ${it.inWholeSeconds} s" } ?: "Are you still watching?" }
-    val upNextPlayLabel: String get() = if (upNext?.startsIn == null) "Keep watching" else "Play now"
-    val upNextCancelLabel: String get() = if (upNext?.startsIn == null) "Stop" else "Cancel"
+    val upNextPrompt: String? get() = when (upNext) {
+        is UpNext.Countdown -> "Up next in ${upNext.startsIn.inWholeSeconds} s"
+        is UpNext.StillWatching -> "Are you still watching?"
+        null -> null
+    }
+    val upNextPlayLabel: String get() = if (upNext is UpNext.Countdown) "Play now" else "Keep watching"
+    val upNextCancelLabel: String get() = if (upNext is UpNext.Countdown) "Cancel" else "Stop"
 
     val audioOptions: List<TrackOption> get() {
         val selected = selectedTracks ?: return emptyList()
@@ -182,7 +186,7 @@ sealed interface PlayerIntent {
     data object Stop : PlayerIntent
     data object WatchInImmersive : PlayerIntent
     data object ExitImmersive : PlayerIntent
-    data class HeadsetWorn(val isWorn: Boolean) : PlayerIntent
+    data class ViewerPresent(val isPresent: Boolean) : PlayerIntent
 }
 
 @Singleton
@@ -291,7 +295,7 @@ class PlayerViewModel @Inject constructor(
             PlayerIntent.Stop -> launch { playback.stop() }
             PlayerIntent.WatchInImmersive -> launch { playback.setImmersive(true) }
             PlayerIntent.ExitImmersive -> launch { playback.setImmersive(false).onFailure(::showRestartError) }
-            is PlayerIntent.HeadsetWorn -> playback.setWorn(intent.isWorn)
+            is PlayerIntent.ViewerPresent -> playback.setViewerPresent(intent.isPresent)
         }
     }
 
@@ -310,7 +314,7 @@ class PlayerViewModel @Inject constructor(
 }
 
 private val PlayerIntent.isFromViewer: Boolean
-    get() = this !is PlayerIntent.HeadsetWorn && this !is PlayerIntent.LiftSubtitles && this !is PlayerIntent.HoverControls && this !is PlayerIntent.HoverSeekBar
+    get() = this !is PlayerIntent.ViewerPresent && this !is PlayerIntent.LiftSubtitles && this !is PlayerIntent.HoverControls && this !is PlayerIntent.HoverSeekBar
 
 private val PlayerUiState.autoHides: Boolean
     get() = showControls && isPlaying && !showTrackPicker && !showCinemaSettings && scrubPosition == null && !isScreenHeld && !isControlsHovered

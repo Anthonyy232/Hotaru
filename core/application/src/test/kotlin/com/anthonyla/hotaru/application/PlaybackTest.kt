@@ -553,19 +553,19 @@ class PlaybackTest {
         h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
         val player = h.players.last
 
-        h.playback.setWorn(false)
+        h.playback.setViewerPresent(false)
         assertIs<PlayerState.Paused>(player.state.value)
-        h.playback.setWorn(true)
+        h.playback.setViewerPresent(true)
         assertIs<PlayerState.Playing>(player.state.value)
 
         h.playback.pause()
-        h.playback.setWorn(false)
-        h.playback.setWorn(true)
+        h.playback.setViewerPresent(false)
+        h.playback.setViewerPresent(true)
         assertIs<PlayerState.Paused>(player.state.value)
 
         player.state.value = PlayerState.Buffering
-        h.playback.setWorn(false)
-        h.playback.setWorn(true)
+        h.playback.setViewerPresent(false)
+        h.playback.setViewerPresent(true)
         assertIs<PlayerState.Playing>(player.state.value)
     }
 
@@ -580,13 +580,13 @@ class PlaybackTest {
         runCurrent()
         advanceTimeBy(10.seconds); runCurrent()
 
-        h.playback.setWorn(false)
+        h.playback.setViewerPresent(false)
         advanceTimeBy(1.seconds); runCurrent()
         val next = h.players.last
         assertEquals(e1.id, next.plan.item.id)
         assertIs<PlayerState.Loading>(next.state.value, "never told to play")
 
-        h.playback.setWorn(true)
+        h.playback.setViewerPresent(true)
         assertIs<PlayerState.Playing>(next.state.value)
     }
 
@@ -595,7 +595,7 @@ class PlaybackTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         h.playback.play(PlaybackRequest(Fixtures.episodes[0])).getOrThrow()
-        h.playback.setWorn(false)
+        h.playback.setViewerPresent(false)
         h.playback.resume()
 
         h.players.last.state.value = PlayerState.Ended
@@ -610,7 +610,7 @@ class PlaybackTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         h.playback.play(PlaybackRequest(Fixtures.episodes[0])).getOrThrow()
-        h.playback.setWorn(false)
+        h.playback.setViewerPresent(false)
         h.playback.stop()
 
         h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
@@ -623,12 +623,12 @@ class PlaybackTest {
         h.signedIn()
         h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
         val player = h.players.last
-        h.playback.setWorn(false)
+        h.playback.setViewerPresent(false)
         h.fake.isOffline = true
         assertIs<Outcome.Failure>(h.playback.play(PlaybackRequest(Fixtures.neonTide)))
         h.fake.isOffline = false
 
-        h.playback.setWorn(true)
+        h.playback.setViewerPresent(true)
         assertIs<PlayerState.Playing>(player.state.value)
     }
 
@@ -637,7 +637,7 @@ class PlaybackTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
-        h.playback.setWorn(false)
+        h.playback.setViewerPresent(false)
         h.players.last.state.value = PlayerState.Error(PlaybackFailure.Network)
 
         h.playback.retry().getOrThrow()
@@ -649,10 +649,10 @@ class PlaybackTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
-        h.playback.setWorn(false)
+        h.playback.setViewerPresent(false)
         h.playback.pause()
 
-        h.playback.setWorn(true)
+        h.playback.setViewerPresent(true)
         assertIs<PlayerState.Paused>(h.players.last.state.value)
     }
 
@@ -662,13 +662,13 @@ class PlaybackTest {
         h.signedIn()
         h.fake.supportsDirectPlay = false
         h.playback.play(PlaybackRequest(Fixtures.neonTide)).getOrThrow()
-        h.playback.setWorn(false)
+        h.playback.setViewerPresent(false)
         h.playback.selectAudio(2).getOrThrow()
         val restarted = h.players.last
         assertEquals(2, restarted.plan.audioStreamIndex)
         assertIs<PlayerState.Loading>(restarted.state.value, "never told to play")
 
-        h.playback.setWorn(true)
+        h.playback.setViewerPresent(true)
         assertIs<PlayerState.Playing>(restarted.state.value)
     }
 
@@ -687,13 +687,13 @@ class PlaybackTest {
 
     @Test
     fun `a pause while the next episode loads outlasts the headset coming off and back on`() = runTest {
-        val next = nextEpisodeAfter { it.playback.pause(); it.playback.setWorn(false); it.playback.setWorn(true) }
+        val next = nextEpisodeAfter { it.playback.pause(); it.playback.setViewerPresent(false); it.playback.setViewerPresent(true) }
         assertIs<PlayerState.Loading>(next.state.value, "never told to play")
     }
 
     @Test
     fun `the headset back on before the next episode starts lets it play`() = runTest {
-        val next = nextEpisodeAfter { it.playback.setWorn(false); it.playback.setWorn(true) }
+        val next = nextEpisodeAfter { it.playback.setViewerPresent(false); it.playback.setViewerPresent(true) }
         assertIs<PlayerState.Playing>(next.state.value)
     }
 
@@ -710,15 +710,15 @@ class PlaybackTest {
         h.playback.play(PlaybackRequest(Fixtures.episodes[0])).getOrThrow()
         h.players.last.state.value = PlayerState.Ended
         runCurrent()
-        assertEquals(UpNext(Fixtures.episodes[1], 10.seconds), h.playback.upNext.value)
+        assertEquals(UpNext.Countdown(Fixtures.episodes[1], 10.seconds), h.playback.upNext.value)
 
         advanceTimeBy(3.seconds); runCurrent()
-        h.playback.setWorn(false)
+        h.playback.setViewerPresent(false)
         advanceTimeBy(1.minutes); runCurrent()
         assertEquals(Fixtures.episodes[0].id, h.players.last.plan.item.id)
-        assertEquals(7.seconds, h.playback.upNext.value?.startsIn)
+        assertEquals(UpNext.Countdown(Fixtures.episodes[1], 7.seconds), h.playback.upNext.value)
 
-        h.playback.setWorn(true)
+        h.playback.setViewerPresent(true)
         advanceTimeBy(7.seconds); runCurrent()
         assertNull(h.playback.upNext.value)
         assertEquals(Fixtures.episodes[1].id, h.players.last.plan.item.id)
@@ -776,7 +776,7 @@ class PlaybackTest {
 
         h.players.last.state.value = PlayerState.Ended
         advanceTimeBy(1.minutes); runCurrent()
-        assertEquals(UpNext(Fixtures.glassOrbit3D, startsIn = null), h.playback.upNext.value)
+        assertEquals(UpNext.StillWatching(Fixtures.glassOrbit3D), h.playback.upNext.value)
         assertEquals(Fixtures.neonTide.id, h.players.last.plan.item.id)
 
         h.playback.answerUpNext(play = true)
@@ -796,9 +796,9 @@ class PlaybackTest {
         h.playback.next(); runCurrent()
         assertTrue(h.playback.isStartingNext.value)
 
-        h.playback.setWorn(false)
+        h.playback.setViewerPresent(false)
         advanceTimeBy(1.seconds); runCurrent()
-        h.playback.setWorn(true)
+        h.playback.setViewerPresent(true)
         assertSame(player, h.players.last)
         assertIs<PlayerState.Paused>(player.state.value)
     }

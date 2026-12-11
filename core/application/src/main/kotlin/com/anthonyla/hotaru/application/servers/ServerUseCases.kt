@@ -32,7 +32,7 @@ class AddServer @Inject constructor(private val connections: ServerConnectionFac
                     is Outcome.Failure -> failures += result.error
                 }
             }
-            failures.maxBy { it.telling }.failure()
+            failures.maxBy { it.usefulnessToShow }.failure()
         }
         return found.map { (address, info) -> Server(id = info.id, name = info.name, baseUrl = address, lastSeen = clock.now()).also { servers.upsert(it) } }
     }
@@ -41,7 +41,7 @@ class AddServer @Inject constructor(private val connections: ServerConnectionFac
         if (info.version < ServerVersion.MINIMUM_SUPPORTED) AppError.ServerIncompatible(info.version).failure() else (candidate.trimEnd('/') to info).success()
     }
 
-    private val AppError.telling: Int get() = when (this) {
+    private val AppError.usefulnessToShow: Int get() = when (this) {
         is AppError.ServerIncompatible -> 3
         AppError.UntrustedCertificate -> 2
         AppError.NotJellyfin -> 1
@@ -58,7 +58,9 @@ class RelocateServer @Inject constructor(private val connections: ServerConnecti
             val atFound = async { connections.publicServer(found).info() }
             atSaved.await() to atFound.await()
         }
-        if (atSaved.getOrNull()?.id == server.id || atFound.getOrNull()?.id != server.id) return server
+        val stillAnswersAtSavedAddress = atSaved.getOrNull()?.id == server.id
+        val foundAddressIsSameServer = atFound.getOrNull()?.id == server.id
+        if (stillAnswersAtSavedAddress || !foundAddressIsSameServer) return server
         return server.copy(baseUrl = found, lastSeen = clock.now()).also { servers.upsert(it) }
     }
 }

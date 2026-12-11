@@ -159,12 +159,12 @@ abstract class QuestSceneHost : AppSystemActivity() {
 
     override fun onHMDMounted() {
         super.onHMDMounted()
-        player.onIntent(PlayerIntent.HeadsetWorn(true))
+        player.onIntent(PlayerIntent.ViewerPresent(true))
     }
 
     override fun onHMDUnmounted() {
         super.onHMDUnmounted()
-        player.onIntent(PlayerIntent.HeadsetWorn(false))
+        player.onIntent(PlayerIntent.ViewerPresent(false))
     }
 
     override fun onSceneReady() {

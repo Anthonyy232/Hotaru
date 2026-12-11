@@ -419,7 +419,7 @@ class PlayerViewModelTest {
         val vm = playerViewModel(h)
         h.playback.play(PlaybackRequest(Fixtures.episodes[0])).getOrThrow()
         runCurrent()
-        vm.onIntent(PlayerIntent.HeadsetWorn(false))
+        vm.onIntent(PlayerIntent.ViewerPresent(false))
         vm.onIntent(PlayerIntent.TogglePlayPause)
         runCurrent()
 

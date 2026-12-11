@@ -142,7 +142,7 @@ class AppShellModel @Inject constructor(
 
     fun windowSeen(isSeen: Boolean) {
         isWindowSeen.value = isSeen
-        if (!stage.state.value.isImmersive) player.onIntent(PlayerIntent.HeadsetWorn(isSeen))
+        if (!stage.state.value.isImmersive) player.onIntent(PlayerIntent.ViewerPresent(isSeen))
     }
 
     fun windowClosed() {

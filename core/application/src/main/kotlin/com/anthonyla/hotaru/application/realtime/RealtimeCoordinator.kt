@@ -111,12 +111,18 @@ class RealtimeCoordinator @Inject constructor(
                     _isConnected.value = event.isConnected
                     announcing?.cancel()
                     if (event.isConnected) {
-                        cache.forget(active.server.id, active.account.userId)
-                        announcing = launch { retryWhileConnected { realtime.postCapabilities() }.logFailure(logger, TAG, "capabilities post") }
+                        forgetChangesMissedWhileDisconnected(active)
+                        announcing = announceCastSupport(active)
                     }
                 }
             }
         }
+    }
+
+    private fun forgetChangesMissedWhileDisconnected(active: ActiveSession) = cache.forget(active.server.id, active.account.userId)
+
+    private fun CoroutineScope.announceCastSupport(active: ActiveSession): Job = launch {
+        retryWhileConnected { active.connection.realtime.postCapabilities() }.logFailure(logger, TAG, "capabilities post")
     }
 
     private suspend fun handlePlay(active: ActiveSession, event: ServerEvent.Play) {

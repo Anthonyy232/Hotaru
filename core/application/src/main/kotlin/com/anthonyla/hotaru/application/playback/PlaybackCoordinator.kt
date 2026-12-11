@@ -51,7 +51,12 @@ private val UP_NEXT_COUNTDOWN = 10.seconds
 private val COUNTDOWN_STEP = 1.seconds
 private const val UNATTENDED_AUTOPLAYS_BEFORE_ASKING = 3
 
-data class UpNext(val item: MediaItem, val startsIn: Duration?)
+sealed interface UpNext {
+    val item: MediaItem
+
+    data class Countdown(override val item: MediaItem, val startsIn: Duration) : UpNext
+    data class StillWatching(override val item: MediaItem) : UpNext
+}
 
 data class PlaybackTuning(
     val speedMultiplier: Float = 1f,
@@ -97,9 +102,9 @@ class PlaybackCoordinator @Inject constructor(
 
     private var isStarting = false
     private var pendingStartPause: StartPauseCause? = null
-    private var isPausedByHeadsetRemoval = false
+    private var isPausedByViewerLeaving = false
 
-    private enum class StartPauseCause { HeadsetRemoved, ViewerPaused }
+    private enum class StartPauseCause { ViewerLeft, ViewerPaused }
 
     init {
         scope.launch {
@@ -136,7 +141,7 @@ class PlaybackCoordinator @Inject constructor(
     }
 
     private suspend fun startPlan(plan: PlaybackPlan, active: ActiveSession, play: Boolean = true): Outcome<PlaySession> {
-        val held = play && (isPausedByHeadsetRemoval || pendingStartPause == StartPauseCause.HeadsetRemoved)
+        val held = play && (isPausedByViewerLeaving || pendingStartPause == StartPauseCause.ViewerLeft)
         val paused = !play || held || pendingStartPause == StartPauseCause.ViewerPaused
         stopCurrent()
         if (sessions.active.value !== active) {
@@ -159,7 +164,7 @@ class PlaybackCoordinator @Inject constructor(
         if (!paused) player.play()
         stage.show(plan, player)
         _current.value = session
-        isPausedByHeadsetRemoval = held
+        isPausedByViewerLeaving = held
         endWatch = scope.launch {
             player.state.first { it is PlayerState.Ended }
             advances.launch { autoplayAfter(session) }
@@ -167,32 +172,32 @@ class PlaybackCoordinator @Inject constructor(
         return session.success()
     }
 
-    fun setWorn(worn: Boolean) {
-        isViewerAway = !worn
+    fun setViewerPresent(isPresent: Boolean) {
+        isViewerAway = !isPresent
         val player = _current.value?.player
-        if (!worn) {
+        if (!isPresent) {
             if (player != null && player.state.value.let { it is PlayerState.Playing || it is PlayerState.Buffering || it is PlayerState.Loading }) {
                 player.pause()
-                isPausedByHeadsetRemoval = true
+                isPausedByViewerLeaving = true
             }
-            if (isStarting && pendingStartPause == null) pendingStartPause = StartPauseCause.HeadsetRemoved
+            if (isStarting && pendingStartPause == null) pendingStartPause = StartPauseCause.ViewerLeft
         } else {
-            if (isPausedByHeadsetRemoval) player?.play()
-            isPausedByHeadsetRemoval = false
-            if (pendingStartPause == StartPauseCause.HeadsetRemoved) pendingStartPause = null
+            if (isPausedByViewerLeaving) player?.play()
+            isPausedByViewerLeaving = false
+            if (pendingStartPause == StartPauseCause.ViewerLeft) pendingStartPause = null
         }
     }
 
     fun pause() {
         _current.value?.player?.pause()
-        isPausedByHeadsetRemoval = false
+        isPausedByViewerLeaving = false
         if (isStarting) pendingStartPause = StartPauseCause.ViewerPaused
     }
 
     fun resume() {
         isViewerAway = false
         _current.value?.player?.play()
-        isPausedByHeadsetRemoval = false
+        isPausedByViewerLeaving = false
         if (isStarting) pendingStartPause = null
     }
 
@@ -244,7 +249,7 @@ class PlaybackCoordinator @Inject constructor(
 
     suspend fun retry(): Outcome<Unit> = mutex.withLock {
         val session = _current.value ?: return@withLock Unit.success()
-        isPausedByHeadsetRemoval = false
+        isPausedByViewerLeaving = false
         restart(session, session.selection.value ?: session.plan.selection)
     }
 
@@ -262,7 +267,7 @@ class PlaybackCoordinator @Inject constructor(
             subtitles = selection.subtitle?.let(SubtitleChoice::Stream) ?: SubtitleChoice.Off,
             projection = projection,
         )
-        prepare(session.owner, request).flatMap { startPlan(it, session.owner, play = session.player.state.value !is PlayerState.Paused || isPausedByHeadsetRemoval) }.map { }
+        prepare(session.owner, request).flatMap { startPlan(it, session.owner, play = session.player.state.value !is PlayerState.Paused || isPausedByViewerLeaving) }.map { }
     }
 
     fun next() = advance {
@@ -283,16 +288,16 @@ class PlaybackCoordinator @Inject constructor(
     private suspend fun autoplayAfter(ended: PlaySession) {
         val next = mutex.withLock {
             if (_current.value !== ended) return
-            if (!settings.settings.value.isAutoplayEnabled) return finish()
+            if (!settings.settings.value.isAutoplayEnabled) return closeUnlessImmersive()
             when (val following = startingNext { itemAfter(ended.owner, ended.plan.item) }) {
                 is Outcome.Failure -> { close(); _nextFailed.tryEmit(following.error); return }
-                is Outcome.Success -> following.value ?: return finish()
+                is Outcome.Success -> following.value ?: return closeUnlessImmersive()
             }
         }
         val isWanted = upNextChosen(next)
         mutex.withLock {
             if (_current.value !== ended) return
-            if (isWanted) startingNext { start(ended, next) } else finish()
+            if (isWanted) startingNext { start(ended, next) } else closeUnlessImmersive()
         }
     }
 
@@ -300,12 +305,12 @@ class PlaybackCoordinator @Inject constructor(
         val answer = CompletableDeferred<Boolean>().also { upNextAnswer = it }
         try {
             if (unattendedAutoplays >= UNATTENDED_AUTOPLAYS_BEFORE_ASKING) {
-                _upNext.value = UpNext(next, startsIn = null)
+                _upNext.value = UpNext.StillWatching(next)
                 return answer.await()
             }
             var left = UP_NEXT_COUNTDOWN
             while (left > Duration.ZERO) {
-                _upNext.value = UpNext(next, left)
+                _upNext.value = UpNext.Countdown(next, left)
                 withTimeoutOrNull(COUNTDOWN_STEP) { answer.await() }?.let { return it }
                 if (!isViewerAway) left -= COUNTDOWN_STEP
             }
@@ -339,7 +344,7 @@ class PlaybackCoordinator @Inject constructor(
             .onFailure { close(); _nextFailed.tryEmit(it) }
     }
 
-    private fun finish() {
+    private fun closeUnlessImmersive() {
         if (!stage.state.value.isImmersive) close()
     }
 
@@ -367,7 +372,7 @@ class PlaybackCoordinator @Inject constructor(
     private fun close() {
         stopCurrent()
         stage.close()
-        isPausedByHeadsetRemoval = false
+        isPausedByViewerLeaving = false
     }
 
     private fun stopCurrent() {
