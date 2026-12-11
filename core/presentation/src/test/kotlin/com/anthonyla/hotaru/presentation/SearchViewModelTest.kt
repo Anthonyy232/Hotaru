@@ -5,12 +5,15 @@ import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SearchViewModelTest {
@@ -46,6 +49,24 @@ class SearchViewModelTest {
         assertNull(vm.state.value.searchedTerm)
         advanceTimeBy(50.milliseconds); runCurrent()
         assertEquals("aurora", vm.state.value.searchedTerm)
+    }
+
+    @Test
+    fun `done searches at once, and the pause after typing doesn't search again`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val vm = searchViewModel(h)
+        h.fake.searchDelay = 1.seconds
+        vm.onIntent(SearchIntent.QueryChanged("aurora"))
+        vm.onIntent(SearchIntent.Submit)
+        runCurrent()
+        assertTrue(vm.state.value.isSearching)
+
+        advanceTimeBy(250.milliseconds); runCurrent()
+        assertTrue(vm.state.value.isSearching)
+        advanceTimeBy(750.milliseconds); runCurrent()
+        assertEquals("aurora", vm.state.value.searchedTerm)
+        assertEquals(1.seconds.inWholeMilliseconds, currentTime)
     }
 
     @Test

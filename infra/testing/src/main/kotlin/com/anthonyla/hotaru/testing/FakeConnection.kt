@@ -81,6 +81,9 @@ class FakeServer {
     var playbackInfoDelay = Duration.ZERO
     var episodesDelay = Duration.ZERO
     var itemDelay = Duration.ZERO
+    var searchDelay = Duration.ZERO
+    var probeDelay: (baseUrl: String) -> Duration = { Duration.ZERO }
+    var probeError: (baseUrl: String) -> AppError? = { if ("fake" in it) null else AppError.Network("unreachable $it") }
     val segments: Map<ItemId, List<MediaSegment>> = Fixtures.episodes.associate { it.id to listOf(MediaSegment(MediaSegmentKind.Intro, 30.seconds.ticks, 90.seconds.ticks)) }
 
     private var nextToken = 0
@@ -121,9 +124,12 @@ private inline fun <T> FakeServer.call(block: () -> T): Outcome<T> {
 private class FakePublicServer(private val fake: FakeServer, private val baseUrl: String) : PublicServer {
     private fun session(user: PublicUser) = Session(Account(fake.id, user.id, user.name, DeviceId("fake-device").forUser(user.id)), fake.token(user))
 
-    override suspend fun info(): Outcome<ServerInfo> = fake.call {
-        if ("fake" !in baseUrl) fail(AppError.Network("unreachable $baseUrl"))
-        ServerInfo(fake.id, fake.name, fake.version)
+    override suspend fun info(): Outcome<ServerInfo> {
+        delay(fake.probeDelay(baseUrl))
+        return fake.call {
+            fake.probeError(baseUrl)?.let(::fail)
+            ServerInfo(fake.id, fake.name, fake.version)
+        }
     }
     override suspend fun users(): Outcome<List<PublicUser>> = fake.call { fake.users }
     override suspend fun authenticateByName(username: String, password: String): Outcome<Session> = fake.call {
@@ -195,7 +201,10 @@ private class FakeServerConnection(
                 .sortedWith(compareBy({ it.parentIndexNumber }, { it.indexNumber }))
         }
         override suspend fun similar(itemId: ItemId, limit: Int): Outcome<List<MediaItem>> = authed { fake.items.values.filter { it.id != itemId && it.kind == ItemKind.Movie }.take(limit) }
-        override suspend fun search(term: String, limit: Int): Outcome<List<MediaItem>> = authed { fake.items.values.filter { it.name.contains(term, ignoreCase = true) }.take(limit) }
+        override suspend fun search(term: String, limit: Int): Outcome<List<MediaItem>> = authed {
+            delay(fake.searchDelay)
+            fake.items.values.filter { it.name.contains(term, ignoreCase = true) }.take(limit)
+        }
 
         private fun ancestorOf(item: MediaItem, ancestor: ItemId): Boolean =
             generateSequence(fake.parents[item.id]) { fake.parents[it] }.any { it == ancestor }

@@ -74,7 +74,11 @@ class AppShellModel @Inject constructor(
                         backStack.replaceAll(Route.ServerPicker)
                         if (!event.isAccountForgotten) handle(ScreenEffect.SignIn(event.server))
                     }
-                    is SessionEvent.Unauthorized -> { backStack.replaceAll(Route.ServerPicker); handle(ScreenEffect.SignIn(event.server)) }
+                    is SessionEvent.Unauthorized -> {
+                        backStack.replaceAll(Route.ServerPicker)
+                        handle(ScreenEffect.SignIn(event.server))
+                        notice("Signed out", "${event.server.name} no longer accepts this sign-in. It may have expired or been revoked.")
+                    }
                 }
             }
         }

@@ -90,6 +90,7 @@ class AppShellModelTest {
         h.signOut(forgetAccount = false)
         runCurrent()
         assertEquals(listOf(Route.ServerPicker, Route.SignIn(server)), shell.backStack.stack.value.map { it.route })
+        assertTrue(shell.state.value.notices.isEmpty())
 
         h.restoreSession().getOrThrow()
         h.signOut(forgetAccount = true)
@@ -111,6 +112,7 @@ class AppShellModelTest {
         h.fake.events.emit(ServerEvent.LibraryChanged(emptySet()))
         runCurrent()
         assertEquals(listOf(Route.ServerPicker, Route.SignIn(server)), shell.backStack.stack.value.map { it.route })
+        assertEquals("Signed out", shell.state.value.notices.single().header)
     }
 
     @Test

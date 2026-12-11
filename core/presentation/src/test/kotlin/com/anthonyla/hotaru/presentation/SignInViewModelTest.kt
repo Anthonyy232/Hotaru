@@ -85,6 +85,25 @@ class SignInViewModelTest {
     }
 
     @Test
+    fun `a server unreachable on opening says so, and retrying brings the users and quick connect`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.server()
+        h.fake.isOffline = true
+        val vm = signInViewModel(h, server)
+        runCurrent()
+        assertEquals(OFFLINE_MESSAGE, vm.state.value.loadError)
+        assertTrue(vm.state.value.users.isEmpty())
+        assertFalse(vm.state.value.canUseQuickConnect)
+
+        h.fake.isOffline = false
+        vm.onIntent(SignInIntent.Retry)
+        runCurrent()
+        assertNull(vm.state.value.loadError)
+        assertEquals(2, vm.state.value.users.size)
+        assertTrue(vm.state.value.canUseQuickConnect)
+    }
+
+    @Test
     fun `password path replaces quick connect`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val server = h.server()

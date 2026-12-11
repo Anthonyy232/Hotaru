@@ -13,6 +13,7 @@ import com.anthonyla.hotaru.application.playback.PlaybackCoordinator
 import com.anthonyla.hotaru.application.playback.PreparePlayback
 import com.anthonyla.hotaru.application.realtime.RealtimeCoordinator
 import com.anthonyla.hotaru.application.servers.AddServer
+import com.anthonyla.hotaru.application.servers.RelocateServer
 import com.anthonyla.hotaru.application.session.ActiveSession
 import com.anthonyla.hotaru.application.session.SessionManager
 import com.anthonyla.hotaru.application.stage.Stage
@@ -38,6 +39,7 @@ class ApplicationHarness(scope: CoroutineScope) {
 
     val sessions = SessionManager(connections, servers, accounts, secure, cache, clock, NoopLogger)
     val addServer = AddServer(connections, servers, clock)
+    val relocateServer = RelocateServer(connections, servers, clock)
     val signIn = SignInWithPassword(sessions, connections)
     val quickConnect = SignInWithQuickConnect(sessions, connections)
     val restoreSession = RestoreSession(sessions, servers, accounts, clock)

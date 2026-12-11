@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -14,6 +15,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
@@ -38,6 +42,7 @@ import com.meta.spatial.uiset.theme.SpatialTheme
 internal fun SettingsScreen(vm: SettingsViewModel) {
     val state by vm.state.collectAsState()
     val s = state.settings
+    var isConfirmingForget by remember { mutableStateOf(false) }
     fun set(transform: (Settings) -> Settings) = vm.onIntent(SettingsIntent.Update(transform))
 
     FloatingBarScreen(bar = { ScreenHeader("Settings", onBack = null) }) { padding ->
@@ -48,9 +53,18 @@ internal fun SettingsScreen(vm: SettingsViewModel) {
                         Text(state.accountLine, style = SpatialTheme.typography.body1Strong)
                         Text(state.serverAddress, color = HotaruColors.TextSecondary, style = SpatialTheme.typography.body2)
                     }
-                    FlowRow(Modifier.padding(HotaruDimens.lg), horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap), verticalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap)) {
-                        SecondaryButton("Switch user", { vm.onIntent(SettingsIntent.SignOut(forgetAccount = false)) })
-                        DestructiveButton("Sign out and forget", { vm.onIntent(SettingsIntent.SignOut(forgetAccount = true)) })
+                    if (isConfirmingForget) {
+                        Row(Modifier.padding(HotaruDimens.lg), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap)) {
+                            ConfirmPrompt(
+                                state.forgetPrompt, "Signing in again takes the password or Quick Connect.", "Sign out and forget",
+                                onConfirm = { vm.onIntent(SettingsIntent.SignOut(forgetAccount = true)) }, onCancel = { isConfirmingForget = false },
+                            )
+                        }
+                    } else {
+                        FlowRow(Modifier.padding(HotaruDimens.lg), horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap), verticalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap)) {
+                            SecondaryButton("Switch user", { vm.onIntent(SettingsIntent.SignOut(forgetAccount = false)) })
+                            DestructiveButton("Sign out and forget", { isConfirmingForget = true })
+                        }
                     }
                 }
 

@@ -20,11 +20,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -97,10 +101,11 @@ internal fun SignInScreen(vm: SignInViewModel, onBack: () -> Unit) {
         } else {
             Section("Sign in") {
                 Column(verticalArrangement = Arrangement.spacedBy(HotaruDimens.lg)) {
+                    val password = remember { FocusRequester() }
                     if (state.selectedUser == null) {
-                        TextInput(state.username, "Username", { vm.onIntent(SignInIntent.UsernameChanged(it)) }, { vm.onIntent(SignInIntent.Submit) }, Modifier.fillMaxWidth())
+                        TextInput(state.username, "Username", { vm.onIntent(SignInIntent.UsernameChanged(it)) }, { password.requestFocus() }, Modifier.fillMaxWidth(), imeAction = ImeAction.Next)
                     }
-                    TextInput(state.password, "Password", { vm.onIntent(SignInIntent.PasswordChanged(it)) }, { vm.onIntent(SignInIntent.Submit) }, Modifier.fillMaxWidth(), keyboardType = KeyboardType.Password)
+                    TextInput(state.password, "Password", { vm.onIntent(SignInIntent.PasswordChanged(it)) }, { vm.onIntent(SignInIntent.Submit) }, Modifier.fillMaxWidth().focusRequester(password), keyboardType = KeyboardType.Password)
                     Row(horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap), verticalAlignment = Alignment.CenterVertically) {
                         if (state.isBusy) Spinner()
                         else PrimaryTarget { PrimaryButton("Sign in", { vm.onIntent(SignInIntent.Submit) }, isEnabled = state.canSubmit) }
@@ -109,7 +114,7 @@ internal fun SignInScreen(vm: SignInViewModel, onBack: () -> Unit) {
                 }
             }
         }
-        state.error?.let { ErrorLine(it) }
+        state.loadError?.let { ErrorLine(it, onRetry = { vm.onIntent(SignInIntent.Retry) }) } ?: state.error?.let { ErrorLine(it) }
     }
 }
 

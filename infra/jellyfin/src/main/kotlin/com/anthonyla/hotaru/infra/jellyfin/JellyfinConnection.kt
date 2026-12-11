@@ -33,11 +33,14 @@ import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.HttpClientOptions
 import org.jellyfin.sdk.api.client.exception.ApiClientException
 import org.jellyfin.sdk.api.client.exception.InvalidStatusException
+import org.jellyfin.sdk.api.client.exception.SecureConnectionException
 import org.jellyfin.sdk.api.okhttp.OkHttpFactory
 import org.jellyfin.sdk.api.sockets.SocketReconnectPolicy
 import org.jellyfin.sdk.createJellyfin
 import org.jellyfin.sdk.model.DeviceInfo
+import java.security.cert.CertificateException
 import java.util.Locale
+import javax.net.ssl.SSLPeerUnverifiedException
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
 import org.jellyfin.sdk.model.ClientInfo as SdkClientInfo
@@ -108,21 +111,26 @@ internal class JellyfinServerConnection(
 }
 
 /** The SDK client wraps every transport failure (IO, TLS, timeout, bad payload) in an [ApiClientException] with a readable message. */
-private fun mapSdkError(e: ApiClientException): AppError = when (e) {
-    is InvalidStatusException -> when (e.status) {
+internal fun mapSdkError(e: ApiClientException): AppError = when {
+    e is InvalidStatusException -> when (e.status) {
         401 -> AppError.Unauthorized
         403 -> AppError.Forbidden
         404 -> AppError.NotFound
         else -> AppError.Network("HTTP ${e.status}")
     }
+    e is SecureConnectionException && e.isCertificateRejected -> AppError.UntrustedCertificate
     else -> AppError.Network(e.message)
 }
 
-internal suspend fun <T> sdk(block: suspend () -> T): Outcome<T> = withContext(Dispatchers.IO) {
+// A TLS failure is also what a plain-http port gives an https request; only a rejected certificate says a server is there.
+private val SecureConnectionException.isCertificateRejected: Boolean
+    get() = generateSequence(cause, Throwable::cause).any { it is CertificateException || it is SSLPeerUnverifiedException }
+
+internal suspend fun <T> sdk(mapError: (ApiClientException) -> AppError = ::mapSdkError, block: suspend () -> T): Outcome<T> = withContext(Dispatchers.IO) {
     try {
         Outcome.Success(block())
     } catch (e: ApiClientException) {
-        Outcome.Failure(mapSdkError(e))
+        Outcome.Failure(mapError(e))
     } catch (e: CancellationException) {
         // is an IllegalStateException: must not become a failure
         throw e

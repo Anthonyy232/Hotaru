@@ -25,7 +25,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anthonyla.hotaru.domain.ServerId
 import com.anthonyla.hotaru.presentation.connect.ServerPickerIntent
@@ -41,7 +40,6 @@ import com.anthonyla.hotaru.ui.kit.PrimaryTarget
 import com.anthonyla.hotaru.ui.kit.Spinner
 import com.anthonyla.hotaru.ui.kit.TextInput
 import com.anthonyla.hotaru.ui.kit.Wordmark
-import com.meta.spatial.uiset.button.DestructiveButton
 import com.meta.spatial.uiset.button.PrimaryButton
 import com.meta.spatial.uiset.button.SecondaryButton
 import com.meta.spatial.uiset.theme.icons.regular.Computer
@@ -65,7 +63,9 @@ internal fun ServerPickerScreen(vm: ServerPickerViewModel) {
                 LazyColumn(Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(HotaruDimens.sm)) {
                     items(state.servers, key = { it.id.value }) { server ->
                         if (removing == server.id) {
-                            ConfirmRemoveTile(server.removePrompt(), onRemove = { vm.onIntent(ServerPickerIntent.Remove(server)) }, onCancel = { removing = null })
+                            Tile {
+                                ConfirmPrompt(server.removePrompt(), "Its saved accounts are signed out, here and on the server.", "Remove", onConfirm = { vm.onIntent(ServerPickerIntent.Remove(server)) }, onCancel = { removing = null })
+                            }
                         } else {
                             ListTile(SpatialIcons.Regular.Computer, server.name, server.baseUrl, enabled = !state.isBusy, onClick = { vm.onIntent(ServerPickerIntent.Pick(server)) }) {
                                 state.lastAccountFor(server)?.let { Text(it.name, style = SpatialTheme.typography.body2, color = HotaruColors.TextSecondary) }
@@ -77,10 +77,17 @@ internal fun ServerPickerScreen(vm: ServerPickerViewModel) {
             }
         }
 
-        if (state.discovered.isNotEmpty()) {
-            Section("Found on your network") {
-                Column(verticalArrangement = Arrangement.spacedBy(HotaruDimens.sm)) {
-                    state.discovered.forEach { d -> ListTile(icon = SpatialIcons.Regular.WifiOn, title = d.name, subtitle = d.address, enabled = !state.isBusy, onClick = { vm.onIntent(ServerPickerIntent.ConnectDiscovered(d)) }) }
+        Section("Found on your network") {
+            Column(verticalArrangement = Arrangement.spacedBy(HotaruDimens.sm)) {
+                state.unsaved.forEach { d -> ListTile(icon = SpatialIcons.Regular.WifiOn, title = d.name, subtitle = d.address, enabled = !state.isBusy, onClick = { vm.onIntent(ServerPickerIntent.ConnectDiscovered(d)) }) }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap)) {
+                    if (state.isDiscovering) {
+                        Spinner()
+                        Text("Looking for servers…", style = SpatialTheme.typography.body1, color = HotaruColors.TextSecondary)
+                    } else {
+                        if (state.unsaved.isEmpty()) Text("None found.", style = SpatialTheme.typography.body1, color = HotaruColors.TextSecondary)
+                        SecondaryButton("Search again", { vm.onIntent(ServerPickerIntent.Discover) })
+                    }
                 }
             }
         }
@@ -95,8 +102,10 @@ internal fun ServerPickerScreen(vm: ServerPickerViewModel) {
                 placeholder = "192.168.1.10:8096 or https://jellyfin.example.com",
                 keyboardType = KeyboardType.Uri,
             )
-            if (state.isBusy) Spinner()
-            else PrimaryTarget { PrimaryButton("Connect", { vm.onIntent(ServerPickerIntent.Connect) }, isEnabled = state.canConnect) }
+            if (state.isBusy) {
+                Spinner()
+                SecondaryButton("Cancel", { vm.onIntent(ServerPickerIntent.CancelConnect) })
+            } else PrimaryTarget { PrimaryButton("Connect", { vm.onIntent(ServerPickerIntent.Connect) }, isEnabled = state.canConnect) }
         }
         state.error?.let { ErrorLine(it) }
     }
@@ -112,15 +121,6 @@ private fun ListTile(icon: ImageVector, title: String, subtitle: String, enabled
 }
 
 @Composable
-private fun ConfirmRemoveTile(prompt: String, onRemove: () -> Unit, onCancel: () -> Unit) {
-    Tile {
-        TileText(prompt, "Its saved accounts are signed out, here and on the server.")
-        DestructiveButton("Remove", onRemove)
-        SecondaryButton("Cancel", onCancel)
-    }
-}
-
-@Composable
 private fun Tile(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
     Row(
         Modifier
@@ -132,12 +132,4 @@ private fun Tile(modifier: Modifier = Modifier, content: @Composable RowScope.()
             .padding(horizontal = HotaruDimens.lg, vertical = HotaruDimens.sm),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap), content = content,
     )
-}
-
-@Composable
-private fun RowScope.TileText(title: String, subtitle: String) {
-    Column(Modifier.weight(1f)) {
-        Text(title, style = SpatialTheme.typography.body1Strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(subtitle, style = SpatialTheme.typography.body2, color = HotaruColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
 }

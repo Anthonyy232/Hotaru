@@ -20,6 +20,13 @@ class UserMessageTest {
     }
 
     @Test
+    fun `adding a server blames the address, not a session or an item`() {
+        assertEquals("No Jellyfin server answers at that address. Check it, and that the server is running.", AppError.Network("Failed to connect").addServerMessage())
+        assertEquals("That address isn't a Jellyfin server.", AppError.NotJellyfin.addServerMessage())
+        assertEquals("The headset doesn't trust the server's certificate.", AppError.UntrustedCertificate.addServerMessage())
+    }
+
+    @Test
     fun `a network detail ends the sentence with one full stop`() {
         assertEquals("Can't reach the server: timeout.", AppError.Network("timeout").userMessage())
         assertEquals(

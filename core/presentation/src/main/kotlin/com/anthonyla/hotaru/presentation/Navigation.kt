@@ -48,6 +48,7 @@ class BackStackEntry internal constructor(val route: Route, internal val scope: 
 class BackStack(private val scope: CoroutineScope, initial: Route) {
     private val _stack = MutableStateFlow(listOf(entry(initial)))
     val stack: StateFlow<List<BackStackEntry>> = _stack.asStateFlow()
+    private val parked = mutableMapOf<Route, List<BackStackEntry>>()
 
     fun push(route: Route) {
         if (stack.value.last().route != route) set(stack.value + entry(route))
@@ -57,19 +58,32 @@ class BackStack(private val scope: CoroutineScope, initial: Route) {
         if (stack.value.size > 1) set(stack.value.dropLast(1))
     }
 
+    /** A tab left for another keeps its screens, and with them its scroll, filters and query; back still closes it. */
     fun openTopLevel(route: Route) {
         val root = stack.value.first()
-        val open = stack.value.getOrNull(1)?.takeIf { it.route == route }
-        set(if (route == root.route) listOf(root) else listOf(root, open ?: entry(route)))
+        val above = stack.value.drop(1)
+        val tab = above.firstOrNull()?.takeIf { it.route.isTopLevel }
+        if (tab != null && tab.route != route) parked[tab.route] = above
+        val opened = when {
+            route == root.route -> emptyList()
+            tab?.route == route -> listOf(tab)
+            else -> parked.remove(route) ?: listOf(entry(route))
+        }
+        set(listOf(root) + opened)
     }
 
-    fun replaceAll(route: Route) = set(listOf(entry(route)))
+    fun replaceAll(route: Route) {
+        val tabs = parked.values.flatten()
+        parked.clear()
+        set(listOf(entry(route)))
+        tabs.forEach { it.scope.cancel() }
+    }
 
     private fun entry(route: Route) =
         BackStackEntry(route, CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job])))
 
     private fun set(entries: List<BackStackEntry>) {
-        val left = stack.value - entries.toSet()
+        val left = stack.value - entries.toSet() - parked.values.flatten().toSet()
         _stack.value = entries
         left.forEach { it.scope.cancel() }
     }

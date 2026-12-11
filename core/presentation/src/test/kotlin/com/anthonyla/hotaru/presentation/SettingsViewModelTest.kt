@@ -37,6 +37,8 @@ class SettingsViewModelTest {
         val h = ApplicationHarness(backgroundScope)
         val vm = settingsViewModel(h)
         h.signedIn()
+        runCurrent()
+        assertEquals("Sign out and forget Quest?", vm.state.value.forgetPrompt)
         vm.onIntent(SettingsIntent.SignOut(forgetAccount = false))
         runCurrent()
         assertNull(h.sessions.active.value)

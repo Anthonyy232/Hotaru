@@ -33,7 +33,7 @@ internal fun TestScope.effectsOf(vm: ViewModel<*, *>): List<ScreenEffect> =
     mutableListOf<ScreenEffect>().also { effects -> backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.effects.toList(effects) } }
 
 internal fun TestScope.serverPickerViewModel(h: ApplicationHarness, discovery: NetworkDiscovery = NetworkDiscovery { emptyFlow() }) =
-    ServerPickerViewModel(backgroundScope, h.servers, h.accounts, discovery, h.addServer, h.restoreSession, h.sessions)
+    ServerPickerViewModel(backgroundScope, h.servers, h.accounts, discovery, h.addServer, h.relocateServer, h.restoreSession, h.sessions)
 
 internal fun TestScope.signInViewModel(h: ApplicationHarness, server: Server) =
     SignInViewModel(backgroundScope, server, h.connections, h.quickConnect, h.signIn, h.restoreSession)
