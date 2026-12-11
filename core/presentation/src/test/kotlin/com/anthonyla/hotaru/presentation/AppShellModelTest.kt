@@ -55,12 +55,38 @@ class AppShellModelTest {
         h.signedIn()
         h.fake.isOffline = true
         runCurrent()
-        assertEquals(listOf<Route>(Route.Home), shell.backStack.stack.value.map { it.route })
+        assertEquals(listOf<Route>(Route.Home), shell.backStack.state.value.stack.map { it.route })
         assertEquals(emptyList(), shell.state.value.views)
         h.fake.isOffline = false
         h.fake.events.emit(ServerEvent.Connection(isConnected = true))
         runCurrent()
         assertEquals(Fixtures.views, shell.state.value.views)
+    }
+
+    @Test
+    fun `the tab bar and home share one library fetch per sign-in, library change and reconnect`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val shell = shell(h)
+        shell.start()
+        var fetches = 0
+        h.fake.views = { fetches++; Fixtures.views }
+        h.signedIn()
+        val home = homeViewModel(h)
+        runCurrent()
+        assertEquals(1, fetches)
+        assertEquals(Fixtures.views, shell.state.value.views)
+        assertEquals(4, home.state.value.rows.size)
+
+        h.fake.events.emit(ServerEvent.LibraryChanged(emptySet()))
+        runCurrent()
+        assertEquals(2, fetches)
+
+        h.fake.events.emit(ServerEvent.Connection(isConnected = true))
+        runCurrent()
+        assertEquals(2, fetches)
+        h.socketReconnects()
+        runCurrent()
+        assertEquals(3, fetches)
     }
 
     @Test
@@ -89,13 +115,13 @@ class AppShellModelTest {
         runCurrent()
         h.signOut(forgetAccount = false)
         runCurrent()
-        assertEquals(listOf(Route.ServerPicker, Route.SignIn(server)), shell.backStack.stack.value.map { it.route })
+        assertEquals(listOf(Route.ServerPicker, Route.SignIn(server)), shell.backStack.state.value.stack.map { it.route })
         assertTrue(shell.state.value.notices.isEmpty())
 
         h.restoreSession().getOrThrow()
         h.signOut(forgetAccount = true)
         runCurrent()
-        assertEquals(listOf<Route>(Route.ServerPicker), shell.backStack.stack.value.map { it.route })
+        assertEquals(listOf<Route>(Route.ServerPicker), shell.backStack.state.value.stack.map { it.route })
     }
 
     @Test
@@ -106,12 +132,12 @@ class AppShellModelTest {
         val shell = shell(h)
         shell.start()
         runCurrent()
-        assertEquals(listOf<Route>(Route.Home), shell.backStack.stack.value.map { it.route })
+        assertEquals(listOf<Route>(Route.Home), shell.backStack.state.value.stack.map { it.route })
 
         h.fake.validTokens.clear()
         h.fake.events.emit(ServerEvent.LibraryChanged(emptySet()))
         runCurrent()
-        assertEquals(listOf(Route.ServerPicker, Route.SignIn(server)), shell.backStack.stack.value.map { it.route })
+        assertEquals(listOf(Route.ServerPicker, Route.SignIn(server)), shell.backStack.state.value.stack.map { it.route })
         assertEquals("Signed out", shell.state.value.notices.single().header)
     }
 
@@ -147,8 +173,8 @@ class AppShellModelTest {
     fun `a screen's effects reach the shell with no window showing, until its entry leaves the stack`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val shell = shell(h)
-        fun routes() = shell.backStack.stack.value.map { it.route }
-        val picker = shell.viewModel(shell.backStack.stack.value.single()) { serverPickerViewModel(h) }
+        fun routes() = shell.backStack.state.value.stack.map { it.route }
+        val picker = shell.viewModel(shell.backStack.state.value.stack.single()) { serverPickerViewModel(h) }
         picker.onIntent(ServerPickerIntent.AddressChanged("fake"))
         picker.onIntent(ServerPickerIntent.Connect)
         runCurrent()
@@ -216,7 +242,7 @@ class AppShellModelTest {
         advanceTimeBy(2.seconds); runCurrent()
         assertNull(shell.state.value.starting)
         assertNull(h.playback.current.value)
-        assertEquals(2, shell.backStack.stack.value.size, "back dropped the start, not the screen")
+        assertEquals(2, shell.backStack.state.value.stack.size, "back dropped the start, not the screen")
 
         shell.handle(ScreenEffect.Play(Fixtures.neonTide))
         runCurrent()
@@ -292,7 +318,7 @@ class AppShellModelTest {
         val shell = shell(h, player)
         shell.backStack.push(Route.Search)
         shell.back()
-        assertEquals(listOf<Route>(Route.ServerPicker), shell.backStack.stack.value.map { it.route })
+        assertEquals(listOf<Route>(Route.ServerPicker), shell.backStack.state.value.stack.map { it.route })
 
         shell.backStack.push(Route.Search)
         h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
@@ -300,7 +326,7 @@ class AppShellModelTest {
         shell.back()
         runCurrent()
         assertNull(h.stage.state.value.playing)
-        assertEquals(2, shell.backStack.stack.value.size)
+        assertEquals(2, shell.backStack.state.value.stack.size)
 
         h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
         player.onIntent(PlayerIntent.WatchInImmersive)

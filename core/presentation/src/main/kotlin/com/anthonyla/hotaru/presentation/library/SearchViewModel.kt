@@ -1,7 +1,9 @@
 package com.anthonyla.hotaru.presentation.library
 
 import com.anthonyla.hotaru.application.library.Search
+import com.anthonyla.hotaru.application.map
 import com.anthonyla.hotaru.application.Outcome
+import com.anthonyla.hotaru.application.session.Connectivity
 import com.anthonyla.hotaru.application.userdata.UserDataEvents
 import com.anthonyla.hotaru.domain.MediaItem
 import com.anthonyla.hotaru.presentation.ScreenEffect
@@ -14,7 +16,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.Job
 import kotlin.time.Duration.Companion.milliseconds
 
 private val SEARCH_DEBOUNCE = 250.milliseconds
@@ -41,7 +42,7 @@ sealed interface SearchIntent {
 
 @OptIn(FlowPreview::class)
 @AssistedInject
-class SearchViewModel(@Assisted scope: CoroutineScope, private val search: Search, userDataEvents: UserDataEvents) :
+class SearchViewModel(@Assisted scope: CoroutineScope, search: Search, userDataEvents: UserDataEvents, connectivity: Connectivity) :
     ViewModel<SearchState, SearchIntent>(SearchState(), scope) {
 
     @AssistedFactory
@@ -49,8 +50,21 @@ class SearchViewModel(@Assisted scope: CoroutineScope, private val search: Searc
         fun create(scope: CoroutineScope): SearchViewModel
     }
 
-    private var searchJob: Job? = null
     private var requested: String? = null
+
+    private val results = loader(
+        connectivity,
+        onStart = { isSilent -> if (!isSilent) update { it.copy(isSearching = true, error = null) } },
+        onResult = { r ->
+            when (r) {
+                is Outcome.Success -> update { it.copy(results = r.value.second, isSearching = false, searchedTerm = r.value.first) }
+                is Outcome.Failure -> update { it.copy(results = emptyList(), isSearching = false, searchedTerm = null, error = r.error.userMessage()) }
+            }
+        },
+    ) {
+        val term = checkNotNull(requested)
+        search(term).map { term to it }
+    }
 
     init {
         launch { state.map { Search.term(it.query) }.debounce(SEARCH_DEBOUNCE).collect { if (it != requested) runSearch(it) } }
@@ -71,18 +85,12 @@ class SearchViewModel(@Assisted scope: CoroutineScope, private val search: Searc
     }
 
     private fun runSearch(term: String?) {
-        searchJob?.cancel()
         requested = term
-        if (term == null) {
+        if (term != null) {
+            results.load()
+        } else {
+            results.clear()
             update { it.copy(results = emptyList(), isSearching = false, searchedTerm = null, error = null) }
-            return
-        }
-        update { it.copy(isSearching = true, error = null) }
-        searchJob = launch {
-            when (val r = search(term)) {
-                is Outcome.Success -> update { it.copy(results = r.value, isSearching = false, searchedTerm = term) }
-                is Outcome.Failure -> update { it.copy(results = emptyList(), isSearching = false, searchedTerm = null, error = r.error.userMessage()) }
-            }
         }
     }
 }

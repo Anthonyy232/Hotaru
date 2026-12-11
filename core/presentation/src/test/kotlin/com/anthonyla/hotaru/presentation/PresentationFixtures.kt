@@ -15,6 +15,7 @@ import com.anthonyla.hotaru.presentation.library.LibraryViewViewModel
 import com.anthonyla.hotaru.presentation.library.SearchViewModel
 import com.anthonyla.hotaru.presentation.player.PlayerViewModel
 import com.anthonyla.hotaru.testing.ApplicationHarness
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.toList
@@ -41,12 +42,12 @@ internal fun TestScope.serverPickerViewModel(h: ApplicationHarness, discovery: N
 internal fun TestScope.signInViewModel(h: ApplicationHarness, server: Server) =
     SignInViewModel(backgroundScope, server, h.connections, h.quickConnect, h.signIn, h.restoreSession)
 
-internal fun TestScope.homeViewModel(h: ApplicationHarness) = HomeViewModel(backgroundScope, h.loadHome, h.userDataEvents, h.realtime, h.playback)
+internal fun TestScope.homeViewModel(h: ApplicationHarness) = HomeViewModel(backgroundScope, h.loadHome, h.userDataEvents, h.realtime, h.connectivity, h.playback)
 
-internal fun TestScope.detailViewModel(h: ApplicationHarness, id: ItemId) =
-    DetailViewModel(backgroundScope, id, h.loadItemDetail, h.setFavorite, h.setPlayed, h.userDataEvents, h.realtime)
+internal fun TestScope.detailViewModel(h: ApplicationHarness, id: ItemId, scope: CoroutineScope = backgroundScope) =
+    DetailViewModel(scope, id, h.loadItemDetail, h.setFavorite, h.setPlayed, h.userDataEvents, h.connectivity)
 
 internal fun TestScope.libraryViewViewModel(h: ApplicationHarness, view: LibraryView) =
-    LibraryViewViewModel(backgroundScope, view, BrowseView(h.sessions), h.settings, h.userDataEvents, h.realtime)
+    LibraryViewViewModel(backgroundScope, view, BrowseView(h.sessions), h.settings, h.userDataEvents, h.connectivity)
 
-internal fun TestScope.searchViewModel(h: ApplicationHarness) = SearchViewModel(backgroundScope, Search(h.sessions), h.userDataEvents)
+internal fun TestScope.searchViewModel(h: ApplicationHarness) = SearchViewModel(backgroundScope, Search(h.sessions), h.userDataEvents, h.connectivity)
