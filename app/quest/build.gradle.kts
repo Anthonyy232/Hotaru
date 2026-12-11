@@ -38,6 +38,9 @@ android {
             signingConfig = signingConfigs["release"]
         }
     }
+    if (providers.gradleProperty("hotaru.store").orNull.toBoolean()) {
+        sourceSets["release"].manifest.srcFile("src/store/AndroidManifest.xml")
+    }
     buildFeatures { compose = true; buildConfig = true }
     packaging {
         resources {
