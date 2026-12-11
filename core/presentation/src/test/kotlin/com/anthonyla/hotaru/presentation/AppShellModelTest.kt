@@ -3,6 +3,7 @@ package com.anthonyla.hotaru.presentation
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.ports.PlayerState
 import com.anthonyla.hotaru.application.ports.ServerEvent
+import com.anthonyla.hotaru.domain.SubtitleChoice
 import com.anthonyla.hotaru.presentation.connect.ServerPickerIntent
 import com.anthonyla.hotaru.presentation.player.PlayerIntent
 import com.anthonyla.hotaru.testing.ApplicationHarness
@@ -146,6 +147,19 @@ class AppShellModelTest {
         val shell = shell(h)
         h.fake.isOffline = true
         shell.handle(ScreenEffect.Play(Fixtures.auroraDrift))
+        runCurrent()
+        assertEquals(ShellNotice("Can't play", OFFLINE_MESSAGE), shell.state.value.notices.single())
+    }
+
+    @Test
+    fun `a cast that can't start shows the same notice`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val shell = shell(h)
+        shell.start()
+        h.signedIn()
+        runCurrent()
+        h.fake.isOffline = true
+        h.fake.events.emit(ServerEvent.Play(listOf(Fixtures.auroraDrift.id), null, null, null, SubtitleChoice.Default))
         runCurrent()
         assertEquals(ShellNotice("Can't play", OFFLINE_MESSAGE), shell.state.value.notices.single())
     }

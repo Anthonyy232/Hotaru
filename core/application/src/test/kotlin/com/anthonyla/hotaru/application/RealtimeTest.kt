@@ -188,15 +188,39 @@ class RealtimeTest {
     }
 
     @Test
-    fun `a remote play that starts on an unknown item plays nothing`() = runTest {
+    fun `a remote play that starts on an unknown item plays nothing and says so`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
+        var notice: RealtimeNotice? = null
+        launch { notice = h.realtime.notices.first() }
         runCurrent()
 
         h.fake.events.emit(ServerEvent.Play(listOf(ItemId("gone"), Fixtures.auroraDrift.id), null, 0, null, SubtitleChoice.Default))
         runCurrent()
 
         assertNull(h.playback.current.value)
+        assertEquals(RealtimeNotice.PlayFailed(AppError.NotFound), notice)
+    }
+
+    @Test
+    fun `a remote play of a season looks its episodes up together, and a failed lookup says why`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val notices = mutableListOf<RealtimeNotice>()
+        backgroundScope.launch { h.realtime.notices.toList(notices) }
+        runCurrent()
+        val ids = Fixtures.episodes.map { it.id }
+        h.fake.itemDelay = 1.seconds
+
+        h.fake.events.emit(ServerEvent.Play(ids, null, 0, null, SubtitleChoice.Default))
+        advanceTimeBy(1.seconds); runCurrent()
+        assertEquals(ids.first(), h.playing())
+
+        h.fake.isOffline = true
+        h.fake.events.emit(ServerEvent.Play(ids, null, 1, null, SubtitleChoice.Default))
+        advanceTimeBy(1.seconds); runCurrent()
+        assertEquals(ids.first(), h.playing())
+        assertEquals(listOf<RealtimeNotice>(RealtimeNotice.PlayFailed(AppError.Network("fake offline"))), notices)
     }
 
     @Test

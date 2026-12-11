@@ -1,9 +1,11 @@
 package com.anthonyla.hotaru.application.realtime
 
 import com.anthonyla.hotaru.application.AppError
-import com.anthonyla.hotaru.application.library.GetItem
+import com.anthonyla.hotaru.application.failure
+import com.anthonyla.hotaru.application.flatMap
 import com.anthonyla.hotaru.application.library.ItemCache
 import com.anthonyla.hotaru.application.logFailure
+import com.anthonyla.hotaru.application.onFailure
 import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.playback.PlaybackCoordinator
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
@@ -48,13 +50,13 @@ sealed interface RealtimeNotice {
     data class Message(val header: String?, val text: String) : RealtimeNotice
     data object LibraryChanged : RealtimeNotice
     data object ServerRestarting : RealtimeNotice
+    data class PlayFailed(val error: AppError) : RealtimeNotice
 }
 
 @Singleton
 class RealtimeCoordinator @Inject constructor(
     private val sessions: SessionManager,
     private val playback: PlaybackCoordinator,
-    private val getItem: GetItem,
     private val cache: ItemCache,
     private val userDataEvents: UserDataEvents,
     scope: CoroutineScope,
@@ -99,7 +101,7 @@ class RealtimeCoordinator @Inject constructor(
                     cache.invalidate(active.server.id, event.ids)
                     _notices.emit(RealtimeNotice.LibraryChanged)
                 }
-                is ServerEvent.Play -> handlePlay(event)
+                is ServerEvent.Play -> handlePlay(active, event)
                 is ServerEvent.Playstate -> handlePlaystate(event)
                 is ServerEvent.DisplayMessage -> _notices.emit(RealtimeNotice.Message(event.header, event.text))
                 is ServerEvent.SelectAudio -> playback.selectAudio(event.index).logFailure(logger, TAG, "remote track change")
@@ -121,15 +123,13 @@ class RealtimeCoordinator @Inject constructor(
         }
     }
 
-    private suspend fun handlePlay(event: ServerEvent.Play) {
-        val resolved = event.itemIds.mapNotNull { id -> getItem(id).also { it.logFailure(logger, TAG, "remote play item") }.getOrNull() }
-        if (resolved.isEmpty()) return
+    private suspend fun handlePlay(active: ActiveSession, event: ServerEvent.Play) {
+        if (event.itemIds.isEmpty()) return
         val startId = event.itemIds[(event.startIndex ?: 0).coerceIn(0, event.itemIds.lastIndex)]
-        val first = resolved.firstOrNull { it.id == startId } ?: return
-        playback.play(
-            PlaybackRequest(item = first, startAt = event.startAt, audioStreamIndex = event.audioStreamIndex, subtitles = event.subtitles),
-            queue = resolved,
-        ).logFailure(logger, TAG, "remote play")
+        active.connection.library.items(event.itemIds).flatMap { queue ->
+            val first = queue.firstOrNull { it.id == startId } ?: return@flatMap AppError.NotFound.failure()
+            playback.play(PlaybackRequest(item = first, startAt = event.startAt, audioStreamIndex = event.audioStreamIndex, subtitles = event.subtitles), queue)
+        }.onFailure { _notices.emit(RealtimeNotice.PlayFailed(it)) }
     }
 
     private fun volumeAfter(command: VolumeCommand, volume: Float) = when (command) {

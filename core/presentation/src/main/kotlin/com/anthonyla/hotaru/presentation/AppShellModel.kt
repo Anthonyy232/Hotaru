@@ -75,6 +75,7 @@ class AppShellModel @Inject constructor(
                     is RealtimeNotice.Message -> notice(n.header, n.text)
                     RealtimeNotice.ServerRestarting -> notice(null, "The server is restarting.")
                     RealtimeNotice.LibraryChanged -> refreshViews()
+                    is RealtimeNotice.PlayFailed -> notice("Can't play", n.error.userMessage())
                 }
             }
         }
