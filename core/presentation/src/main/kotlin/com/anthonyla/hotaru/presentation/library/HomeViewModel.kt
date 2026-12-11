@@ -6,6 +6,7 @@ import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.playback.PlaybackCoordinator
 import com.anthonyla.hotaru.application.realtime.RealtimeCoordinator
 import com.anthonyla.hotaru.application.realtime.RealtimeNotice
+import com.anthonyla.hotaru.application.session.Connectivity
 import com.anthonyla.hotaru.application.userdata.UserDataEvents
 import com.anthonyla.hotaru.domain.MediaItem
 import com.anthonyla.hotaru.domain.ResumePolicy
@@ -17,7 +18,6 @@ import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filter
 import kotlin.time.Duration.Companion.seconds
@@ -60,9 +60,10 @@ sealed interface HomeIntent {
 @AssistedInject
 class HomeViewModel(
     @Assisted scope: CoroutineScope,
-    private val loadHome: LoadHome,
+    loadHome: LoadHome,
     userDataEvents: UserDataEvents,
-    private val realtime: RealtimeCoordinator,
+    realtime: RealtimeCoordinator,
+    connectivity: Connectivity,
     playback: PlaybackCoordinator,
 ) : ViewModel<HomeState, HomeIntent>(HomeState(), scope) {
 
@@ -71,33 +72,30 @@ class HomeViewModel(
         fun create(scope: CoroutineScope): HomeViewModel
     }
 
-    private var refreshJob: Job? = null
+    private val home = loader(
+        connectivity,
+        onStart = { isSilent -> if (!isSilent) update { it.copy(isLoading = true, error = null) } },
+        onResult = { r ->
+            when (r) {
+                is Outcome.Success -> update { it.copy(isLoading = false, rows = r.value.map { row -> row.toState() }, hero = r.value.hero(), error = null) }
+                is Outcome.Failure -> update { it.copy(isLoading = false, error = r.error.userMessage()) }
+            }
+        },
+    ) { loadHome() }
 
     init {
-        refresh()
+        home.load()
         launch {
-            userDataEvents.changes.filter { playback.current.value == null }.debounce(REFRESH_DEBOUNCE).collect { refresh(silent = true) }
+            userDataEvents.changes.filter { playback.current.value == null }.debounce(REFRESH_DEBOUNCE).collect { home.refresh() }
         }
-        launch { realtime.notices.collect { if (it is RealtimeNotice.LibraryChanged) refresh(silent = true) } }
-        launch { realtime.reconnects.collect { if (refreshJob?.isActive != true) refresh(silent = current.error == null) } }
+        launch { realtime.notices.collect { if (it is RealtimeNotice.LibraryChanged) home.refresh() } }
     }
 
     override fun onIntent(intent: HomeIntent) {
         when (intent) {
             is HomeIntent.Open -> emit(ScreenEffect.OpenItem(intent.item.id))
             is HomeIntent.Play -> emit(ScreenEffect.Play(intent.item))
-            HomeIntent.Retry -> refresh()
-        }
-    }
-
-    private fun refresh(silent: Boolean = false) {
-        if (!silent) update { it.copy(isLoading = true, error = null) }
-        refreshJob?.cancel()
-        refreshJob = launch {
-            when (val r = realtime.retryWhileConnected { loadHome() }) {
-                is Outcome.Success -> update { it.copy(isLoading = false, rows = r.value.map { row -> row.toState() }, hero = r.value.hero(), error = null) }
-                is Outcome.Failure -> update { it.copy(isLoading = false, error = r.error.userMessage()) }
-            }
+            HomeIntent.Retry -> home.load()
         }
     }
 }

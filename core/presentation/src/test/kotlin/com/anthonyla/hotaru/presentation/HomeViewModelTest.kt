@@ -3,6 +3,7 @@ package com.anthonyla.hotaru.presentation
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.ports.ServerEvent
 import com.anthonyla.hotaru.presentation.library.HomeIntent
+import com.anthonyla.hotaru.presentation.library.HomeViewModel
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
 import com.anthonyla.hotaru.testing.getOrThrow
@@ -21,6 +22,8 @@ import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModelTest {
+    private fun nextUp(vm: HomeViewModel) = vm.state.value.rows.firstOrNull { it.title == "Next Up" }?.items?.map { it.id }
+
     @Test
     fun `a library refresh cancels the initial home request`() = runTest {
         val h = ApplicationHarness(backgroundScope)
@@ -41,7 +44,7 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun `home shows an error, not an empty library, when every row fails, and reloads once the server is back`() = runTest {
+    fun `home shows an error, not an empty library, when every row fails, and reloads on the session's first connect`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         h.fake.views = { Fixtures.views.also { h.fake.isOffline = true } }
@@ -77,7 +80,7 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun `a reconnect reloads home for what changed while the socket was down`() = runTest {
+    fun `a reconnect, but not the first connect, reloads home for what changed while the socket was down`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         val vm = homeViewModel(h)
@@ -87,8 +90,11 @@ class HomeViewModelTest {
         h.fake.updateUserData(second.id) { it.copy(isPlayed = true) }
         h.fake.events.emit(ServerEvent.Connection(isConnected = true))
         runCurrent()
+        assertEquals(listOf(second.id), nextUp(vm), "the session's first connect leaves a loaded home alone")
 
-        assertEquals(listOf(third.id), vm.state.value.rows.first { it.title == "Next Up" }.items.map { it.id })
+        h.socketReconnects()
+        runCurrent()
+        assertEquals(listOf(third.id), nextUp(vm))
     }
 
     @Test
@@ -107,19 +113,18 @@ class HomeViewModelTest {
         h.signedIn()
         val vm = homeViewModel(h)
         runCurrent()
-        fun nextUp() = vm.state.value.rows.firstOrNull { it.title == "Next Up" }?.items?.map { it.id }
         val (_, second, third) = Fixtures.episodes
 
         h.setPlayed(second.id, true)
         runCurrent()
-        assertEquals(listOf(second.id), nextUp())
+        assertEquals(listOf(second.id), nextUp(vm))
         advanceTimeBy(1.seconds); runCurrent()
-        assertEquals(listOf(third.id), nextUp())
+        assertEquals(listOf(third.id), nextUp(vm))
 
         h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
         h.setPlayed(third.id, true)
         advanceTimeBy(2.seconds); runCurrent()
-        assertEquals(listOf(third.id), nextUp())
+        assertEquals(listOf(third.id), nextUp(vm))
     }
 
     @Test

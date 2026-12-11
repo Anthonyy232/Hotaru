@@ -1,7 +1,10 @@
 package com.anthonyla.hotaru.presentation
 
 import com.anthonyla.hotaru.application.AppError
+import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.ports.PlaybackRefusal
+import com.anthonyla.hotaru.application.session.Connectivity
+import com.anthonyla.hotaru.application.session.Loader
 import com.anthonyla.hotaru.domain.ServerVersion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.asSharedFlow
@@ -26,6 +29,14 @@ abstract class ViewModel<State, Intent>(initial: State, private val scope: Corou
     protected fun update(transform: (State) -> State) = _state.update(transform)
     protected fun emit(effect: ScreenEffect) { _effects.tryEmit(effect) }
     protected fun launch(block: suspend CoroutineScope.() -> Unit): Job = scope.launch(block = block)
+
+    protected fun <T> loader(
+        connectivity: Connectivity,
+        reloadsStale: Boolean = true,
+        onStart: (isSilent: Boolean) -> Unit,
+        onResult: (Outcome<T>) -> Unit,
+        request: suspend () -> Outcome<T>,
+    ): Loader<T> = Loader(scope, connectivity, reloadsStale, onStart, onResult, request)
 
     abstract fun onIntent(intent: Intent)
 }

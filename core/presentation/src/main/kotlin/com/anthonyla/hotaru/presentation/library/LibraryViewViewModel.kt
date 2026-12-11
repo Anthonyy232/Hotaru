@@ -4,7 +4,7 @@ import com.anthonyla.hotaru.application.library.BrowseView
 import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.ports.LibrarySort
 import com.anthonyla.hotaru.application.ports.SettingsStore
-import com.anthonyla.hotaru.application.realtime.RealtimeCoordinator
+import com.anthonyla.hotaru.application.session.Connectivity
 import com.anthonyla.hotaru.application.userdata.UserDataEvents
 import com.anthonyla.hotaru.domain.LibraryView
 import com.anthonyla.hotaru.domain.MediaItem
@@ -60,7 +60,7 @@ class LibraryViewViewModel(
     private val browse: BrowseView,
     private val settings: SettingsStore,
     userDataEvents: UserDataEvents,
-    realtime: RealtimeCoordinator,
+    connectivity: Connectivity,
 ) : ViewModel<LibraryViewState, LibraryViewIntent>(LibraryViewState(view), scope) {
 
     @AssistedFactory
@@ -68,13 +68,28 @@ class LibraryViewViewModel(
         fun create(scope: CoroutineScope, view: LibraryView): LibraryViewViewModel
     }
 
-    private var loadJob: Job? = null
+    private var nextPageJob: Job? = null
+
+    private val firstPage = loader(
+        connectivity,
+        reloadsStale = false,
+        onStart = {
+            nextPageJob?.cancel()
+            update { it.copy(isLoading = true, isLoadingMore = false, items = emptyList(), total = 0, error = null, nextPageError = null) }
+        },
+        onResult = { r ->
+            when (r) {
+                is Outcome.Success -> update { it.copy(isLoading = false, items = r.value.items, total = r.value.totalCount) }
+                is Outcome.Failure -> update { it.copy(isLoading = false, error = r.error.userMessage()) }
+            }
+        },
+    ) { page(startIndex = 0) }
 
     init {
         launch {
             settings.settings.map { it.librarySort }.distinctUntilChanged().collect { sort ->
                 update { it.copy(sort = sort) }
-                load(reset = true)
+                firstPage.load()
             }
         }
         launch {
@@ -82,7 +97,6 @@ class LibraryViewViewModel(
                 update { st -> st.copy(items = st.items.withUserData(id, data)) }
             }
         }
-        launch { realtime.reconnects.collect { if (current.error != null) load(reset = true) } }
     }
 
     override fun onIntent(intent: LibraryViewIntent) {
@@ -90,34 +104,26 @@ class LibraryViewViewModel(
             is LibraryViewIntent.Scrolled -> {
                 val nearEnd = intent.lastVisibleIndex >= current.items.size - LOAD_MORE_THRESHOLD
                 val idle = !current.isLoading && !current.isLoadingMore && current.nextPageError == null
-                if (nearEnd && current.hasMore && idle) load(reset = false)
+                if (nearEnd && current.hasMore && idle) loadNextPage()
             }
             LibraryViewIntent.NextSort -> launch { settings.update { it.copy(librarySort = LibrarySort.entries[(it.librarySort.ordinal + 1) % LibrarySort.entries.size]) } }
-            LibraryViewIntent.ToggleUnplayed -> { update { it.copy(isUnplayedOnly = !it.isUnplayedOnly) }; load(reset = true) }
-            LibraryViewIntent.ToggleFavorites -> { update { it.copy(isFavoritesOnly = !it.isFavoritesOnly) }; load(reset = true) }
+            LibraryViewIntent.ToggleUnplayed -> { update { it.copy(isUnplayedOnly = !it.isUnplayedOnly) }; firstPage.load() }
+            LibraryViewIntent.ToggleFavorites -> { update { it.copy(isFavoritesOnly = !it.isFavoritesOnly) }; firstPage.load() }
             is LibraryViewIntent.Open -> emit(ScreenEffect.OpenItem(intent.item.id))
-            LibraryViewIntent.Retry -> load(reset = current.error != null)
+            LibraryViewIntent.Retry -> if (current.error != null) firstPage.load() else loadNextPage()
         }
     }
 
-    private fun load(reset: Boolean) {
-        loadJob?.cancel()
-        val start = if (reset) 0 else current.items.size
-        update {
-            if (reset) it.copy(isLoading = true, isLoadingMore = false, items = emptyList(), total = 0, error = null, nextPageError = null)
-            else it.copy(isLoadingMore = true, nextPageError = null)
-        }
-        loadJob = launch {
-            when (val r = browse(current.view, current.sort, current.isUnplayedOnly, current.isFavoritesOnly, start)) {
-                is Outcome.Success -> update {
-                    val items = if (reset) r.value.items else (it.items + r.value.items).distinctBy { item -> item.id }
-                    it.copy(isLoading = false, isLoadingMore = false, items = items, total = r.value.totalCount)
-                }
-                is Outcome.Failure -> update {
-                    val message = r.error.userMessage()
-                    if (reset) it.copy(isLoading = false, error = message) else it.copy(isLoadingMore = false, nextPageError = message)
-                }
+    private fun loadNextPage() {
+        val start = current.items.size
+        update { it.copy(isLoadingMore = true, nextPageError = null) }
+        nextPageJob = launch {
+            when (val r = page(start)) {
+                is Outcome.Success -> update { it.copy(isLoadingMore = false, items = (it.items + r.value.items).distinctBy { item -> item.id }, total = r.value.totalCount) }
+                is Outcome.Failure -> update { it.copy(isLoadingMore = false, nextPageError = r.error.userMessage()) }
             }
         }
     }
+
+    private suspend fun page(startIndex: Int) = browse(current.view, current.sort, current.isUnplayedOnly, current.isFavoritesOnly, startIndex)
 }
