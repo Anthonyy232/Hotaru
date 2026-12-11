@@ -52,7 +52,7 @@ class PlayerViewModelTest {
 
         vm.onIntent(PlayerIntent.Scrub(0.25f))
         assertEquals("25:00", vm.state.value.positionText)
-        assertEquals("Chapter 2 · 25:00", vm.state.value.scrubLabel)
+        assertEquals("Chapter 2 · 25:00", vm.state.value.previewLabel)
         vm.onIntent(PlayerIntent.SeekTo(0.25f))
         assertEquals(25.minutes.ticks, player.position.value)
 
@@ -133,6 +133,36 @@ class PlayerViewModelTest {
         vm.onIntent(PlayerIntent.ScreenHeld(false))
         assertTrue(after(4))
         assertFalse(after(1))
+
+        vm.onIntent(PlayerIntent.ToggleControls)
+        vm.onIntent(PlayerIntent.HoverControls(true))
+        assertTrue(after(10))
+        vm.onIntent(PlayerIntent.HoverControls(false))
+        assertTrue(after(4))
+        assertFalse(after(1))
+    }
+
+    @Test
+    fun `hovering the seek bar previews the time there without seeking, and a scrub takes over the preview`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val vm = playerViewModel(h)
+        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        val player = h.players.last
+        player.duration.value = 100.minutes.ticks
+        runCurrent()
+
+        vm.onIntent(PlayerIntent.HoverSeekBar(0.5f))
+        assertEquals("Chapter 3 · 50:00", vm.state.value.previewLabel)
+        assertEquals(0.5f, vm.state.value.previewFraction)
+        assertEquals(40.minutes.ticks, player.position.value)
+        assertEquals("40:00", vm.state.value.positionText)
+
+        vm.onIntent(PlayerIntent.Scrub(0.25f))
+        assertEquals("Chapter 2 · 25:00", vm.state.value.previewLabel)
+        vm.onIntent(PlayerIntent.ScrubEnded)
+        vm.onIntent(PlayerIntent.HoverSeekBar(null))
+        assertNull(vm.state.value.previewLabel)
     }
 
     @Test

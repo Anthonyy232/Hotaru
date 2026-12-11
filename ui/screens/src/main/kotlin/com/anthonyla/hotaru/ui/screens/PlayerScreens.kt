@@ -8,6 +8,9 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
@@ -100,6 +103,7 @@ internal fun WindowPlayer(vm: PlayerViewModel, video: @Composable (Modifier) -> 
     var barHeight by remember { mutableIntStateOf(0) }
     val barInset = HotaruDimens.xl
     val barInsetPx = with(LocalDensity.current) { barInset.roundToPx() }
+    val hover = rememberControlsHover(vm)
     val covered = if (state.showControls && pictureHeight > 0) (barHeight + barInsetPx - (windowHeight - pictureHeight) / 2f) / pictureHeight else 0f
     val lift = covered.coerceIn(0f, MAX_SUBTITLE_LIFT)
     LaunchedEffect(lift) { vm.onIntent(PlayerIntent.LiftSubtitles(lift)) }
@@ -108,7 +112,7 @@ internal fun WindowPlayer(vm: PlayerViewModel, video: @Composable (Modifier) -> 
         video(Modifier.aspectRatio(state.stage.screen.aspectRatio).onSizeChanged { pictureHeight = it.height })
         ToggleControlsArea(vm)
         if (state.isBuffering) Spinner(size = BufferingSpinnerSize)
-        Column(Modifier.align(Alignment.BottomCenter).padding(barInset).widthIn(max = BarMaxWidth).keepTaps(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(HotaruDimens.md)) {
+        Column(Modifier.align(Alignment.BottomCenter).padding(barInset).widthIn(max = BarMaxWidth).controlsArea(hover), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(HotaruDimens.md)) {
             state.skipSegmentLabel?.let { label -> SkipButton(label, vm) }
             AnimatedVisibility(
                 state.showControls,
@@ -143,19 +147,20 @@ val CinemaStatusSize = DpSize(120.dp, 120.dp)
 @Composable
 fun CinemaControls(vm: PlayerViewModel, onRecenter: () -> Unit) {
     val state by vm.state.collectAsState()
+    val hover = rememberControlsHover(vm)
     Box(Modifier.fillMaxSize()) {
         ToggleControlsArea(vm)
         Column(Modifier.fillMaxSize().padding(HotaruDimens.md), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(HotaruDimens.md)) {
             AnimatedVisibility(
                 state.showControls,
-                Modifier.keepTaps(),
+                Modifier.controlsArea(hover),
                 enter = controlsEnter(above = true),
                 exit = controlsExit(above = true),
             ) {
                 ControlBar(state, vm)
             }
-            state.skipSegmentLabel?.let { label -> Box(Modifier.keepTaps()) { SkipButton(label, vm) } }
-            AnimatedVisibility(state.showControls, Modifier.weight(1f, fill = false).keepTaps(), enter = fadeIn(tween(HotaruMotion.standardMs)), exit = fadeOut(tween(HotaruMotion.quickMs))) {
+            state.skipSegmentLabel?.let { label -> Box(Modifier.controlsArea(hover)) { SkipButton(label, vm) } }
+            AnimatedVisibility(state.showControls, Modifier.weight(1f, fill = false).controlsArea(hover), enter = fadeIn(tween(HotaruMotion.standardMs)), exit = fadeOut(tween(HotaruMotion.quickMs))) {
                 Column(horizontalAlignment = Alignment.End) {
                     if (state.showTrackPicker) TrackPicker(state, vm)
                     if (state.showCinemaSettings) CinemaSettings(state, vm, onRecenter)
@@ -179,7 +184,17 @@ private fun ToggleControlsArea(vm: PlayerViewModel) {
     Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, onClickLabel = "Show or hide controls") { vm.onIntent(PlayerIntent.ToggleControls) })
 }
 
-private fun Modifier.keepTaps(): Modifier = pointerInput(Unit) {}
+/** One source for every controls area, so a pointer passing from one to another, or a second hand, still counts as one hover. */
+@Composable
+private fun rememberControlsHover(vm: PlayerViewModel): MutableInteractionSource {
+    val hover = remember { MutableInteractionSource() }
+    val isHovered by hover.collectIsHoveredAsState()
+    LaunchedEffect(isHovered) { vm.onIntent(PlayerIntent.HoverControls(isHovered)) }
+    DisposableEffect(Unit) { onDispose { vm.onIntent(PlayerIntent.HoverControls(false)) } }
+    return hover
+}
+
+private fun Modifier.controlsArea(hover: MutableInteractionSource): Modifier = pointerInput(Unit) {}.hoverable(hover)
 
 @Composable
 private fun SkipButton(label: String, vm: PlayerViewModel) {
@@ -230,13 +245,15 @@ private fun ControlBar(state: PlayerUiState, vm: PlayerViewModel) {
                 SeekBar(
                     progress = state.progress, label = "Playback position", buffered = state.bufferedFraction,
                     chapterFractions = state.chapterFractions,
-                    bubble = state.scrubLabel,
-                    preview = state.scrubThumbnail?.let { t ->
+                    bubble = state.previewLabel,
+                    bubbleAt = state.previewFraction ?: state.progress,
+                    preview = state.previewThumbnail?.let { t ->
                         { ImageRegion(t.sheet.value, t.headers, t.x, t.y, t.width, t.height, Modifier.height(ScrubPreviewHeight).aspectRatio(t.width.toFloat() / t.height)) }
                     },
                     onScrub = { vm.onIntent(PlayerIntent.Scrub(it)) },
                     onScrubEnd = { vm.onIntent(PlayerIntent.ScrubEnded) },
                     onSeek = { vm.onIntent(PlayerIntent.SeekTo(it)) },
+                    onHover = { vm.onIntent(PlayerIntent.HoverSeekBar(it)) },
                     modifier = Modifier.weight(1f),
                 )
                 Text(state.remainingText, style = SpatialTheme.typography.body1Strong, color = HotaruColors.TextSecondary, textAlign = TextAlign.End, modifier = Modifier.widthIn(min = ReadoutWidth))

@@ -64,6 +64,8 @@ data class PlayerUiState(
     val showTrackPicker: Boolean = false,
     val showCinemaSettings: Boolean = false,
     val scrubPosition: Ticks? = null,
+    val hoverPosition: Ticks? = null,
+    val isControlsHovered: Boolean = false,
     val restartError: String? = null,
     val isScreenHeld: Boolean = false,
     val speed: Float = 1f,
@@ -86,8 +88,10 @@ data class PlayerUiState(
     val bufferedFraction: Float get() = fraction(buffered)
     val chapterFractions: List<Float> get() = if (duration == null) emptyList() else extras.chapters.map { fraction(it.start) }
 
-    val scrubLabel: String? get() = scrubPosition?.let { pos -> listOfNotNull(extras.chapters.lastOrNull { it.start <= pos }?.name, DisplayTitles.clock(pos)).joinToString(" · ") }
-    val scrubThumbnail: TrickplayThumbnail? get() = scrubPosition?.let { extras.trickplay?.thumbnailAt(it) }
+    private val previewPosition: Ticks? get() = scrubPosition ?: hoverPosition
+    val previewFraction: Float? get() = previewPosition?.let(::fraction)
+    val previewLabel: String? get() = previewPosition?.let { pos -> listOfNotNull(extras.chapters.lastOrNull { it.start <= pos }?.name, DisplayTitles.clock(pos)).joinToString(" · ") }
+    val previewThumbnail: TrickplayThumbnail? get() = previewPosition?.let { extras.trickplay?.thumbnailAt(it) }
     val skipSegmentLabel: String? get() = activeSegment?.let { "Skip " + segmentName(it.kind) }
 
     val audioOptions: List<TrackOption> get() {
@@ -151,6 +155,8 @@ sealed interface PlayerIntent {
     data class SeekTo(val durationFraction: Float) : PlayerIntent
     data class Scrub(val durationFraction: Float) : PlayerIntent
     data object ScrubEnded : PlayerIntent
+    data class HoverSeekBar(val durationFraction: Float?) : PlayerIntent
+    data class HoverControls(val isHovered: Boolean) : PlayerIntent
     data class SeekBy(val delta: Duration) : PlayerIntent
     data object ToggleTrackPicker : PlayerIntent
     data object ToggleCinemaSettings : PlayerIntent
@@ -213,6 +219,7 @@ class PlayerViewModel @Inject constructor(
                 showTrackPicker = false,
                 showCinemaSettings = false,
                 scrubPosition = null,
+                hoverPosition = null,
                 restartError = null,
             )
         }
@@ -247,6 +254,8 @@ class PlayerViewModel @Inject constructor(
             is PlayerIntent.SeekTo -> { current.duration?.let { player?.seekTo(it * intent.durationFraction) }; showControls() }
             is PlayerIntent.Scrub -> { update { st -> st.copy(scrubPosition = st.duration?.let { it * intent.durationFraction }) }; showControls() }
             PlayerIntent.ScrubEnded -> update { it.copy(scrubPosition = null) }
+            is PlayerIntent.HoverSeekBar -> update { st -> st.copy(hoverPosition = intent.durationFraction?.let { f -> st.duration?.let { it * f } }) }
+            is PlayerIntent.HoverControls -> update { it.copy(isControlsHovered = intent.isHovered) }
             is PlayerIntent.SeekBy -> { player?.seekBy(intent.delta); showControls() }
             PlayerIntent.ToggleTrackPicker -> { update { it.copy(showTrackPicker = !it.showTrackPicker, showCinemaSettings = false) }; showControls() }
             PlayerIntent.ToggleCinemaSettings -> { update { it.copy(showCinemaSettings = !it.showCinemaSettings, showTrackPicker = false) }; showControls() }
@@ -282,4 +291,4 @@ class PlayerViewModel @Inject constructor(
 }
 
 private val PlayerUiState.autoHides: Boolean
-    get() = showControls && isPlaying && !showTrackPicker && !showCinemaSettings && scrubPosition == null && !isScreenHeld
+    get() = showControls && isPlaying && !showTrackPicker && !showCinemaSettings && scrubPosition == null && !isScreenHeld && !isControlsHovered
