@@ -198,7 +198,7 @@ private class FakeServerConnection(
             }
             Page(sorted.drop(query.startIndex).take(query.limit), sorted.size)
         }
-        override suspend fun items(ids: List<ItemId>): Outcome<List<MediaItem>> = authed {
+        override suspend fun itemsInOrder(ids: List<ItemId>): Outcome<List<MediaItem>> = authed {
             delay(fake.itemDelay)
             ids.mapNotNull { fake.items[it] }
         }
