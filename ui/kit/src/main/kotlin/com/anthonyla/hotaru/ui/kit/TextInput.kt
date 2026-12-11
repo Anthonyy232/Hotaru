@@ -24,7 +24,7 @@ import com.meta.spatial.uiset.theme.SpatialTheme
 
 /**
  * visionOS's text field, recessed into the glass. It is Material's because the UI set's cannot mask a password, which
- * [KeyboardType.Password] does here. The keyboard's Done calls [onSubmit].
+ * [KeyboardType.Password] does here. The keyboard's [imeAction] key calls [onSubmit].
  */
 @Composable
 fun TextInput(
@@ -35,6 +35,7 @@ fun TextInput(
     modifier: Modifier = Modifier,
     placeholder: String? = null,
     keyboardType: KeyboardType = KeyboardType.Text,
+    imeAction: ImeAction = ImeAction.Done,
 ) {
     val state = rememberTextFieldState(value)
     val currentValue by rememberUpdatedState(value)
@@ -48,7 +49,7 @@ fun TextInput(
     val fieldModifier = modifier.heightIn(min = HotaruDimens.hitTargetPrimary)
     val labelText: @Composable () -> Unit = { Text(label, fontFamily = interFontFamily) }
     val placeholderText: (@Composable () -> Unit)? = placeholder?.let { { Text(it, color = HotaruColors.TextTertiary, fontFamily = interFontFamily) } }
-    val keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ImeAction.Done)
+    val keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction)
     val onKeyboardAction = KeyboardActionHandler { onSubmit() }
     val colors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = HotaruColors.Text, unfocusedBorderColor = Color.Transparent,
