@@ -3,6 +3,7 @@ package com.anthonyla.hotaru.presentation
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.ports.PlayerState
 import com.anthonyla.hotaru.application.ports.ServerEvent
+import com.anthonyla.hotaru.application.stage.ViewerPresence
 import com.anthonyla.hotaru.domain.SubtitleChoice
 import com.anthonyla.hotaru.presentation.connect.ServerPickerIntent
 import com.anthonyla.hotaru.presentation.library.HomeIntent
@@ -401,7 +402,7 @@ class AppShellModelTest {
     }
 
     @Test
-    fun `the window going out of sight pauses what plays in it until it is back, but leaves the cinema alone`() = runTest {
+    fun `the window going out of sight pauses what plays in it once nothing took over, until it is back, but leaves the cinema alone`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         val shell = shell(h)
@@ -409,6 +410,7 @@ class AppShellModelTest {
         val player = h.players.last
 
         h.presence.windowShown(false); runCurrent()
+        advanceTimeBy(ViewerPresence.HAND_OFF); runCurrent()
         assertEquals(PlayerState.Paused, player.state.value)
         h.presence.windowShown(true); runCurrent()
         assertEquals(PlayerState.Playing, player.state.value)
