@@ -18,6 +18,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -57,6 +58,37 @@ class AuthAndServersTest {
 
         assertEquals("https://fake", server.baseUrl)
         assertEquals(listOf(server), h.servers.observeAll().first())
+    }
+
+    @Test
+    fun `adding asks every candidate at once and keeps the most preferred that answers`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.connections.candidates = { listOf("https://fake", "http://nowhere:8096", "http://fake:8096") }
+        h.fake.probeDelay = { if (it == "http://fake:8096") 1.seconds else 6.seconds }
+
+        assertEquals("https://fake", h.addServer("fake").getOrThrow().baseUrl)
+        assertEquals(6.seconds.inWholeMilliseconds, currentTime)
+    }
+
+    @Test
+    fun `adding an address where nothing answers takes one connect timeout, not one per candidate`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.connections.candidates = { listOf("https://nowhere", "http://nowhere", "http://nowhere:8096") }
+        h.fake.probeDelay = { 6.seconds }
+
+        assertIs<AppError.Network>(assertIs<Outcome.Failure>(h.addServer("nowhere")).error)
+        assertEquals(6.seconds.inWholeMilliseconds, currentTime)
+    }
+
+    @Test
+    fun `adding reports what the most telling candidate found, not the last one`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.connections.candidates = { listOf("https://box", "http://box", "http://box:8096") }
+        h.fake.probeError = { if (it == "https://box") AppError.UntrustedCertificate else if (it == "http://box") AppError.NotJellyfin else AppError.Network("refused") }
+        assertEquals(AppError.UntrustedCertificate, assertIs<Outcome.Failure>(h.addServer("box")).error)
+
+        h.fake.probeError = { if (it == "http://box") AppError.NotJellyfin else AppError.Network("refused") }
+        assertEquals(AppError.NotJellyfin, assertIs<Outcome.Failure>(h.addServer("box")).error)
     }
 
     @Test

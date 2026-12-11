@@ -11,6 +11,7 @@ sealed interface AppError {
     data object Forbidden : AppError
     data object NotFound : AppError
     data object NotJellyfin : AppError
+    data object UntrustedCertificate : AppError
     data class ServerIncompatible(val found: ServerVersion) : AppError
     data object BadAddress : AppError
 

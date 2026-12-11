@@ -37,6 +37,7 @@ fun AppError.userMessage(): String = when (this) {
     AppError.Forbidden -> "You don't have access to this."
     AppError.NotFound -> "That item is no longer on the server."
     AppError.NotJellyfin -> "That address isn't a Jellyfin server."
+    AppError.UntrustedCertificate -> "The headset doesn't trust the server's certificate."
     is AppError.ServerIncompatible -> "This server is too old: Jellyfin ${ServerVersion.MINIMUM_SUPPORTED} or newer is needed (found $found)."
     AppError.BadAddress -> "Couldn't understand that address."
     is AppError.PlaybackUnsupported.NotPlayable -> "$itemName can't be played."
@@ -47,4 +48,10 @@ fun AppError.userMessage(): String = when (this) {
     }
     AppError.PlaybackUnsupported.NoSource -> "The server has no playable source for this."
     AppError.PlaybackUnsupported.NoWayToPlay -> "The server offered no way to play this."
+}
+
+/** No server has been reached yet, so the in-session wording, which blames the server or the item, would mislead. */
+fun AppError.addServerMessage(): String = when (this) {
+    is AppError.Network -> "No Jellyfin server answers at that address. Check it, and that the server is running."
+    else -> userMessage()
 }

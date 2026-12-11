@@ -49,6 +49,9 @@ import com.anthonyla.hotaru.infra.jellyfin.Mappers.itemId
 import com.anthonyla.hotaru.infra.jellyfin.Mappers.userId
 import com.anthonyla.hotaru.infra.jellyfin.Mappers.uuid
 import org.jellyfin.sdk.api.client.ApiClient
+import org.jellyfin.sdk.api.client.exception.ApiClientException
+import org.jellyfin.sdk.api.client.exception.InvalidContentException
+import org.jellyfin.sdk.api.client.exception.InvalidStatusException
 import org.jellyfin.sdk.api.client.extensions.authenticationApi
 import org.jellyfin.sdk.api.client.extensions.imageApi
 import org.jellyfin.sdk.api.client.extensions.libraryApi
@@ -103,8 +106,12 @@ internal fun serverInfo(info: PublicSystemInfo): Outcome<ServerInfo> {
     return ServerInfo(ServerId(id), name, version).success()
 }
 
+/** Public info needs no sign-in, so a client error or a body that isn't its JSON comes from something other than Jellyfin. */
+internal fun probeError(e: ApiClientException): AppError =
+    if (e is InvalidContentException || e is InvalidStatusException && e.status in 400..499) AppError.NotJellyfin else mapSdkError(e)
+
 internal class JellyfinPublicServer(private val api: ApiClient) : PublicServer {
-    override suspend fun info(): Outcome<ServerInfo> = sdk { api.systemApi.getPublicSystemInfo().content }.flatMap(::serverInfo)
+    override suspend fun info(): Outcome<ServerInfo> = sdk(::probeError) { api.systemApi.getPublicSystemInfo().content }.flatMap(::serverInfo)
 
     internal fun session(result: AuthenticationResult): Session {
         val user = checkNotNull(result.user) { "authentication without User" }

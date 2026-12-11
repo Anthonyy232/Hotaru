@@ -6,6 +6,7 @@ import com.anthonyla.hotaru.presentation.connect.ServerPickerIntent
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.assertEquals
@@ -13,6 +14,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ServerPickerViewModelTest {
@@ -36,7 +38,7 @@ class ServerPickerViewModelTest {
         h.fake.isOffline = true
         vm.onIntent(ServerPickerIntent.Connect)
         runCurrent()
-        assertEquals(OFFLINE_MESSAGE, vm.state.value.error)
+        assertEquals("No Jellyfin server answers at that address. Check it, and that the server is running.", vm.state.value.error)
         assertFalse(vm.state.value.isBusy)
 
         h.fake.isOffline = false
@@ -45,6 +47,25 @@ class ServerPickerViewModelTest {
         runCurrent()
         assertNull(vm.state.value.error)
         assertEquals(listOf<ScreenEffect>(ScreenEffect.SignIn(vm.state.value.servers.single())), effects)
+    }
+
+    @Test
+    fun `a connect that is taking long can be cancelled`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.fake.probeDelay = { 6.seconds }
+        val vm = serverPickerViewModel(h)
+        val effects = effectsOf(vm)
+        vm.onIntent(ServerPickerIntent.AddressChanged("fake"))
+        vm.onIntent(ServerPickerIntent.Connect)
+        runCurrent()
+        assertTrue(vm.state.value.isBusy)
+
+        vm.onIntent(ServerPickerIntent.CancelConnect)
+        advanceTimeBy(10.seconds); runCurrent()
+        assertFalse(vm.state.value.isBusy)
+        assertNull(vm.state.value.error)
+        assertTrue(effects.isEmpty())
+        assertTrue(vm.state.value.servers.isEmpty())
     }
 
     @Test

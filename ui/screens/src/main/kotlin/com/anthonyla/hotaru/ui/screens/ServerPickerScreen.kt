@@ -41,6 +41,7 @@ import com.anthonyla.hotaru.ui.kit.Spinner
 import com.anthonyla.hotaru.ui.kit.TextInput
 import com.anthonyla.hotaru.ui.kit.Wordmark
 import com.meta.spatial.uiset.button.PrimaryButton
+import com.meta.spatial.uiset.button.SecondaryButton
 import com.meta.spatial.uiset.theme.icons.regular.Computer
 import com.meta.spatial.uiset.theme.icons.regular.Trash
 import com.meta.spatial.uiset.theme.icons.regular.WifiOn
@@ -94,8 +95,10 @@ internal fun ServerPickerScreen(vm: ServerPickerViewModel) {
                 placeholder = "192.168.1.10:8096 or https://jellyfin.example.com",
                 keyboardType = KeyboardType.Uri,
             )
-            if (state.isBusy) Spinner()
-            else PrimaryTarget { PrimaryButton("Connect", { vm.onIntent(ServerPickerIntent.Connect) }, isEnabled = state.canConnect) }
+            if (state.isBusy) {
+                Spinner()
+                SecondaryButton("Cancel", { vm.onIntent(ServerPickerIntent.CancelConnect) })
+            } else PrimaryTarget { PrimaryButton("Connect", { vm.onIntent(ServerPickerIntent.Connect) }, isEnabled = state.canConnect) }
         }
         state.error?.let { ErrorLine(it) }
     }
