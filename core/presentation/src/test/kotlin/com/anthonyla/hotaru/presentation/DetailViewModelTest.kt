@@ -56,7 +56,7 @@ class DetailViewModelTest {
         h.signedIn()
         val shell = shell(h)
         shell.backStack.push(Route.Item(Fixtures.auroraDrift.id))
-        val vm = shell.viewModel(shell.backStack.stack.value.last()) { detailViewModel(h, Fixtures.auroraDrift.id) }
+        val vm = shell.viewModel(shell.backStack.state.value.stack.last()) { detailViewModel(h, Fixtures.auroraDrift.id) }
         runCurrent()
         vm.onIntent(DetailIntent.Play)
         runCurrent()
@@ -107,6 +107,27 @@ class DetailViewModelTest {
 
         h.fake.updateUserData(Fixtures.auroraDrift.id) { it.copy(isFavorite = true) }
         h.socketReconnects()
+        runCurrent()
+        assertTrue(vm.state.value.isFavorite)
+    }
+
+    @Test
+    fun `a detail parked under another tab waits until it shows again to reload after a reconnect`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val shell = shell(h)
+        shell.backStack.replaceAll(Route.Home)
+        shell.handle(ScreenEffect.OpenItem(Fixtures.auroraDrift.id))
+        val vm = shell.viewModel(shell.backStack.state.value.stack.last()) { detailViewModel(h, Fixtures.auroraDrift.id, it) }
+        runCurrent()
+        shell.backStack.openTopLevel(Route.Search)
+
+        h.fake.updateUserData(Fixtures.auroraDrift.id) { it.copy(isFavorite = true) }
+        h.socketReconnects()
+        runCurrent()
+        assertFalse(vm.state.value.isFavorite)
+
+        shell.backStack.openTopLevel(Route.Home)
         runCurrent()
         assertTrue(vm.state.value.isFavorite)
     }

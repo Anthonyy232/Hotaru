@@ -5,13 +5,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 class Loader<T>(
     private val scope: CoroutineScope,
     private val connectivity: Connectivity,
     private val reloadsStale: Boolean = true,
+    isShown: Flow<Boolean> = flowOf(true),
     private val onStart: (isSilent: Boolean) -> Unit = {},
     private val onResult: (Outcome<T>) -> Unit = {},
     private val request: suspend () -> Outcome<T>,
@@ -25,8 +28,8 @@ class Loader<T>(
 
     init {
         scope.launch {
-            combine(connectivity.isOnline, connectivity.generation, ::Pair).collect { (isOnline, generation) ->
-                if (isOnline && !isLoading && settled?.isStale(generation) == true) refresh()
+            combine(isShown, connectivity.isOnline, connectivity.generation, ::Triple).collect { (isShown, isOnline, generation) ->
+                if (isShown && isOnline && !isLoading && settled?.isStale(generation) == true) refresh()
             }
         }
     }

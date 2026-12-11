@@ -9,6 +9,7 @@ import com.anthonyla.hotaru.domain.ServerVersion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -36,7 +37,7 @@ abstract class ViewModel<State, Intent>(initial: State, private val scope: Corou
         onStart: (isSilent: Boolean) -> Unit,
         onResult: (Outcome<T>) -> Unit,
         request: suspend () -> Outcome<T>,
-    ): Loader<T> = Loader(scope, connectivity, reloadsStale, onStart, onResult, request)
+    ): Loader<T> = Loader(scope, connectivity, reloadsStale, scope.coroutineContext[Shown]?.isShown ?: flowOf(true), onStart, onResult, request)
 
     abstract fun onIntent(intent: Intent)
 }

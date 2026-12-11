@@ -63,9 +63,7 @@ import com.anthonyla.hotaru.presentation.player.PlayerViewModel
 import com.anthonyla.hotaru.presentation.Route
 import com.anthonyla.hotaru.presentation.settings.SettingsViewModel
 import com.anthonyla.hotaru.presentation.ShellNotice
-import com.anthonyla.hotaru.presentation.showsTabBar
-import com.anthonyla.hotaru.presentation.tabKey
-import com.anthonyla.hotaru.presentation.tabSelection
+import com.anthonyla.hotaru.presentation.Tab
 import com.anthonyla.hotaru.ui.kit.glass
 import com.anthonyla.hotaru.ui.kit.HotaruColors
 import com.anthonyla.hotaru.ui.kit.HotaruDimens
@@ -107,12 +105,12 @@ fun WindowContent(shell: AppShellModel, viewModels: ScreenViewModels, player: Pl
 
 @Composable
 private fun BrowseContent(shell: AppShellModel, views: List<LibraryView>, viewModels: ScreenViewModels) {
-    val stack by shell.backStack.stack.collectAsState()
+    val nav by shell.backStack.state.collectAsState()
     Row(Modifier.fillMaxSize()) {
-        if (stack.showsTabBar) TabBar(views, stack.tabSelection, onOpen = shell.backStack::openTopLevel)
+        if (nav.showsTabBar) TabBar(views, nav.tab, onOpen = shell.backStack::openTopLevel)
         AnimatedContent(
-            targetState = stack.last(),
-            modifier = Modifier.weight(1f).fillMaxHeight().then(if (stack.showsTabBar) Modifier.glass(HotaruShapes.window).clip(HotaruShapes.window) else Modifier),
+            targetState = nav.stack.last(),
+            modifier = Modifier.weight(1f).fillMaxHeight().then(if (nav.showsTabBar) Modifier.glass(HotaruShapes.window).clip(HotaruShapes.window) else Modifier),
             transitionSpec = {
                 (fadeIn(tween(HotaruMotion.standardMs)) + scaleIn(initialScale = 0.98f, animationSpec = tween(HotaruMotion.standardMs)))
                     .togetherWith(fadeOut(tween(HotaruMotion.quickMs)) + scaleOut(targetScale = 1.02f, animationSpec = tween(HotaruMotion.quickMs)))
@@ -148,7 +146,7 @@ private val TabSize = HotaruDimens.hitTarget
 private val TabBarOpenDelay = 350.milliseconds
 
 @Composable
-private fun TabBar(views: List<LibraryView>, selected: Route?, onOpen: (Route) -> Unit) {
+private fun TabBar(views: List<LibraryView>, selected: Tab?, onOpen: (Route) -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     var expanded by remember { mutableStateOf(false) }
@@ -175,7 +173,7 @@ private fun TabBar(views: List<LibraryView>, selected: Route?, onOpen: (Route) -
                     Modifier
                         .fillMaxWidth()
                         .height(TabSize)
-                        .selectableFill(selected?.tabKey == route.tabKey, HotaruShapes.pill, Role.Tab) { onOpen(route) }
+                        .selectableFill(selected == route.tab, HotaruShapes.pill, Role.Tab) { onOpen(route) }
                         .padding(horizontal = (TabSize - HotaruDimens.icon) / 2),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(HotaruDimens.md),

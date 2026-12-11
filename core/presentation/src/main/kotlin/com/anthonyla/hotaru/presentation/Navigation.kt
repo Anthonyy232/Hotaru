@@ -11,8 +11,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlin.reflect.KClass
 import kotlin.reflect.cast
+
+sealed interface Tab {
+    data object Home : Tab
+    data object Search : Tab
+    data object Settings : Tab
+    data class View(val id: ItemId) : Tab
+}
 
 sealed interface Route {
     data object ServerPicker : Route
@@ -23,10 +32,14 @@ sealed interface Route {
     data object Search : Route
     data object Settings : Route
 
-    val isTopLevel: Boolean get() = this == Home || this == Search || this == Settings || this is View
+    val tab: Tab? get() = when (this) {
+        Home -> Tab.Home
+        Search -> Tab.Search
+        Settings -> Tab.Settings
+        is View -> Tab.View(view.id)
+        ServerPicker, is SignIn, is Item -> null
+    }
 }
-
-val Route.tabKey: Any get() = if (this is Route.View) view.id else this
 
 sealed interface ScreenEffect {
     data class OpenItem(val id: ItemId) : ScreenEffect
@@ -34,12 +47,15 @@ sealed interface ScreenEffect {
     data class SignIn(val server: Server) : ScreenEffect
 }
 
-val List<BackStackEntry>.showsTabBar: Boolean get() = first().route == Route.Home
+internal class Shown(val isShown: StateFlow<Boolean>) : AbstractCoroutineContextElement(Shown) {
+    companion object Key : CoroutineContext.Key<Shown>
+}
 
-val List<BackStackEntry>.tabSelection: Route? get() = lastOrNull { it.route.isTopLevel }?.route
-
-class BackStackEntry internal constructor(val route: Route, internal val scope: CoroutineScope) {
+class BackStackEntry internal constructor(val route: Route, parent: CoroutineScope) {
     var savedUi: Map<String, List<Any?>>? = null
+
+    internal val isShown = MutableStateFlow(true)
+    internal val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]) + Shown(isShown))
 
     private var viewModel: ViewModel<*, *>? = null
 
@@ -47,52 +63,69 @@ class BackStackEntry internal constructor(val route: Route, internal val scope: 
         type.cast(viewModel ?: create(scope).also { viewModel = it })
 }
 
+class NavState private constructor(
+    private val root: BackStackEntry,
+    val tab: Tab?,
+    private val tabs: Map<Tab?, List<BackStackEntry>>,
+) {
+    internal constructor(root: BackStackEntry) : this(root, root.route.tab, emptyMap())
+
+    private val rootTab: Tab? get() = root.route.tab
+    internal val above: List<BackStackEntry> get() = tabs[tab].orEmpty()
+
+    val stack: List<BackStackEntry> = listOf(root) + above
+    val showsTabBar: Boolean get() = root.route == Route.Home
+
+    internal val entries: Set<BackStackEntry> get() = tabs.values.flatten().toSet() + root
+
+    internal fun withAbove(entries: List<BackStackEntry>): NavState =
+        if (entries.isEmpty() && tab != rootTab) NavState(root, rootTab, tabs - tab) else NavState(root, tab, tabs + (tab to entries))
+
+    internal fun select(tab: Tab, opened: () -> List<BackStackEntry>): NavState =
+        NavState(root, tab, if (tab in tabs) tabs else tabs + (tab to (if (tab == rootTab) emptyList() else opened())))
+
+    internal fun collapse(): NavState = withAbove(above.take(if (tab == rootTab) 0 else 1))
+
+    internal fun without(gone: (Tab) -> Boolean): NavState {
+        val kept = tabs.filterKeys { it == null || !gone(it) }
+        return NavState(root, if (tab in kept) tab else rootTab, kept)
+    }
+}
+
 class BackStack(private val scope: CoroutineScope, initial: Route) {
-    private val _stack = MutableStateFlow(listOf(entry(initial)))
-    val stack: StateFlow<List<BackStackEntry>> = _stack.asStateFlow()
-    private val parked = mutableMapOf<Any, List<BackStackEntry>>()
+    private val _state = MutableStateFlow(NavState(entry(initial)))
+    val state: StateFlow<NavState> = _state.asStateFlow()
 
     fun push(route: Route) {
-        if (stack.value.last().route != route) set(stack.value + entry(route))
+        val nav = state.value
+        if (nav.stack.last().route != route) set(nav.withAbove(nav.above + entry(route)))
     }
 
     fun pop() {
-        if (stack.value.size > 1) set(stack.value.dropLast(1))
+        val nav = state.value
+        if (nav.above.isNotEmpty()) set(nav.withAbove(nav.above.dropLast(1)))
     }
 
     fun openTopLevel(route: Route) {
-        val root = stack.value.first()
-        val above = stack.value.drop(1)
-        val tab = above.firstOrNull()?.takeIf { it.route.isTopLevel }
-        val current = (tab ?: root).route.tabKey
-        if (current != route.tabKey) parked[current] = above
-        val opened = when {
-            current == route.tabKey -> listOfNotNull(tab)
-            route == root.route -> parked.remove(route.tabKey).orEmpty()
-            else -> parked.remove(route.tabKey) ?: listOf(entry(route))
-        }
-        set(listOf(root) + opened)
+        val tab = requireNotNull(route.tab) { "$route is no tab" }
+        val nav = state.value
+        set(if (tab == nav.tab) nav.collapse() else nav.select(tab) { listOf(entry(route)) })
     }
 
     fun dropTabsMissingFrom(views: List<LibraryView>) {
         val ids = views.map { it.id }.toSet()
-        val gone = parked.keys.filter { it is ItemId && it !in ids }
-        gone.forEach { key -> parked.remove(key)?.forEach { it.scope.cancel() } }
+        set(state.value.without { it is Tab.View && it.id !in ids })
     }
 
-    fun replaceAll(route: Route) {
-        val tabs = parked.values.flatten()
-        parked.clear()
-        set(listOf(entry(route)))
-        tabs.forEach { it.scope.cancel() }
-    }
+    fun replaceAll(route: Route) = set(NavState(entry(route)))
 
-    private fun entry(route: Route) =
-        BackStackEntry(route, CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job])))
+    private fun entry(route: Route) = BackStackEntry(route, scope)
 
-    private fun set(entries: List<BackStackEntry>) {
-        val left = stack.value - entries.toSet() - parked.values.flatten().toSet()
-        _stack.value = entries
+    private fun set(nav: NavState) {
+        val left = state.value.entries - nav.entries
+        _state.value = nav
+        val shown = nav.stack.toSet()
+        nav.entries.forEach { it.isShown.value = it in shown }
         left.forEach { it.scope.cancel() }
     }
 }

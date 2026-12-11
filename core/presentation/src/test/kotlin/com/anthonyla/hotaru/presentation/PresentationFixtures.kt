@@ -15,6 +15,7 @@ import com.anthonyla.hotaru.presentation.library.LibraryViewViewModel
 import com.anthonyla.hotaru.presentation.library.SearchViewModel
 import com.anthonyla.hotaru.presentation.player.PlayerViewModel
 import com.anthonyla.hotaru.testing.ApplicationHarness
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.toList
@@ -43,8 +44,8 @@ internal fun TestScope.signInViewModel(h: ApplicationHarness, server: Server) =
 
 internal fun TestScope.homeViewModel(h: ApplicationHarness) = HomeViewModel(backgroundScope, h.loadHome, h.userDataEvents, h.realtime, h.connectivity, h.playback)
 
-internal fun TestScope.detailViewModel(h: ApplicationHarness, id: ItemId) =
-    DetailViewModel(backgroundScope, id, h.loadItemDetail, h.setFavorite, h.setPlayed, h.userDataEvents, h.connectivity)
+internal fun TestScope.detailViewModel(h: ApplicationHarness, id: ItemId, scope: CoroutineScope = backgroundScope) =
+    DetailViewModel(scope, id, h.loadItemDetail, h.setFavorite, h.setPlayed, h.userDataEvents, h.connectivity)
 
 internal fun TestScope.libraryViewViewModel(h: ApplicationHarness, view: LibraryView) =
     LibraryViewViewModel(backgroundScope, view, BrowseView(h.sessions), h.settings, h.userDataEvents, h.connectivity)
