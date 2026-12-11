@@ -6,7 +6,6 @@ import com.anthonyla.hotaru.presentation.library.HomeIntent
 import com.anthonyla.hotaru.presentation.library.HomeViewModel
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
-import com.anthonyla.hotaru.testing.getOrThrow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -120,7 +119,7 @@ class HomeViewModelTest {
         advanceTimeBy(1.seconds); runCurrent()
         assertEquals(listOf(third.id), nextUp(vm))
 
-        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        h.play(PlaybackRequest(Fixtures.auroraDrift))
         h.setPlayed(third.id, true)
         advanceTimeBy(2.seconds); runCurrent()
         assertEquals(listOf(third.id), nextUp(vm))

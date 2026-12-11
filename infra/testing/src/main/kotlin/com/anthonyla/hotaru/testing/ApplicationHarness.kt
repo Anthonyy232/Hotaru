@@ -9,7 +9,9 @@ import com.anthonyla.hotaru.application.library.LibraryViews
 import com.anthonyla.hotaru.application.library.LoadHome
 import com.anthonyla.hotaru.application.library.LoadItemDetail
 import com.anthonyla.hotaru.application.Outcome
+import com.anthonyla.hotaru.application.playback.PlaySession
 import com.anthonyla.hotaru.application.playback.PlaybackCoordinator
+import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.playback.PreparePlayback
 import com.anthonyla.hotaru.application.realtime.RealtimeCoordinator
 import com.anthonyla.hotaru.application.servers.AddServer
@@ -21,6 +23,7 @@ import com.anthonyla.hotaru.application.stage.Stage
 import com.anthonyla.hotaru.application.userdata.SetFavorite
 import com.anthonyla.hotaru.application.userdata.SetPlayed
 import com.anthonyla.hotaru.application.userdata.UserDataEvents
+import com.anthonyla.hotaru.domain.MediaItem
 import com.anthonyla.hotaru.domain.Server
 import kotlinx.coroutines.CoroutineScope
 
@@ -62,6 +65,11 @@ class ApplicationHarness(scope: CoroutineScope) {
     suspend fun signOut(forgetAccount: Boolean) = sessions.signOut(active, forgetAccount)
 
     suspend fun signedIn(): Server = server().also { signIn(it, "Quest", "quest").getOrThrow() }
+
+    fun play(request: PlaybackRequest, queue: List<MediaItem> = emptyList()): PlaySession {
+        playback.play(request, queue)
+        return checkNotNull(playback.current.value?.takeIf { it.plan.item.id == request.item.id }) { "${request.item.name} didn't start" }
+    }
 }
 
 fun <T> Outcome<T>.getOrThrow(): T = when (this) {

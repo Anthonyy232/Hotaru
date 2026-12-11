@@ -42,7 +42,7 @@ class PlayerViewModelTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         val vm = playerViewModel(h)
-        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        h.play(PlaybackRequest(Fixtures.auroraDrift))
         val player = h.players.last
         player.listTracks()
         player.duration.value = 100.minutes.ticks
@@ -67,7 +67,7 @@ class PlayerViewModelTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         val vm = playerViewModel(h)
-        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        h.play(PlaybackRequest(Fixtures.auroraDrift))
         runCurrent()
         assertFalse(vm.state.value.canAdjustCinema)
         vm.onIntent(PlayerIntent.WatchInImmersive)
@@ -83,7 +83,7 @@ class PlayerViewModelTest {
         assertFalse(vm.state.value.showCinemaSettings)
         assertTrue(vm.state.value.showControls)
 
-        h.playback.play(PlaybackRequest(Fixtures.neonTide)).getOrThrow()
+        h.play(PlaybackRequest(Fixtures.neonTide))
         runCurrent()
         val stage = h.stage.state.value
         assertEquals(true, stage.playing?.isImmersive)
@@ -102,7 +102,7 @@ class PlayerViewModelTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         val vm = playerViewModel(h)
-        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        h.play(PlaybackRequest(Fixtures.auroraDrift))
         val player = h.players.last
         player.state.value = PlayerState.Buffering
         fun after(seconds: Int): Boolean { advanceTimeBy(seconds.seconds); runCurrent(); return vm.state.value.showControls }
@@ -147,7 +147,7 @@ class PlayerViewModelTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         val vm = playerViewModel(h)
-        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        h.play(PlaybackRequest(Fixtures.auroraDrift))
         val player = h.players.last
         player.duration.value = 100.minutes.ticks
         runCurrent()
@@ -170,7 +170,7 @@ class PlayerViewModelTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         val vm = playerViewModel(h)
-        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        h.play(PlaybackRequest(Fixtures.auroraDrift))
         runCurrent()
         vm.onIntent(PlayerIntent.ToggleControls)
 
@@ -188,7 +188,7 @@ class PlayerViewModelTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         val vm = playerViewModel(h)
-        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        h.play(PlaybackRequest(Fixtures.auroraDrift))
         val player = h.players.last
         runCurrent()
         vm.onIntent(PlayerIntent.ToggleControls)
@@ -220,7 +220,7 @@ class PlayerViewModelTest {
         h.signedIn()
         h.fake.supportsDirectPlay = false
         val vm = playerViewModel(h)
-        h.playback.play(PlaybackRequest(Fixtures.neonTide, subtitles = SubtitleChoice.Stream(4))).getOrThrow()
+        h.play(PlaybackRequest(Fixtures.neonTide, subtitles = SubtitleChoice.Stream(4)))
         h.players.last.listTracks()
         runCurrent()
         assertEquals(listOf("English - EAC3 5.1", "French - AAC"), vm.state.value.audioOptions.map { it.label })
@@ -241,7 +241,7 @@ class PlayerViewModelTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         val vm = playerViewModel(h)
-        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        h.play(PlaybackRequest(Fixtures.auroraDrift))
         runCurrent()
         assertTrue(vm.state.value.audioOptions.isEmpty())
         assertTrue(vm.state.value.subtitleOptions.isEmpty(), "no Off to tap before the player has tracks")
@@ -269,7 +269,7 @@ class PlayerViewModelTest {
     fun `direct play names an untitled stream by its place among the streams the player can play`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        val plan = h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow().plan
+        val plan = h.play(PlaybackRequest(Fixtures.auroraDrift)).plan
         val pickable = PickableStreams(
             audio = listOf(AudioStream(1, "English"), AudioStream(3, null)),
             subtitles = listOf(SubtitleStream(4, language = "eng", displayTitle = null, delivery = SubtitleDelivery.Embed)),
@@ -286,7 +286,7 @@ class PlayerViewModelTest {
         h.signedIn()
         val vm = playerViewModel(h)
         val (e0, e1) = Fixtures.episodes
-        h.playback.play(PlaybackRequest(e0)).getOrThrow()
+        h.play(PlaybackRequest(e0))
         runCurrent()
         h.fake.playbackInfoDelay = 2.seconds
 
@@ -312,7 +312,7 @@ class PlayerViewModelTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         val vm = playerViewModel(h)
-        h.playback.play(PlaybackRequest(Fixtures.episodes[0])).getOrThrow()
+        h.play(PlaybackRequest(Fixtures.episodes[0]))
         runCurrent()
         vm.onIntent(PlayerIntent.ToggleControls)
 
@@ -335,7 +335,7 @@ class PlayerViewModelTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         val vm = playerViewModel(h)
-        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        h.play(PlaybackRequest(Fixtures.auroraDrift))
         runCurrent()
         vm.onIntent(PlayerIntent.SetSpeed(1.5f))
         vm.onIntent(PlayerIntent.ShiftSubtitles((-250).milliseconds))
@@ -355,7 +355,7 @@ class PlayerViewModelTest {
         val vm = playerViewModel(h)
         val (e0) = Fixtures.episodes
         suspend fun endWhileNextStarts(nextFails: Boolean) {
-            h.playback.play(PlaybackRequest(e0)).getOrThrow()
+            h.play(PlaybackRequest(e0))
             runCurrent()
             vm.onIntent(PlayerIntent.SetSpeed(1.5f))
             vm.onIntent(PlayerIntent.ShiftSubtitles((-250).milliseconds))
@@ -370,7 +370,7 @@ class PlayerViewModelTest {
             assertNull(h.playback.current.value)
             assertEquals(PlayerState.Idle, vm.state.value.playerState)
 
-            h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+            h.play(PlaybackRequest(Fixtures.auroraDrift))
             runCurrent()
             assertEquals(1f, h.players.last.speed)
             assertEquals(Duration.ZERO, h.players.last.subtitleDelay)
@@ -398,7 +398,7 @@ class PlayerViewModelTest {
         h.signedIn()
         h.fake.supportsDirectPlay = false
         val vm = playerViewModel(h)
-        h.playback.play(PlaybackRequest(Fixtures.neonTide)).getOrThrow()
+        h.play(PlaybackRequest(Fixtures.neonTide))
         runCurrent()
 
         h.fake.isOffline = true
@@ -417,7 +417,7 @@ class PlayerViewModelTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         val vm = playerViewModel(h)
-        h.playback.play(PlaybackRequest(Fixtures.episodes[0])).getOrThrow()
+        h.play(PlaybackRequest(Fixtures.episodes[0]))
         runCurrent()
         vm.onIntent(PlayerIntent.ViewerPresent(false))
         vm.onIntent(PlayerIntent.TogglePlayPause)

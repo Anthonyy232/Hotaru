@@ -207,12 +207,12 @@ class PlayerViewModel @Inject constructor(
             }
         }
         launch {
-            combine(playback.current, playback.isStartingNext) { session, starting -> session to (session == null && starting) }
+            combine(playback.current, playback.starting) { session, starting -> session to (session == null && starting != null) }
                 .distinctUntilChanged()
-                .collectLatest { (session, isStartingNext) ->
+                .collectLatest { (session, isStarting) ->
                     when {
                         session != null -> bind(session)
-                        isStartingNext -> update { it.copy(playerState = PlayerState.Loading) }
+                        isStarting -> update { it.copy(playerState = PlayerState.Loading) }
                         else -> update { it.copy(playerState = PlayerState.Idle) }
                     }
                 }

@@ -190,8 +190,10 @@ class AppShellModelTest {
     @Test
     fun `a failed play shows a notice`() = runTest {
         val h = ApplicationHarness(backgroundScope)
-        h.signedIn()
         val shell = shell(h)
+        shell.start()
+        h.signedIn()
+        runCurrent()
         h.fake.isOffline = true
         shell.handle(ScreenEffect.Play(Fixtures.auroraDrift))
         runCurrent()
@@ -214,8 +216,10 @@ class AppShellModelTest {
     @Test
     fun `a play after the session ended says signed out, not wrong password`() = runTest {
         val h = ApplicationHarness(backgroundScope)
-        h.signedIn()
         val shell = shell(h)
+        shell.start()
+        h.signedIn()
+        runCurrent()
         h.signOut(forgetAccount = false)
         shell.handle(ScreenEffect.Play(Fixtures.auroraDrift))
         runCurrent()
@@ -225,8 +229,10 @@ class AppShellModelTest {
     @Test
     fun `a play shows what is starting until it plays, and back or cancel drops it`() = runTest {
         val h = ApplicationHarness(backgroundScope)
-        h.signedIn()
         val shell = shell(h)
+        shell.start()
+        h.signedIn()
+        runCurrent()
         shell.backStack.push(Route.Search)
         h.fake.playbackInfoDelay = 1.seconds
         shell.handle(ScreenEffect.Play(Fixtures.auroraDrift))
@@ -253,10 +259,34 @@ class AppShellModelTest {
     }
 
     @Test
+    fun `a cast shows what is starting, and cancelling it plays nothing`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val shell = shell(h)
+        shell.start()
+        h.signedIn()
+        runCurrent()
+        h.fake.playbackInfoDelay = 1.seconds
+
+        h.fake.events.emit(ServerEvent.Play(listOf(Fixtures.auroraDrift.id), null, null, null, SubtitleChoice.Default))
+        runCurrent()
+        assertEquals("Aurora Drift", shell.state.value.starting)
+        assertEquals(Fixtures.auroraDrift.id, h.playback.starting.value?.item?.id)
+
+        shell.cancelStart()
+        advanceTimeBy(2.seconds); runCurrent()
+        assertNull(shell.state.value.starting)
+        assertNull(h.playback.starting.value)
+        assertNull(h.playback.current.value)
+        assertTrue(shell.state.value.notices.isEmpty())
+    }
+
+    @Test
     fun `a play while another starts is ignored`() = runTest {
         val h = ApplicationHarness(backgroundScope)
-        h.signedIn()
         val shell = shell(h)
+        shell.start()
+        h.signedIn()
+        runCurrent()
         h.fake.playbackInfoDelay = 1.seconds
         shell.handle(ScreenEffect.Play(Fixtures.auroraDrift))
         runCurrent()
@@ -276,7 +306,7 @@ class AppShellModelTest {
         shell.start()
         h.signedIn()
         runCurrent()
-        h.playback.play(PlaybackRequest(Fixtures.episodes[0])).getOrThrow()
+        h.play(PlaybackRequest(Fixtures.episodes[0]))
         runCurrent()
 
         h.fake.isOffline = true
@@ -293,7 +323,7 @@ class AppShellModelTest {
         shell.start()
         h.signedIn()
         runCurrent()
-        h.playback.play(PlaybackRequest(Fixtures.episodes[0])).getOrThrow()
+        h.play(PlaybackRequest(Fixtures.episodes[0]))
         h.playback.setImmersive(true)
         shell.windowSeen(false)
         runCurrent()
@@ -321,14 +351,14 @@ class AppShellModelTest {
         assertEquals(listOf<Route>(Route.ServerPicker), shell.backStack.state.value.stack.map { it.route })
 
         shell.backStack.push(Route.Search)
-        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        h.play(PlaybackRequest(Fixtures.auroraDrift))
         runCurrent()
         shell.back()
         runCurrent()
         assertNull(h.stage.state.value.playing)
         assertEquals(2, shell.backStack.state.value.stack.size)
 
-        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        h.play(PlaybackRequest(Fixtures.auroraDrift))
         player.onIntent(PlayerIntent.WatchInImmersive)
         runCurrent()
         assertEquals(true, h.stage.state.value.playing?.isImmersive)
@@ -345,7 +375,7 @@ class AppShellModelTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         val shell = shell(h)
-        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        h.play(PlaybackRequest(Fixtures.auroraDrift))
         val player = h.players.last
 
         shell.windowSeen(false)
@@ -364,7 +394,7 @@ class AppShellModelTest {
         h.signedIn()
         val player = playerViewModel(h)
         val shell = shell(h, player)
-        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        h.play(PlaybackRequest(Fixtures.auroraDrift))
         h.playback.setImmersive(true)
 
         shell.windowClosed()
@@ -382,7 +412,7 @@ class AppShellModelTest {
         assertTrue(h.players.last.isReleased)
         assertNull(h.stage.state.value.playing)
 
-        h.playback.play(PlaybackRequest(Fixtures.glassOrbit3D)).getOrThrow()
+        h.play(PlaybackRequest(Fixtures.glassOrbit3D))
         shell.immersiveClosed()
         runCurrent()
         assertTrue(h.players.last.isReleased)

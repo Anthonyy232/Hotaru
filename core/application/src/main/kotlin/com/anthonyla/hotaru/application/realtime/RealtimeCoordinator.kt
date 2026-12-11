@@ -1,12 +1,8 @@
 package com.anthonyla.hotaru.application.realtime
 
-import com.anthonyla.hotaru.application.AppError
-import com.anthonyla.hotaru.application.failure
-import com.anthonyla.hotaru.application.flatMap
 import com.anthonyla.hotaru.application.library.ItemCache
 import com.anthonyla.hotaru.application.library.LibraryViews
 import com.anthonyla.hotaru.application.logFailure
-import com.anthonyla.hotaru.application.onFailure
 import com.anthonyla.hotaru.application.playback.PlaybackCoordinator
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.playback.seekBy
@@ -41,7 +37,6 @@ sealed interface RealtimeNotice {
     data class Message(val header: String?, val text: String) : RealtimeNotice
     data object LibraryChanged : RealtimeNotice
     data object ServerRestarting : RealtimeNotice
-    data class PlayFailed(val error: AppError) : RealtimeNotice
 }
 
 @Singleton
@@ -78,7 +73,9 @@ class RealtimeCoordinator @Inject constructor(
                     libraryViews.libraryChanged(active)
                     _notices.emit(RealtimeNotice.LibraryChanged)
                 }
-                is ServerEvent.Play -> handlePlay(active, event)
+                is ServerEvent.Play -> playback.play(event.itemIds, event.startIndex ?: 0) {
+                    PlaybackRequest(item = it, startAt = event.startAt, audioStreamIndex = event.audioStreamIndex, subtitles = event.subtitles)
+                }
                 is ServerEvent.Playstate -> handlePlaystate(event)
                 is ServerEvent.DisplayMessage -> _notices.emit(RealtimeNotice.Message(event.header, event.text))
                 is ServerEvent.SelectAudio -> playback.selectAudio(event.index).logFailure(logger, TAG, "remote track change")
@@ -104,15 +101,6 @@ class RealtimeCoordinator @Inject constructor(
 
     private fun CoroutineScope.announceCastSupport(active: ActiveSession): Job = launch {
         connectivity.retrying { active.connection.realtime.postCapabilities() }.logFailure(logger, TAG, "capabilities post")
-    }
-
-    private suspend fun handlePlay(active: ActiveSession, event: ServerEvent.Play) {
-        if (event.itemIds.isEmpty()) return
-        val startId = event.itemIds[(event.startIndex ?: 0).coerceIn(0, event.itemIds.lastIndex)]
-        active.connection.library.items(event.itemIds).flatMap { queue ->
-            val first = queue.firstOrNull { it.id == startId } ?: return@flatMap AppError.NotFound.failure()
-            playback.play(PlaybackRequest(item = first, startAt = event.startAt, audioStreamIndex = event.audioStreamIndex, subtitles = event.subtitles), queue)
-        }.onFailure { _notices.emit(RealtimeNotice.PlayFailed(it)) }
     }
 
     private fun volumeAfter(command: VolumeCommand, volume: Float) = when (command) {

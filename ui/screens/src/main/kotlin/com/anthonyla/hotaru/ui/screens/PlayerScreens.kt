@@ -171,7 +171,7 @@ fun CinemaControls(vm: PlayerViewModel, shell: AppShellModel, onRecenter: () -> 
                 }
             }
         }
-        NoticeStack(shellState.notices, Modifier.align(Alignment.BottomCenter))
+        NoticeStack(shellState.notices, Modifier.align(Alignment.BottomCenter)) { shellState.starting?.let { StartingCard(it, shell::cancelStart) } }
     }
 }
 

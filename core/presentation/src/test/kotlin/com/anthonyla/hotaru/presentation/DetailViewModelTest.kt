@@ -14,7 +14,6 @@ import com.anthonyla.hotaru.presentation.library.DetailIntent
 import com.anthonyla.hotaru.presentation.library.EpisodeRowContent
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
-import com.anthonyla.hotaru.testing.getOrThrow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -97,7 +96,7 @@ class DetailViewModelTest {
         h.signedIn()
         val vm = detailViewModel(h, Fixtures.auroraDrift.id)
         runCurrent()
-        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        h.play(PlaybackRequest(Fixtures.auroraDrift))
         runCurrent()
 
         h.players.last.seekTo(52.minutes.ticks)

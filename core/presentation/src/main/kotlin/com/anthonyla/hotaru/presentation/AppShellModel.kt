@@ -2,9 +2,9 @@ package com.anthonyla.hotaru.presentation
 
 import com.anthonyla.hotaru.application.auth.RestoreSession
 import com.anthonyla.hotaru.application.library.LibraryViews
-import com.anthonyla.hotaru.application.onFailure
 import com.anthonyla.hotaru.application.playback.PlaybackCoordinator
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
+import com.anthonyla.hotaru.application.playback.StartCause
 import com.anthonyla.hotaru.application.realtime.RealtimeCoordinator
 import com.anthonyla.hotaru.application.realtime.RealtimeNotice
 import com.anthonyla.hotaru.application.session.SessionEvent
@@ -19,7 +19,6 @@ import jakarta.inject.Inject
 import jakarta.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -58,7 +57,6 @@ class AppShellModel @Inject constructor(
 
     private val _state = MutableStateFlow(ShellState())
     val state: StateFlow<ShellState> = _state.asStateFlow()
-    private var starting: Job? = null
     private val isWindowSeen = MutableStateFlow(false)
     private val isNoticeSeen = combine(isWindowSeen, stage.state) { window, s -> window || s.isImmersive }
 
@@ -86,7 +84,6 @@ class AppShellModel @Inject constructor(
                     is RealtimeNotice.Message -> notice(n.header, n.text)
                     RealtimeNotice.ServerRestarting -> notice(null, "The server is restarting.")
                     RealtimeNotice.LibraryChanged -> Unit
-                    is RealtimeNotice.PlayFailed -> notice("Can't play", n.error.userMessage())
                 }
             }
         }
@@ -96,7 +93,12 @@ class AppShellModel @Inject constructor(
                 _state.update { it.copy(views = views) }
             }
         }
-        scope.launch { playback.nextFailed.collect { notice("Can't play the next item", it.userMessage()) } }
+        scope.launch {
+            playback.failures.collect { notice(if (it.cause == StartCause.Next) "Can't play the next item" else "Can't play", it.error.userMessage()) }
+        }
+        scope.launch {
+            playback.starting.collect { s -> _state.update { it.copy(starting = s?.takeIf { it.cause != StartCause.Next }?.item?.let(DisplayTitles::headline)) } }
+        }
     }
 
     fun handle(effect: ScreenEffect) {
@@ -104,22 +106,12 @@ class AppShellModel @Inject constructor(
             is ScreenEffect.OpenItem -> backStack.push(Route.Item(effect.id))
             is ScreenEffect.SignIn -> backStack.push(Route.SignIn(effect.server))
             is ScreenEffect.Play -> if (_state.value.starting == null) {
-                _state.update { it.copy(starting = DisplayTitles.headline(effect.item)) }
-                starting = scope.launch {
-                    try {
-                        playback.play(PlaybackRequest(effect.item, startAt = if (effect.isFromStart) Ticks.ZERO else null), effect.queue)
-                            .onFailure { notice("Can't play", it.userMessage()) }
-                    } finally {
-                        _state.update { it.copy(starting = null) }
-                    }
-                }
+                playback.play(PlaybackRequest(effect.item, startAt = if (effect.isFromStart) Ticks.ZERO else null), effect.queue)
             }
         }
     }
 
-    fun cancelStart() {
-        starting?.cancel()
-    }
+    fun cancelStart() = playback.cancelStart()
 
     inline fun <reified VM : ViewModel<*, *>> viewModel(entry: BackStackEntry, noinline create: (CoroutineScope) -> VM): VM =
         viewModel(entry, VM::class, create)

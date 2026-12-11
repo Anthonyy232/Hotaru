@@ -19,6 +19,7 @@ import com.anthonyla.hotaru.application.stage.Stage
 import com.anthonyla.hotaru.application.success
 import com.anthonyla.hotaru.application.userdata.UserDataEvents
 import com.anthonyla.hotaru.domain.Episode
+import com.anthonyla.hotaru.domain.ItemId
 import com.anthonyla.hotaru.domain.itemAfter
 import com.anthonyla.hotaru.domain.MediaItem
 import com.anthonyla.hotaru.domain.PlaybackPlan
@@ -26,9 +27,13 @@ import com.anthonyla.hotaru.domain.SubtitleChoice
 import com.anthonyla.hotaru.domain.Ticks
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -57,6 +62,12 @@ sealed interface UpNext {
     data class StillWatching(override val item: MediaItem) : UpNext
 }
 
+enum class StartCause { Viewer, Remote, Next }
+
+data class Starting(val item: MediaItem, val cause: StartCause)
+
+data class PlayFailure(val cause: StartCause, val error: AppError)
+
 data class PlaybackTuning(
     val speedMultiplier: Float = 1f,
     val subtitleDelay: Duration = Duration.ZERO,
@@ -78,11 +89,12 @@ class PlaybackCoordinator @Inject constructor(
     private val _current = MutableStateFlow<PlaySession?>(null)
     val current: StateFlow<PlaySession?> = _current.asStateFlow()
 
-    private val _isStartingNext = MutableStateFlow(false)
-    val isStartingNext: StateFlow<Boolean> = _isStartingNext.asStateFlow()
+    private val _starting = MutableStateFlow<Starting?>(null)
+    val starting: StateFlow<Starting?> = _starting.asStateFlow()
+    private var startJob: Job? = null
 
-    private val _nextFailed = MutableSharedFlow<AppError>(extraBufferCapacity = 1)
-    val nextFailed: SharedFlow<AppError> = _nextFailed.asSharedFlow()
+    private val _failures = MutableSharedFlow<PlayFailure>(extraBufferCapacity = 8)
+    val failures: SharedFlow<PlayFailure> = _failures.asSharedFlow()
 
     private val _upNext = MutableStateFlow<UpNext?>(null)
     val upNext: StateFlow<UpNext?> = _upNext.asStateFlow()
@@ -97,7 +109,7 @@ class PlaybackCoordinator @Inject constructor(
 
     private var queue: List<MediaItem> = emptyList()
     private var endWatch: Job? = null
-    private val advances = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
+    private val jobs = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
 
     private var isStarting = false
     private var pendingStartPause: StartPauseCause? = null
@@ -107,30 +119,68 @@ class PlaybackCoordinator @Inject constructor(
 
     init {
         scope.launch {
-            sessions.active.collect {
-                val advancing = _isStartingNext.value
-                advances.coroutineContext.cancelChildren()
+            sessions.active.collect { active ->
+                jobs.coroutineContext.cancelChildren()
                 mutex.withLock {
                     val current = _current.value
-                    if (advancing || (current != null && current.owner !== sessions.active.value)) {
-                        close()
-                    }
+                    if (current != null && current.owner !== active) close()
                 }
             }
         }
     }
 
-    suspend fun play(request: PlaybackRequest, queue: List<MediaItem> = emptyList()): Outcome<PlaySession> = mutex.withLock {
+    fun play(request: PlaybackRequest, queue: List<MediaItem> = emptyList()) = launchStart(StartCause.Viewer) {
+        playNew(request, queue)
+    }
+
+    fun play(itemIds: List<ItemId>, startIndex: Int, request: (MediaItem) -> PlaybackRequest) {
+        if (itemIds.isEmpty()) return
+        val startId = itemIds[startIndex.coerceIn(0, itemIds.lastIndex)]
+        launchStart(StartCause.Remote) {
+            sessions.withSession { it.connection.library.items(itemIds) }
+                .flatMap { queue -> queue.firstOrNull { it.id == startId }?.let { (it to queue).success() } ?: AppError.NotFound.failure() }
+                .onSuccess { (first, queue) -> playNew(request(first), queue) }
+                .onFailure { _failures.tryEmit(PlayFailure(StartCause.Remote, it)) }
+        }
+    }
+
+    fun cancelStart() {
+        startJob?.cancel()
+    }
+
+    private suspend fun StartScope.playNew(request: PlaybackRequest, queue: List<MediaItem>) {
         unattendedAutoplays = 0
-        whileStarting {
-            sessions.withSession { active ->
-                prepare(active, request).flatMap { plan ->
-                    this.queue = queue
-                    stopCurrent()
-                    _tuning.value = PlaybackTuning()
-                    startPlan(plan, active)
-                }
+        show(request.item)
+        sessions.withSession { active ->
+            prepare(active, request).flatMap { plan ->
+                this@PlaybackCoordinator.queue = queue
+                stopCurrent()
+                _tuning.value = PlaybackTuning()
+                startPlan(plan, active)
             }
+        }.onFailure { _failures.tryEmit(PlayFailure(cause, it)) }
+    }
+
+    private inner class StartScope(val cause: StartCause) {
+        fun show(item: MediaItem) {
+            _starting.value = Starting(item, cause)
+        }
+    }
+
+    private fun launchStart(cause: StartCause, block: suspend StartScope.() -> Unit) {
+        jobs.launch(start = CoroutineStart.UNDISPATCHED) { runStart(cause, block) }
+    }
+
+    private suspend fun runStart(cause: StartCause, block: suspend StartScope.() -> Unit) = mutex.withLock {
+        startJob = currentCoroutineContext().job
+        try {
+            whileStarting { StartScope(cause).block() }
+        } catch (e: CancellationException) {
+            if (_current.value == null) close()
+            throw e
+        } finally {
+            startJob = null
+            _starting.value = null
         }
     }
 
@@ -166,7 +216,7 @@ class PlaybackCoordinator @Inject constructor(
         isPausedByViewerLeaving = held
         endWatch = scope.launch {
             player.state.first { it is PlayerState.Ended }
-            advances.launch { autoplayAfter(session) }
+            jobs.launch { autoplayAfter(session) }
         }
         return session.success()
     }
@@ -271,35 +321,27 @@ class PlaybackCoordinator @Inject constructor(
         }.map { }
     }
 
-    fun next() = advance {
-        val current = _current.value ?: return@advance
-        startingNext {
-            val next = when (val following = itemAfter(current.owner, current.plan.item)) {
-                is Outcome.Success -> following.value
-                is Outcome.Failure -> { following.logFailure(logger, TAG, "next item lookup"); null }
-            }
-            if (next != null) start(current, next)
+    fun next() = launchStart(StartCause.Next) {
+        val current = _current.value ?: return@launchStart
+        val next = when (val following = itemAfter(current.owner, current.plan.item)) {
+            is Outcome.Success -> following.value
+            is Outcome.Failure -> { following.logFailure(logger, TAG, "next item lookup"); null }
         }
-    }
-
-    private fun advance(block: suspend () -> Unit) {
-        advances.launch { mutex.withLock { block() } }
+        if (next != null) playNext(current, next)
     }
 
     private suspend fun autoplayAfter(ended: PlaySession) {
         val next = mutex.withLock {
             if (_current.value !== ended) return
             if (!settings.settings.value.isAutoplayEnabled) return closeUnlessImmersive()
-            when (val following = startingNext { itemAfter(ended.owner, ended.plan.item) }) {
-                is Outcome.Failure -> { close(); _nextFailed.tryEmit(following.error); return }
+            when (val following = whileStarting { itemAfter(ended.owner, ended.plan.item) }) {
+                is Outcome.Failure -> { close(); _failures.tryEmit(PlayFailure(StartCause.Next, following.error)); return }
                 is Outcome.Success -> following.value ?: return closeUnlessImmersive()
             }
         }
         val isWanted = upNextChosen(next)
-        mutex.withLock {
-            if (_current.value !== ended) return
-            if (isWanted) startingNext { start(ended, next) } else closeUnlessImmersive()
-        }
+        if (!isWanted) return mutex.withLock { if (_current.value === ended) closeUnlessImmersive() }
+        runStart(StartCause.Next) { if (_current.value === ended) playNext(ended, next) }
     }
 
     private suspend fun upNextChosen(next: MediaItem): Boolean {
@@ -332,17 +374,13 @@ class PlaybackCoordinator @Inject constructor(
         unattendedAutoplays = 0
     }
 
-    private suspend fun <T> startingNext(block: suspend () -> T): T {
-        _isStartingNext.value = true
-        return try { whileStarting(block) } finally { _isStartingNext.value = false }
-    }
-
-    private suspend fun start(current: PlaySession, next: MediaItem) {
+    private suspend fun StartScope.playNext(current: PlaySession, next: MediaItem) {
+        show(next)
         val choice = ViewingChoice(current.selection.value?.let { PlayedTracks(current.plan.source, it) }, isFlat = stage.state.value.isInWindow)
         stopCurrent()
         prepare(current.owner, PlaybackRequest(next, startAt = Ticks.ZERO, choice = choice))
             .flatMap { startPlan(it, current.owner) }
-            .onFailure { close(); _nextFailed.tryEmit(it) }
+            .onFailure { close(); _failures.tryEmit(PlayFailure(cause, it)) }
     }
 
     private fun closeUnlessImmersive() {
@@ -368,7 +406,7 @@ class PlaybackCoordinator @Inject constructor(
     }
 
     suspend fun stop() {
-        advances.coroutineContext.cancelChildren()
+        jobs.coroutineContext.cancelChildren()
         mutex.withLock { close() }
     }
 
