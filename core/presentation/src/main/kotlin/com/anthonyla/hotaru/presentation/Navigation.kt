@@ -26,6 +26,8 @@ sealed interface Route {
     val isTopLevel: Boolean get() = this == Home || this == Search || this == Settings || this is View
 }
 
+val Route.tabKey: Any get() = if (this is Route.View) view.id else this
+
 sealed interface ScreenEffect {
     data class OpenItem(val id: ItemId) : ScreenEffect
     data class Play(val item: MediaItem, val isFromStart: Boolean = false, val queue: List<MediaItem> = emptyList()) : ScreenEffect
@@ -48,7 +50,7 @@ class BackStackEntry internal constructor(val route: Route, internal val scope: 
 class BackStack(private val scope: CoroutineScope, initial: Route) {
     private val _stack = MutableStateFlow(listOf(entry(initial)))
     val stack: StateFlow<List<BackStackEntry>> = _stack.asStateFlow()
-    private val parked = mutableMapOf<Route, List<BackStackEntry>>()
+    private val parked = mutableMapOf<Any, List<BackStackEntry>>()
 
     fun push(route: Route) {
         if (stack.value.last().route != route) set(stack.value + entry(route))
@@ -62,13 +64,20 @@ class BackStack(private val scope: CoroutineScope, initial: Route) {
         val root = stack.value.first()
         val above = stack.value.drop(1)
         val tab = above.firstOrNull()?.takeIf { it.route.isTopLevel }
-        if (tab != null && tab.route != route) parked[tab.route] = above
+        val current = (tab ?: root).route.tabKey
+        if (current != route.tabKey) parked[current] = above
         val opened = when {
-            route == root.route -> emptyList()
-            tab?.route == route -> listOf(tab)
-            else -> parked.remove(route) ?: listOf(entry(route))
+            current == route.tabKey -> listOfNotNull(tab)
+            route == root.route -> parked.remove(route.tabKey).orEmpty()
+            else -> parked.remove(route.tabKey) ?: listOf(entry(route))
         }
         set(listOf(root) + opened)
+    }
+
+    fun dropTabsMissingFrom(views: List<LibraryView>) {
+        val ids = views.map { it.id }.toSet()
+        val gone = parked.keys.filter { it is ItemId && it !in ids }
+        gone.forEach { key -> parked.remove(key)?.forEach { it.scope.cancel() } }
     }
 
     fun replaceAll(route: Route) {

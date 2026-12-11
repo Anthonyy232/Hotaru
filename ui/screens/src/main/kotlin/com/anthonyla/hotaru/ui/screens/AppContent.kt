@@ -64,6 +64,7 @@ import com.anthonyla.hotaru.presentation.Route
 import com.anthonyla.hotaru.presentation.settings.SettingsViewModel
 import com.anthonyla.hotaru.presentation.ShellNotice
 import com.anthonyla.hotaru.presentation.showsTabBar
+import com.anthonyla.hotaru.presentation.tabKey
 import com.anthonyla.hotaru.presentation.tabSelection
 import com.anthonyla.hotaru.ui.kit.glass
 import com.anthonyla.hotaru.ui.kit.HotaruColors
@@ -174,7 +175,7 @@ private fun TabBar(views: List<LibraryView>, selected: Route?, onOpen: (Route) -
                     Modifier
                         .fillMaxWidth()
                         .height(TabSize)
-                        .selectableFill(selected == route, HotaruShapes.pill, Role.Tab) { onOpen(route) }
+                        .selectableFill(selected?.tabKey == route.tabKey, HotaruShapes.pill, Role.Tab) { onOpen(route) }
                         .padding(horizontal = (TabSize - HotaruDimens.icon) / 2),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(HotaruDimens.md),

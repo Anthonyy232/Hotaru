@@ -93,7 +93,12 @@ class AppShellModel @Inject constructor(
             }
         }
         scope.launch { realtime.reconnects.collect { if (_state.value.views.isEmpty()) refreshViews() } }
-        scope.launch { libraryViews.views.collect { views -> _state.update { it.copy(views = views) } } }
+        scope.launch {
+            libraryViews.views.collect { views ->
+                backStack.dropTabsMissingFrom(views)
+                _state.update { it.copy(views = views) }
+            }
+        }
         scope.launch { playback.nextFailed.collect { notice("Can't play the next item", it.userMessage()) } }
     }
 

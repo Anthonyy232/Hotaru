@@ -96,4 +96,42 @@ class BackStackTest {
         stack.replaceAll(Route.ServerPicker)
         assertTrue(moviesEntries.none { it.scope.isActive })
     }
+
+    @Test
+    fun `home keeps what it opened while another tab is shown`() = runTest {
+        val stack = BackStack(backgroundScope, Route.Home)
+        stack.push(Route.Item(ItemId("a")))
+        val opened = stack.stack.value.last()
+
+        stack.openTopLevel(Route.Search)
+        stack.openTopLevel(Route.Home)
+        assertEquals(listOf(Route.Home, Route.Item(ItemId("a"))), stack.routes)
+        assertSame(opened, stack.stack.value.last())
+        assertTrue(opened.scope.isActive)
+
+        stack.openTopLevel(Route.Home)
+        assertEquals(listOf<Route>(Route.Home), stack.routes)
+        assertFalse(opened.scope.isActive)
+    }
+
+    @Test
+    fun `a library tab survives a rename and goes once the library is gone`() = runTest {
+        val stack = BackStack(backgroundScope, Route.Home)
+        stack.openTopLevel(Route.View(Fixtures.moviesView))
+        stack.push(Route.Item(ItemId("a")))
+        val moviesEntries = stack.stack.value.drop(1)
+        stack.openTopLevel(Route.Search)
+
+        val renamed = Fixtures.moviesView.copy(name = "Films")
+        stack.dropTabsMissingFrom(listOf(renamed, Fixtures.showsView))
+        stack.openTopLevel(Route.View(renamed))
+        assertEquals(moviesEntries, stack.stack.value.drop(1))
+        assertEquals(Route.View(renamed).tabKey, stack.stack.value.tabSelection?.tabKey)
+
+        stack.openTopLevel(Route.Search)
+        stack.dropTabsMissingFrom(listOf(Fixtures.showsView))
+        assertTrue(moviesEntries.none { it.scope.isActive })
+        stack.openTopLevel(Route.View(renamed))
+        assertTrue(moviesEntries.none { it in stack.stack.value })
+    }
 }
