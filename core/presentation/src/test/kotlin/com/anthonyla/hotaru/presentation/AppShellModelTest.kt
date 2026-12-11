@@ -58,7 +58,7 @@ class AppShellModelTest {
         assertEquals(listOf<Route>(Route.Home), shell.backStack.stack.value.map { it.route })
         assertEquals(emptyList(), shell.state.value.views)
         h.fake.isOffline = false
-        h.fake.events.emit(ServerEvent.Connection(isConnected = true))
+        h.socketReconnects()
         runCurrent()
         assertEquals(Fixtures.views, shell.state.value.views)
     }

@@ -25,7 +25,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -33,9 +32,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.seconds
@@ -68,7 +64,8 @@ class RealtimeCoordinator @Inject constructor(
     private val _isConnected = MutableStateFlow(false)
     val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
 
-    val reconnects: Flow<Unit> = isConnected.drop(1).filter { it }.map { }
+    private val _reconnects = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val reconnects: SharedFlow<Unit> = _reconnects.asSharedFlow()
 
     init {
         scope.launch {
@@ -91,6 +88,7 @@ class RealtimeCoordinator @Inject constructor(
     private suspend fun run(active: ActiveSession) = coroutineScope {
         val realtime = active.connection.realtime
         var announcing: Job? = null
+        var hasConnected = false
 
         realtime.events.onCompletion { _isConnected.value = false }.collect { event ->
             when (event) {
@@ -108,11 +106,14 @@ class RealtimeCoordinator @Inject constructor(
                 is ServerEvent.Volume -> playback.setVolume(volumeAfter(event.command, playback.tuning.value.volumeFraction))
                 ServerEvent.ServerStopping -> _notices.emit(RealtimeNotice.ServerRestarting)
                 is ServerEvent.Connection -> {
+                    val isReconnect = event.isConnected && hasConnected && !_isConnected.value
                     _isConnected.value = event.isConnected
                     announcing?.cancel()
                     if (event.isConnected) {
+                        hasConnected = true
                         forgetChangesMissedWhileDisconnected(active)
                         announcing = announceCastSupport(active)
+                        if (isReconnect) _reconnects.emit(Unit)
                     }
                 }
             }

@@ -3,6 +3,7 @@ package com.anthonyla.hotaru.presentation
 import com.anthonyla.hotaru.application.library.BrowseView
 import com.anthonyla.hotaru.application.library.Search
 import com.anthonyla.hotaru.application.ports.NetworkDiscovery
+import com.anthonyla.hotaru.application.ports.ServerEvent
 import com.anthonyla.hotaru.domain.ItemId
 import com.anthonyla.hotaru.domain.LibraryView
 import com.anthonyla.hotaru.domain.Server
@@ -22,6 +23,8 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 
 internal const val OFFLINE_MESSAGE = "Can't reach the server: fake offline."
+
+internal suspend fun ApplicationHarness.socketReconnects() = listOf(true, false, true).forEach { fake.events.emit(ServerEvent.Connection(it)) }
 
 internal fun TestScope.playerViewModel(h: ApplicationHarness) = PlayerViewModel(backgroundScope, h.playback, h.stage, h.settings)
 

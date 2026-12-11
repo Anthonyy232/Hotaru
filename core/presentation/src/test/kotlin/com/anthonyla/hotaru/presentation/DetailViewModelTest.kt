@@ -16,6 +16,7 @@ import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
 import com.anthonyla.hotaru.testing.getOrThrow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.assertEquals
@@ -24,7 +25,9 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.Test
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DetailViewModelTest {
@@ -103,9 +106,28 @@ class DetailViewModelTest {
         assertEquals(52.minutes.ticks, vm.state.value.item?.userData?.resumePosition)
 
         h.fake.updateUserData(Fixtures.auroraDrift.id) { it.copy(isFavorite = true) }
-        h.fake.events.emit(ServerEvent.Connection(isConnected = true))
+        h.socketReconnects()
         runCurrent()
         assertTrue(vm.state.value.isFavorite)
+    }
+
+    @Test
+    fun `a refresh that finishes after a newer one is dropped`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.fake.itemDelay = 2.seconds
+        val vm = detailViewModel(h, Fixtures.auroraDrift.id)
+        advanceTimeBy(1.seconds); runCurrent()
+
+        h.fake.itemDelay = Duration.ZERO
+        vm.onIntent(DetailIntent.Retry)
+        runCurrent()
+        assertEquals(Fixtures.auroraDrift.id, vm.state.value.item?.id)
+
+        h.fake.items.remove(Fixtures.auroraDrift.id)
+        advanceTimeBy(2.seconds); runCurrent()
+        assertNull(vm.state.value.error)
+        assertEquals(Fixtures.auroraDrift.id, vm.state.value.item?.id)
     }
 
     @Test

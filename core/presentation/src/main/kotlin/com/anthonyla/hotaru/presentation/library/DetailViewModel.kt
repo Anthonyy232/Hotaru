@@ -24,6 +24,7 @@ import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 
 data class DetailState(
     val itemId: ItemId,
@@ -92,6 +93,8 @@ class DetailViewModel(
         fun create(scope: CoroutineScope, itemId: ItemId): DetailViewModel
     }
 
+    private var refreshJob: Job? = null
+
     init {
         refresh()
         launch {
@@ -139,7 +142,8 @@ class DetailViewModel(
 
     private fun refresh(silent: Boolean = false) {
         if (!silent) update { it.copy(isLoading = true, error = null) }
-        launch {
+        refreshJob?.cancel()
+        refreshJob = launch {
             when (val r = realtime.retryWhileConnected { loadDetail(current.itemId) }) {
                 is Outcome.Success -> {
                     val d = r.value
