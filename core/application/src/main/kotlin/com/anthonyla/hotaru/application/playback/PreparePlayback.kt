@@ -16,7 +16,9 @@ import com.anthonyla.hotaru.domain.MediaItem
 import com.anthonyla.hotaru.domain.MediaSource
 import com.anthonyla.hotaru.domain.PlaybackPlan
 import com.anthonyla.hotaru.domain.PlayMethod
+import com.anthonyla.hotaru.domain.Projection
 import com.anthonyla.hotaru.domain.ResumePolicy
+import com.anthonyla.hotaru.domain.StereoRules
 import com.anthonyla.hotaru.domain.SubtitleChoice
 import com.anthonyla.hotaru.domain.SubtitleDelivery
 import com.anthonyla.hotaru.domain.Ticks
@@ -29,6 +31,7 @@ data class PlaybackRequest(
     val audioStreamIndex: Int? = null,
     val subtitles: SubtitleChoice = SubtitleChoice.Default,
     val tracksLike: PlayedTracks? = null,
+    val projection: Projection? = null,
 )
 
 data class PlayedTracks(val source: MediaSource, val selection: TrackSelection)
@@ -103,6 +106,7 @@ class PreparePlayback @Inject constructor(
                 startAt = startAt,
                 playSessionId = info.playSessionId,
                 externalSubtitles = external,
+                projection = request.projection ?: StereoRules.projectionFor(source.name ?: item.name, source.videoStream?.width, source.videoStream?.height),
             ).success()
         }
     }

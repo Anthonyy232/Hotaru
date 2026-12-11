@@ -3,6 +3,7 @@ package com.anthonyla.hotaru.application
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.playback.TrackSelection
 import com.anthonyla.hotaru.application.ports.PlaybackFailure
+import com.anthonyla.hotaru.application.ports.PlaybackInfoResult
 import com.anthonyla.hotaru.application.ports.PlayerState
 import com.anthonyla.hotaru.application.ports.PlayerTrack
 import com.anthonyla.hotaru.application.ports.SegmentAction
@@ -10,6 +11,7 @@ import com.anthonyla.hotaru.application.ports.VideoRenderTarget
 import com.anthonyla.hotaru.domain.ItemId
 import com.anthonyla.hotaru.domain.MediaSourceId
 import com.anthonyla.hotaru.domain.PlaySessionId
+import com.anthonyla.hotaru.domain.Projection
 import com.anthonyla.hotaru.domain.SubtitleChoice
 import com.anthonyla.hotaru.domain.ticks
 import com.anthonyla.hotaru.domain.UserData
@@ -234,6 +236,31 @@ class PlaybackTest {
         assertTrue(h.players.last.isReleased)
         assertNull(h.playback.current.value)
         assertNull(h.stage.state.value.playing)
+    }
+
+    @Test
+    fun `a video only its name calls 360 plays in the cinema, and the window restarts it flat where it was, to stay flat`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.fake.playbackInfo = { item ->
+            PlaybackInfoResult.Playable(listOf(Fixtures.source(item, directPlay = true).copy(name = "Lagoon VR360")), PlaySessionId("ps"))
+        }
+        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        val projected = h.players.last
+        assertEquals(Projection.Equirect360, projected.plan.projection)
+        assertEquals(true, h.stage.state.value.playing?.isImmersive)
+        projected.seekTo(41.minutes.ticks)
+
+        h.playback.setImmersive(false).getOrThrow()
+        val flat = h.players.last
+        assertTrue(projected.isReleased)
+        assertTrue(flat.plan.isFlat)
+        assertEquals(41.minutes.ticks, flat.plan.startAt)
+        assertEquals(false, h.stage.state.value.playing?.isImmersive)
+
+        h.playback.selectAudio(2).getOrThrow()
+        h.playback.retry().getOrThrow()
+        assertTrue(h.players.last.plan.isFlat)
     }
 
     @Test

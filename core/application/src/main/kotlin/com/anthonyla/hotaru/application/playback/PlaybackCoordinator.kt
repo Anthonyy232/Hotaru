@@ -22,6 +22,7 @@ import com.anthonyla.hotaru.domain.Episode
 import com.anthonyla.hotaru.domain.itemAfter
 import com.anthonyla.hotaru.domain.MediaItem
 import com.anthonyla.hotaru.domain.PlaybackPlan
+import com.anthonyla.hotaru.domain.Projection
 import com.anthonyla.hotaru.domain.SubtitleChoice
 import com.anthonyla.hotaru.domain.Ticks
 import jakarta.inject.Inject
@@ -224,13 +225,14 @@ class PlaybackCoordinator @Inject constructor(
         restart(session, session.selection.value ?: session.plan.selection)
     }
 
-    private suspend fun restart(session: PlaySession, selection: TrackSelection): Outcome<Unit> = whileStarting {
+    private suspend fun restart(session: PlaySession, selection: TrackSelection, projection: Projection = session.plan.projection): Outcome<Unit> = whileStarting {
         val plan = session.plan
         val request = PlaybackRequest(
             item = plan.item,
             startAt = session.player.position.value,
             audioStreamIndex = selection.audio,
             subtitles = selection.subtitle?.let(SubtitleChoice::Stream) ?: SubtitleChoice.Off,
+            projection = projection,
         )
         prepare(session.owner, request).flatMap { startPlan(it, session.owner, play = session.player.state.value !is PlayerState.Paused || isPausedByHeadsetRemoval) }.map { }
     }
@@ -274,9 +276,14 @@ class PlaybackCoordinator @Inject constructor(
         return owner.connection.library.episodes(seriesId).map { it.itemAfter(item.id) }
     }
 
-    suspend fun setImmersive(immersive: Boolean) = mutex.withLock {
-        val plan = _current.value?.plan ?: return@withLock
-        if (!immersive && plan.needsImmersive) close() else stage.setImmersive(immersive)
+    suspend fun setImmersive(immersive: Boolean): Outcome<Unit> = mutex.withLock {
+        val session = _current.value ?: return@withLock Unit.success()
+        val plan = session.plan
+        when {
+            immersive || !plan.needsImmersive -> stage.setImmersive(immersive).success()
+            plan.canShowFlat -> restart(session, session.selection.value ?: plan.selection, Projection.Rectilinear).onSuccess { stage.setImmersive(false) }
+            else -> close().success()
+        }
     }
 
     suspend fun stop() {

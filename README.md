@@ -49,7 +49,7 @@ Files play directly when the headset can decode them, and the server converts th
 
 **Watch in immersive** moves what is playing from the window to the cinema without restarting it, and **Watch in window** brings it back. Grab the screen to move and resize it, and **Recenter** puts it back in front of you, tilted to face you when you are lying down.
 
-The headset's boundary stays out of the cinema, so in **Dark** nothing warns you before you walk into something. Side-by-side and top-and-bottom 3D plays in stereo. 180° and 360° videos surround you when `180`, `360`, `vr180` or `vr360` is in the file name or path.
+The headset's boundary stays out of the cinema, so in **Dark** nothing warns you before you walk into something. Side-by-side and top-and-bottom 3D plays in stereo. 180° and 360° videos surround you when the file name marks them, as with `vr180`, `360°` or `_180_sbs`, or has a plain `180` or `360` and the picture is square or twice as wide as it is tall. **Watch in window** shows one flat if it was not meant to surround you.
 
 ## Install
 

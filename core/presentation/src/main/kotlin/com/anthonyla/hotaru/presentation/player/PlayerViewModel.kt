@@ -102,7 +102,7 @@ data class PlayerUiState(
     }
 
     val canWatchInImmersive: Boolean get() = stage.isInWindow
-    val canWatchInWindow: Boolean get() = stage.isImmersive && plan?.needsImmersive == false
+    val canWatchInWindow: Boolean get() = stage.isImmersive && plan?.let { !it.needsImmersive || it.canShowFlat } == true
 
     val canAdjustCinema: Boolean get() = stage.isImmersive
     val canAdjustScreen: Boolean get() = canAdjustCinema && plan?.isFlat == true
@@ -262,7 +262,7 @@ class PlayerViewModel @Inject constructor(
             is PlayerIntent.SetEnvironment -> setCinema { it.copy(cinemaEnvironment = intent.environment) }
             PlayerIntent.Stop -> launch { playback.stop() }
             PlayerIntent.WatchInImmersive -> launch { playback.setImmersive(true) }
-            PlayerIntent.ExitImmersive -> launch { playback.setImmersive(false) }
+            PlayerIntent.ExitImmersive -> launch { playback.setImmersive(false).onFailure(::showRestartError) }
             is PlayerIntent.HeadsetWorn -> playback.setWorn(intent.isWorn)
         }
     }
