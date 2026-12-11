@@ -19,10 +19,8 @@ class Connectivity @Inject constructor() {
     private val _isOnline = MutableStateFlow(false)
     val isOnline: StateFlow<Boolean> = _isOnline.asStateFlow()
 
-    private val _generation = MutableStateFlow(0)
-
-    /** Bumped by every connect but a session's first: data fetched in an older generation may have missed server events. */
-    val generation: StateFlow<Int> = _generation.asStateFlow()
+    private val _reconnects = MutableStateFlow(0)
+    internal val reconnects: StateFlow<Int> = _reconnects.asStateFlow()
 
     private var connectedSession: ActiveSession? = null
 
@@ -40,7 +38,7 @@ class Connectivity @Inject constructor() {
     internal fun connected(session: ActiveSession) {
         if (connectedSession === session) {
             if (isOnline.value) return
-            _generation.update { it + 1 }
+            _reconnects.update { it + 1 }
         }
         connectedSession = session
         _isOnline.value = true

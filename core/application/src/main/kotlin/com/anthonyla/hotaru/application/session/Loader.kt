@@ -19,7 +19,7 @@ class Loader<T>(
     private val onResult: (Outcome<T>) -> Unit = {},
     private val request: suspend () -> Outcome<T>,
 ) {
-    private class Settled<T>(val outcome: Outcome<T>, val generation: Int)
+    private class Settled<T>(val outcome: Outcome<T>, val reconnects: Int)
 
     private var running: Deferred<Outcome<T>>? = null
     private var settled: Settled<T>? = null
@@ -28,8 +28,8 @@ class Loader<T>(
 
     init {
         scope.launch {
-            combine(isShown, connectivity.isOnline, connectivity.generation, ::Triple).collect { (isShown, isOnline, generation) ->
-                if (isShown && isOnline && !isLoading && settled?.isStale(generation) == true) refresh()
+            combine(isShown, connectivity.isOnline, connectivity.reconnects, ::Triple).collect { (isShown, isOnline, reconnects) ->
+                if (isShown && isOnline && !isLoading && settled?.isStale(reconnects) == true) refresh()
             }
         }
     }
@@ -44,7 +44,7 @@ class Loader<T>(
     }
 
     suspend fun fresh(): Outcome<T> {
-        if (!isLoading && settled?.isStale(connectivity.generation.value) != false) refresh()
+        if (!isLoading && settled?.isStale(connectivity.reconnects.value) != false) refresh()
         while (true) {
             val current = checkNotNull(running)
             try {
@@ -55,14 +55,14 @@ class Loader<T>(
         }
     }
 
-    private fun Settled<T>.isStale(current: Int) = outcome is Outcome.Failure || reloadsStale && generation < current
+    private fun Settled<T>.isStale(current: Int) = outcome is Outcome.Failure || reloadsStale && reconnects < current
 
     private fun start(isSilent: Boolean) {
         running?.cancel()
         onStart(isSilent)
         running = scope.async {
             connectivity.retrying(request).also {
-                settled = Settled(it, connectivity.generation.value)
+                settled = Settled(it, connectivity.reconnects.value)
                 onResult(it)
             }
         }

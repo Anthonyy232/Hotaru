@@ -31,20 +31,20 @@ class ConnectivityTest {
     }
 
     @Test
-    fun `online follows the socket, a reconnect starts a new generation but a session's first connect doesn't`() = runTest {
+    fun `online follows the socket, a reconnect counts but a session's first connect doesn't`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val server = h.signedIn()
         runCurrent()
 
         socket(h, up = true)
         assertTrue(h.connectivity.isOnline.value)
-        assertEquals(0, h.connectivity.generation.value)
+        assertEquals(0, h.connectivity.reconnects.value)
         socket(h, up = true)
-        assertEquals(0, h.connectivity.generation.value)
+        assertEquals(0, h.connectivity.reconnects.value)
         socket(h, up = false)
         assertFalse(h.connectivity.isOnline.value)
         socket(h, up = true)
-        assertEquals(1, h.connectivity.generation.value)
+        assertEquals(1, h.connectivity.reconnects.value)
 
         h.signOut(forgetAccount = false)
         runCurrent()
@@ -52,7 +52,7 @@ class ConnectivityTest {
         h.signIn(server, "Quest", "quest").getOrThrow()
         runCurrent()
         socket(h, up = true)
-        assertEquals(1, h.connectivity.generation.value)
+        assertEquals(1, h.connectivity.reconnects.value)
     }
 
     @Test
