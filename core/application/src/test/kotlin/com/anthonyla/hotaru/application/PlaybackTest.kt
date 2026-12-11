@@ -7,16 +7,19 @@ import com.anthonyla.hotaru.application.ports.PlayerState
 import com.anthonyla.hotaru.application.ports.PlayerTrack
 import com.anthonyla.hotaru.application.ports.SegmentAction
 import com.anthonyla.hotaru.application.ports.VideoRenderTarget
+import com.anthonyla.hotaru.domain.ItemId
 import com.anthonyla.hotaru.domain.MediaSourceId
 import com.anthonyla.hotaru.domain.PlaySessionId
 import com.anthonyla.hotaru.domain.SubtitleChoice
 import com.anthonyla.hotaru.domain.ticks
+import com.anthonyla.hotaru.domain.UserData
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.FakeMediaPlayer
 import com.anthonyla.hotaru.testing.Fixtures
 import com.anthonyla.hotaru.testing.getOrThrow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -89,6 +92,29 @@ class PlaybackTest {
         assertEquals(MediaSourceId("src-movie-aurora"), stopped.mediaSourceId)
         assertEquals(PlaySessionId("ps-movie-aurora"), stopped.playSessionId)
         assertEquals(52.minutes.ticks, stopped.position)
+    }
+
+    @Test
+    fun `a stop tells screens where it stopped, and an item played to the end is played`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val changes = mutableListOf<Pair<ItemId, UserData>>()
+        backgroundScope.launch { h.userDataEvents.changes.toList(changes) }
+        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        runCurrent()
+
+        h.players.last.seekTo(52.minutes.ticks)
+        h.playback.stop()
+        runCurrent()
+        assertEquals(Fixtures.auroraDrift.id to UserData(resumePosition = 52.minutes.ticks), changes.single())
+
+        val episode = Fixtures.episodes[1]
+        h.settings.update { it.copy(isAutoplayEnabled = false) }
+        h.playback.play(PlaybackRequest(episode)).getOrThrow()
+        runCurrent()
+        h.players.last.state.value = PlayerState.Ended
+        runCurrent()
+        assertEquals(episode.id to UserData(isPlayed = true), changes.last())
     }
 
     @Test

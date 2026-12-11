@@ -79,7 +79,7 @@ class HomeViewModel(
             userDataEvents.changes.filter { playback.current.value == null }.debounce(REFRESH_DEBOUNCE).collect { refresh(silent = true) }
         }
         launch { realtime.notices.collect { if (it is RealtimeNotice.LibraryChanged) refresh(silent = true) } }
-        launch { realtime.reconnects.collect { if (current.error != null && refreshJob?.isActive != true) refresh() } }
+        launch { realtime.reconnects.collect { if (refreshJob?.isActive != true) refresh(silent = current.error == null) } }
     }
 
     override fun onIntent(intent: HomeIntent) {

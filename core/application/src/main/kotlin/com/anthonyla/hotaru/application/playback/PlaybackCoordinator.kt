@@ -17,6 +17,7 @@ import com.anthonyla.hotaru.application.session.ActiveSession
 import com.anthonyla.hotaru.application.session.SessionManager
 import com.anthonyla.hotaru.application.stage.Stage
 import com.anthonyla.hotaru.application.success
+import com.anthonyla.hotaru.application.userdata.UserDataEvents
 import com.anthonyla.hotaru.domain.Episode
 import com.anthonyla.hotaru.domain.itemAfter
 import com.anthonyla.hotaru.domain.MediaItem
@@ -55,6 +56,7 @@ class PlaybackCoordinator @Inject constructor(
     private val players: PlayerFactory,
     private val stage: Stage,
     private val settings: SettingsStore,
+    private val userDataEvents: UserDataEvents,
     private val scope: CoroutineScope,
     private val logger: Logger,
 ) {
@@ -133,6 +135,7 @@ class PlaybackCoordinator @Inject constructor(
             owner = active,
             tuning = tuning,
             settings = settings,
+            userDataEvents = userDataEvents,
             scope = scope,
             logger = logger,
         )

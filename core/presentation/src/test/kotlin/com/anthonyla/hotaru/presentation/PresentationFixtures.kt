@@ -41,9 +41,9 @@ internal fun TestScope.signInViewModel(h: ApplicationHarness, server: Server) =
 internal fun TestScope.homeViewModel(h: ApplicationHarness) = HomeViewModel(backgroundScope, h.loadHome, h.userDataEvents, h.realtime, h.playback)
 
 internal fun TestScope.detailViewModel(h: ApplicationHarness, id: ItemId) =
-    DetailViewModel(backgroundScope, id, h.loadItemDetail, h.setFavorite, h.setPlayed, h.userDataEvents)
+    DetailViewModel(backgroundScope, id, h.loadItemDetail, h.setFavorite, h.setPlayed, h.userDataEvents, h.realtime)
 
 internal fun TestScope.libraryViewViewModel(h: ApplicationHarness, view: LibraryView) =
-    LibraryViewViewModel(backgroundScope, view, BrowseView(h.sessions), h.settings, h.userDataEvents)
+    LibraryViewViewModel(backgroundScope, view, BrowseView(h.sessions), h.settings, h.userDataEvents, h.realtime)
 
 internal fun TestScope.searchViewModel(h: ApplicationHarness) = SearchViewModel(backgroundScope, Search(h.sessions), h.userDataEvents)

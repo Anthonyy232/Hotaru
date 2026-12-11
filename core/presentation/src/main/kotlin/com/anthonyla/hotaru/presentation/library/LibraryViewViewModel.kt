@@ -4,6 +4,7 @@ import com.anthonyla.hotaru.application.library.BrowseView
 import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.ports.LibrarySort
 import com.anthonyla.hotaru.application.ports.SettingsStore
+import com.anthonyla.hotaru.application.realtime.RealtimeCoordinator
 import com.anthonyla.hotaru.application.userdata.UserDataEvents
 import com.anthonyla.hotaru.domain.LibraryView
 import com.anthonyla.hotaru.domain.MediaItem
@@ -59,6 +60,7 @@ class LibraryViewViewModel(
     private val browse: BrowseView,
     private val settings: SettingsStore,
     userDataEvents: UserDataEvents,
+    realtime: RealtimeCoordinator,
 ) : ViewModel<LibraryViewState, LibraryViewIntent>(LibraryViewState(view), scope) {
 
     @AssistedFactory
@@ -80,6 +82,7 @@ class LibraryViewViewModel(
                 update { st -> st.copy(items = st.items.withUserData(id, data)) }
             }
         }
+        launch { realtime.reconnects.collect { if (current.error != null) load(reset = true) } }
     }
 
     override fun onIntent(intent: LibraryViewIntent) {

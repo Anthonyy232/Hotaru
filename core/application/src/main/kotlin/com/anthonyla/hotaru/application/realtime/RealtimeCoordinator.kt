@@ -105,7 +105,11 @@ class RealtimeCoordinator @Inject constructor(
                 is ServerEvent.SetVolume -> playback.setVolume(event.percent / 100f)
                 is ServerEvent.Volume -> playback.setVolume(volumeAfter(event.command, playback.tuning.value.volumeFraction))
                 ServerEvent.ServerStopping -> _notices.emit(RealtimeNotice.ServerRestarting)
-                is ServerEvent.Connection -> _isConnected.value = event.isConnected
+                is ServerEvent.Connection -> {
+                    // The cache stays fresh only through change events, and those sent while the socket was down are lost.
+                    if (event.isConnected) cache.forget(active.server.id, active.account.userId)
+                    _isConnected.value = event.isConnected
+                }
             }
         }
     }

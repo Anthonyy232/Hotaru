@@ -1,6 +1,7 @@
 package com.anthonyla.hotaru.presentation
 
 import com.anthonyla.hotaru.application.ports.LibrarySort
+import com.anthonyla.hotaru.application.ports.ServerEvent
 import com.anthonyla.hotaru.domain.ItemId
 import com.anthonyla.hotaru.domain.Movie
 import com.anthonyla.hotaru.presentation.library.LibraryViewIntent
@@ -59,6 +60,22 @@ class LibraryViewViewModelTest {
         assertEquals(70, ids.size)
         assertEquals(ids.distinct(), ids)
         assertNull(vm.state.value.nextPageError)
+    }
+
+    @Test
+    fun `a library that failed to load reloads once the server is back`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.fake.isOffline = true
+        val vm = libraryViewViewModel(h, Fixtures.views.first())
+        runCurrent()
+        assertEquals(OFFLINE_MESSAGE, vm.state.value.error)
+
+        h.fake.isOffline = false
+        h.fake.events.emit(ServerEvent.Connection(isConnected = true))
+        runCurrent()
+        assertNull(vm.state.value.error)
+        assertTrue(vm.state.value.items.isNotEmpty())
     }
 
     @Test

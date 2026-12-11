@@ -77,6 +77,21 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `a reconnect reloads home for what changed while the socket was down`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val vm = homeViewModel(h)
+        runCurrent()
+        val (_, second, third) = Fixtures.episodes
+
+        h.fake.updateUserData(second.id) { it.copy(isPlayed = true) }
+        h.fake.events.emit(ServerEvent.Connection(isConnected = true))
+        runCurrent()
+
+        assertEquals(listOf(third.id), vm.state.value.rows.first { it.title == "Next Up" }.items.map { it.id })
+    }
+
+    @Test
     fun `home titles its rows and offers to resume the hero`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()

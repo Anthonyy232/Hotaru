@@ -58,6 +58,19 @@ class RealtimeTest {
     }
 
     @Test
+    fun `a reconnect drops the cached items, whose change events may have been missed`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.signedIn()
+        runCurrent()
+        h.getItem(Fixtures.auroraDrift.id).getOrThrow()
+
+        h.fake.events.emit(ServerEvent.Connection(isConnected = true))
+        runCurrent()
+
+        assertNull(h.cache.get(server.id, h.active.account.userId, Fixtures.auroraDrift.id))
+    }
+
+    @Test
     fun `a library change drops the cached items and tells the user`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val server = h.signedIn()

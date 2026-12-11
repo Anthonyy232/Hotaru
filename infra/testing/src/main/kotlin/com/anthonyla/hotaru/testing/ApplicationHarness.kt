@@ -46,7 +46,7 @@ class ApplicationHarness(scope: CoroutineScope) {
     val setFavorite = SetFavorite(sessions, userDataEvents)
     val setPlayed = SetPlayed(sessions, userDataEvents)
     val prepare = PreparePlayback(capabilities, settings)
-    val playback = PlaybackCoordinator(sessions, prepare, players, stage, settings, scope, NoopLogger)
+    val playback = PlaybackCoordinator(sessions, prepare, players, stage, settings, userDataEvents, scope, NoopLogger)
     val realtime = RealtimeCoordinator(sessions, playback, getItem, cache, userDataEvents, scope, NoopLogger)
 
     val active: ActiveSession get() = checkNotNull(sessions.active.value)
