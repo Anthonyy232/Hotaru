@@ -25,7 +25,7 @@ env:
 jobs:
   store:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Download the upload utility
         run: |
@@ -35,14 +35,37 @@ jobs:
           ./ovr-platform-util version
           sha256sum ovr-platform-util
 
-      - name: Upload the release APK to the ALPHA channel
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'release'
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          path: source
+      - uses: ./source/.github/actions/setup
+        if: github.event_name == 'release'
+
+      - name: Build the signed store APK without the boundaryless feature Meta reserves for approved apps
+        if: github.event_name == 'release'
+        working-directory: source
+        env:
+          KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/hotaru.jks"
+          ./gradlew :app:quest:assembleRelease -Photaru.store=true \
+            "-Photaru.keystore=$RUNNER_TEMP/hotaru.jks" "-Photaru.keystorePassword=$STORE_PASSWORD" \
+            "-Photaru.keyAlias=$KEY_ALIAS" "-Photaru.keyPassword=$KEY_PASSWORD"
+          mv app/quest/build/outputs/apk/release/quest-release.apk "$GITHUB_WORKSPACE/hotaru-$TAG.apk"
+
+      - name: Upload the store APK to the ALPHA channel
         if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
           META_APP_SECRET: ${{ secrets.META_APP_SECRET }}
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "hotaru-$TAG.apk"
           # headings and bullets only; the utility takes newlines as literal \n
           notes=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq '.body | gsub("\r"; "")
             | split("\n") | map(select(test("^(### |- )")) | sub("^### "; "")) | join("\n")')
