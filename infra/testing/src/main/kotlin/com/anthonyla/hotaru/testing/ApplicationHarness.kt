@@ -36,9 +36,9 @@ class ApplicationHarness(scope: CoroutineScope) {
     private val capabilities = FakeCapabilitiesProvider()
     val players = FakePlayerFactory()
     val stage = Stage(settings, scope)
-    val userDataEvents = UserDataEvents(cache)
 
     val sessions = SessionManager(connections, servers, accounts, secure, cache, clock, NoopLogger)
+    val userDataEvents = UserDataEvents(cache, sessions)
     val addServer = AddServer(connections, servers, clock)
     val relocateServer = RelocateServer(connections, servers, clock)
     val signIn = SignInWithPassword(sessions, connections)

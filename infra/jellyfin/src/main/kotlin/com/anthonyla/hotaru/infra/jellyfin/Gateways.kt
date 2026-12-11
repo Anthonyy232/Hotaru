@@ -228,6 +228,7 @@ internal class JellyfinLibraryGateway(private val api: ApiClient) : LibraryGatew
 }
 
 internal class JellyfinUserDataGateway(private val api: ApiClient) : UserDataGateway {
+    override suspend fun get(id: ItemId): Outcome<UserData> = sdk { Mappers.userData(api.userDataApi.getItemUserData(id.uuid()).content) }
     override suspend fun setFavorite(id: ItemId, favorite: Boolean): Outcome<UserData> = sdk {
         val dto = if (favorite) api.userDataApi.markFavoriteItem(id.uuid()).content else api.userDataApi.unmarkFavoriteItem(id.uuid()).content
         Mappers.userData(dto)

@@ -116,9 +116,42 @@ class PlaybackTest {
         h.settings.update { it.copy(isAutoplayEnabled = false) }
         h.playback.play(PlaybackRequest(episode)).getOrThrow()
         runCurrent()
+        h.players.last.seekTo(assertNotNull(episode.runtime))
         h.players.last.state.value = PlayerState.Ended
         runCurrent()
         assertEquals(episode.id to UserData(isPlayed = true), changes.last())
+    }
+
+    @Test
+    fun `a stop near the end tells screens what the server made of it, not a resume point`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val changes = mutableListOf<Pair<ItemId, UserData>>()
+        backgroundScope.launch { h.userDataEvents.changes.toList(changes) }
+        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        runCurrent()
+
+        h.players.last.seekTo(107.minutes.ticks)
+        h.playback.stop()
+        runCurrent()
+        assertEquals(Fixtures.auroraDrift.id to UserData(isPlayed = true), changes.single())
+    }
+
+    @Test
+    fun `a stop the server can't hear about tells screens nothing, leaving them what the server knows`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val changes = mutableListOf<Pair<ItemId, UserData>>()
+        backgroundScope.launch { h.userDataEvents.changes.toList(changes) }
+        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        runCurrent()
+
+        h.players.last.seekTo(52.minutes.ticks)
+        h.fake.isOffline = true
+        h.playback.stop()
+        runCurrent()
+        assertTrue(changes.isEmpty())
+        assertEquals(Fixtures.auroraDrift.userData, h.fake.items.getValue(Fixtures.auroraDrift.id).userData)
     }
 
     @Test

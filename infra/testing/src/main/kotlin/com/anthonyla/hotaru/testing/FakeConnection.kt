@@ -96,7 +96,24 @@ class FakeServer {
         items[id] = item.withUserData(data)
         return data
     }
+
+    fun userData(id: ItemId): UserData = (items[id] ?: fail(AppError.NotFound)).userData ?: UserData()
+
+    fun stopped(report: PlaybackReport) {
+        val runtime = items[report.itemId]?.runtime ?: return
+        val watched = report.position.fractionOf(runtime)
+        updateUserData(report.itemId) {
+            when {
+                watched >= MAX_RESUME_FRACTION -> it.copy(isPlayed = true, resumePosition = null)
+                watched < MIN_RESUME_FRACTION -> it.copy(resumePosition = null)
+                else -> it.copy(resumePosition = report.position)
+            }
+        }
+    }
 }
+
+private const val MIN_RESUME_FRACTION = 0.05
+private const val MAX_RESUME_FRACTION = 0.9
 
 class FakeServerConnectionFactory : ServerConnectionFactory {
     val server = FakeServer()
@@ -211,6 +228,7 @@ private class FakeServerConnection(
     }
 
     override val userData: UserDataGateway = object : UserDataGateway {
+        override suspend fun get(id: ItemId): Outcome<UserData> = authed { fake.userData(id) }
         override suspend fun setFavorite(id: ItemId, favorite: Boolean): Outcome<UserData> = authed { fake.updateUserData(id) { it.copy(isFavorite = favorite) } }
         override suspend fun setPlayed(id: ItemId, played: Boolean): Outcome<UserData> = authed {
             fake.updateUserData(id) { it.copy(isPlayed = played, resumePosition = null) }
@@ -227,7 +245,10 @@ private class FakeServerConnection(
         override fun resolveServerUrl(url: OpaqueUrl): OpaqueUrl = OpaqueUrl(baseUrl + url.value)
         override suspend fun reportStart(report: PlaybackReport): Outcome<Unit> = authed { fake.reports += "start" to report }
         override suspend fun reportProgress(report: PlaybackReport): Outcome<Unit> = authed { fake.reports += "progress" to report }
-        override suspend fun reportStopped(report: PlaybackReport): Outcome<Unit> = authed { fake.reports += "stopped" to report }
+        override suspend fun reportStopped(report: PlaybackReport): Outcome<Unit> = authed {
+            fake.reports += "stopped" to report
+            fake.stopped(report)
+        }
         override suspend fun ping(playSessionId: PlaySessionId): Outcome<Unit> = authed { fake.pings += playSessionId }
         override fun mediaRequestHeaders(): Map<String, String> = mapOf("Authorization" to "MediaBrowser Token=\"${session.accessToken}\"")
         override suspend fun timeline(itemId: ItemId, sourceId: MediaSourceId): Outcome<ItemTimeline> =

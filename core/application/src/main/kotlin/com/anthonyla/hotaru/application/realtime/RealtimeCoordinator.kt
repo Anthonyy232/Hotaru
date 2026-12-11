@@ -72,7 +72,7 @@ class RealtimeCoordinator @Inject constructor(
 
         realtime.events.onCompletion { connectivity.disconnected(active) }.collect { event ->
             when (event) {
-                is ServerEvent.UserDataChanged -> userDataEvents.publish(active.server.id, event.changes)
+                is ServerEvent.UserDataChanged -> userDataEvents.publish(active, event.changes)
                 is ServerEvent.LibraryChanged -> {
                     cache.invalidate(active.server.id, event.ids)
                     libraryViews.libraryChanged(active)
