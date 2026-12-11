@@ -7,6 +7,7 @@ import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.ports.ItemQuery
 import com.anthonyla.hotaru.application.ports.LibrarySort
 import com.anthonyla.hotaru.application.ports.Page
+import com.anthonyla.hotaru.application.session.ActiveSession
 import com.anthonyla.hotaru.application.session.SessionManager
 import com.anthonyla.hotaru.application.success
 import com.anthonyla.hotaru.domain.Episode
@@ -16,9 +17,13 @@ import com.anthonyla.hotaru.domain.LibraryView
 import com.anthonyla.hotaru.domain.MediaItem
 import com.anthonyla.hotaru.domain.Series
 import jakarta.inject.Inject
+import jakarta.inject.Singleton
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 
 sealed interface HomeRow {
     val items: List<MediaItem>
@@ -36,10 +41,22 @@ private const val FOLDER_CHILDREN_LIMIT = 500
 private const val PAGE_SIZE = 60
 private const val MIN_SEARCH_LENGTH = 2
 
-class LoadHome @Inject constructor(private val sessions: SessionManager) {
+/** The signed-in user's libraries, as last fetched by anything that needed them, so Home's own retry brings back the tabs. */
+@Singleton
+class LibraryViews @Inject constructor(sessions: SessionManager) {
+    private val fetched = MutableStateFlow<Pair<ActiveSession, List<LibraryView>>?>(null)
+
+    val views: Flow<List<LibraryView>> = combine(sessions.active, fetched) { active, fetched ->
+        fetched?.takeIf { it.first === active }?.second.orEmpty()
+    }
+
+    suspend fun fetch(active: ActiveSession): Outcome<List<LibraryView>> = active.connection.library.views().onSuccess { fetched.value = active to it }
+}
+
+class LoadHome @Inject constructor(private val sessions: SessionManager, private val libraryViews: LibraryViews) {
     suspend operator fun invoke(): Outcome<List<HomeRow>> = sessions.withSession { active ->
         val library = active.connection.library
-        library.views().flatMap { views ->
+        libraryViews.fetch(active).flatMap { views ->
             coroutineScope {
                 val resume = async { library.resume(HOME_ROW_LIMIT).map(HomeRow::Resume) }
                 val nextUp = async { library.nextUp(HOME_ROW_LIMIT).map(HomeRow::NextUp) }

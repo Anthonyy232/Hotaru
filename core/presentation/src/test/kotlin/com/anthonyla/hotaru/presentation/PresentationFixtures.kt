@@ -26,7 +26,7 @@ internal const val OFFLINE_MESSAGE = "Can't reach the server: fake offline."
 internal fun TestScope.playerViewModel(h: ApplicationHarness) = PlayerViewModel(backgroundScope, h.playback, h.stage, h.settings)
 
 internal fun TestScope.shell(h: ApplicationHarness, player: PlayerViewModel = playerViewModel(h)) =
-    AppShellModel(backgroundScope, h.sessions, h.restoreSession, h.playback, h.realtime, h.stage, player)
+    AppShellModel(backgroundScope, h.sessions, h.restoreSession, h.libraryViews, h.playback, h.realtime, h.stage, player)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 internal fun TestScope.effectsOf(vm: ViewModel<*, *>): List<ScreenEffect> =

@@ -5,6 +5,7 @@ import com.anthonyla.hotaru.application.ports.PlayerState
 import com.anthonyla.hotaru.application.ports.ServerEvent
 import com.anthonyla.hotaru.domain.SubtitleChoice
 import com.anthonyla.hotaru.presentation.connect.ServerPickerIntent
+import com.anthonyla.hotaru.presentation.library.HomeIntent
 import com.anthonyla.hotaru.presentation.player.PlayerIntent
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
@@ -58,6 +59,23 @@ class AppShellModelTest {
         assertEquals(emptyList(), shell.state.value.views)
         h.fake.isOffline = false
         h.fake.events.emit(ServerEvent.Connection(isConnected = true))
+        runCurrent()
+        assertEquals(Fixtures.views, shell.state.value.views)
+    }
+
+    @Test
+    fun `retrying home after an offline start brings back the tab bar`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val shell = shell(h)
+        shell.start()
+        h.signedIn()
+        h.fake.isOffline = true
+        val home = homeViewModel(h)
+        runCurrent()
+        assertEquals(emptyList(), shell.state.value.views)
+
+        h.fake.isOffline = false
+        home.onIntent(HomeIntent.Retry)
         runCurrent()
         assertEquals(Fixtures.views, shell.state.value.views)
     }
