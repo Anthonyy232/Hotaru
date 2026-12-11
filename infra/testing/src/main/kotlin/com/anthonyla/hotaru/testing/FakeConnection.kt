@@ -81,6 +81,7 @@ class FakeServer {
     var playbackInfoDelay = Duration.ZERO
     var episodesDelay = Duration.ZERO
     var itemDelay = Duration.ZERO
+    var searchDelay = Duration.ZERO
     var probeDelay: (baseUrl: String) -> Duration = { Duration.ZERO }
     var probeError: (baseUrl: String) -> AppError? = { if ("fake" in it) null else AppError.Network("unreachable $it") }
     val segments: Map<ItemId, List<MediaSegment>> = Fixtures.episodes.associate { it.id to listOf(MediaSegment(MediaSegmentKind.Intro, 30.seconds.ticks, 90.seconds.ticks)) }
@@ -200,7 +201,10 @@ private class FakeServerConnection(
                 .sortedWith(compareBy({ it.parentIndexNumber }, { it.indexNumber }))
         }
         override suspend fun similar(itemId: ItemId, limit: Int): Outcome<List<MediaItem>> = authed { fake.items.values.filter { it.id != itemId && it.kind == ItemKind.Movie }.take(limit) }
-        override suspend fun search(term: String, limit: Int): Outcome<List<MediaItem>> = authed { fake.items.values.filter { it.name.contains(term, ignoreCase = true) }.take(limit) }
+        override suspend fun search(term: String, limit: Int): Outcome<List<MediaItem>> = authed {
+            delay(fake.searchDelay)
+            fake.items.values.filter { it.name.contains(term, ignoreCase = true) }.take(limit)
+        }
 
         private fun ancestorOf(item: MediaItem, ancestor: ItemId): Boolean =
             generateSequence(fake.parents[item.id]) { fake.parents[it] }.any { it == ancestor }

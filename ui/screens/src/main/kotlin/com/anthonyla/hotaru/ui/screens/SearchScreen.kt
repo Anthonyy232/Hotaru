@@ -36,7 +36,7 @@ internal fun SearchScreen(vm: SearchViewModel) {
     val state by vm.state.collectAsState()
     val layout = LocalWindowLayout.current
     val field = remember { FocusRequester() }
-    LaunchedEffect(field) { field.requestFocus() }
+    LaunchedEffect(field) { if (vm.state.value.query.isEmpty()) field.requestFocus() }
     FloatingBarScreen(
         bar = {
             Row(Modifier.padding(horizontal = HotaruDimens.gutter, vertical = HotaruDimens.md), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.lg)) {
@@ -45,7 +45,7 @@ internal fun SearchScreen(vm: SearchViewModel) {
                     query = state.query,
                     placeholder = "Movies, shows and episodes",
                     onQueryChange = { vm.onIntent(SearchIntent.QueryChanged(it)) },
-                    onQuerySubmit = {},
+                    onQuerySubmit = { vm.onIntent(SearchIntent.Submit) },
                 )
                 if (state.isSearching) Spinner()
             }
