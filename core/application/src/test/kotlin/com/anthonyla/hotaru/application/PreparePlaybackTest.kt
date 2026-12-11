@@ -14,6 +14,7 @@ import com.anthonyla.hotaru.domain.PlayMethod
 import com.anthonyla.hotaru.domain.PlaybackPlan
 import com.anthonyla.hotaru.domain.PlaySessionId
 import com.anthonyla.hotaru.domain.StereoLayout
+import com.anthonyla.hotaru.domain.SubtitleChoice
 import com.anthonyla.hotaru.domain.SubtitleDelivery
 import com.anthonyla.hotaru.domain.SubtitleStream
 import com.anthonyla.hotaru.domain.Ticks
@@ -69,6 +70,20 @@ class PreparePlaybackTest {
         assertEquals(TrackSelection(2, 4), after(TrackSelection(1, 4)))
         assertEquals(TrackSelection(2, null), after(TrackSelection(1, null)))
         assertEquals(TrackSelection(1, 5), after(TrackSelection(2, 3), next.copy(streams = next.streams.filterNot { it.index == 3 })))
+    }
+
+    @Test
+    fun `subtitles that were off are asked off at once, so a followed default audio track needs no second ask`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val was = Fixtures.source(Fixtures.auroraDrift, directPlay = true)
+        val next = Fixtures.source(Fixtures.neonTide, directPlay = true).copy(defaultSubtitleStreamIndex = 4)
+        h.fake.playbackInfo = { PlaybackInfoResult.Playable(listOf(next), PlaySessionId("ps")) }
+
+        val plan = h.prepare(h.active, PlaybackRequest(Fixtures.neonTide, choice = ViewingChoice(PlayedTracks(was, TrackSelection(1, null))))).getOrThrow()
+
+        assertEquals(TrackSelection(1, null), TrackSelection(plan.audioStreamIndex, plan.subtitleStreamIndex))
+        assertEquals(listOf<SubtitleChoice>(SubtitleChoice.Off), h.fake.playbackInfoRequests.map { it.subtitles })
     }
 
     @Test

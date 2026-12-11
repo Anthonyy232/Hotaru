@@ -40,12 +40,15 @@ class PreparePlayback @Inject constructor(
     private val capabilitiesProvider: DeviceCapabilitiesProvider,
     private val settings: SettingsStore,
 ) {
-    suspend operator fun invoke(session: ActiveSession, request: PlaybackRequest): Outcome<PlaybackPlan> =
-        prepare(session, request).flatMap { plan ->
-            val wanted = request.choice.tracks?.let { plan.selectionLike(it) } ?: plan.selection
+    suspend operator fun invoke(session: ActiveSession, request: PlaybackRequest): Outcome<PlaybackPlan> {
+        val played = request.choice.tracks
+        val asked = if (played != null && played.selection.subtitle == null) request.copy(subtitles = SubtitleChoice.Off) else request
+        return prepare(session, asked).flatMap { plan ->
+            val wanted = played?.let { plan.selectionLike(it) } ?: plan.selection
             if (wanted == plan.selection) plan.success()
             else prepare(session, request.copy(audioStreamIndex = wanted.audio, subtitles = wanted.subtitle?.let(SubtitleChoice::Stream) ?: SubtitleChoice.Off))
         }
+    }
 
     private fun PlaybackPlan.selectionLike(played: PlayedTracks): TrackSelection {
         val was = played.source
