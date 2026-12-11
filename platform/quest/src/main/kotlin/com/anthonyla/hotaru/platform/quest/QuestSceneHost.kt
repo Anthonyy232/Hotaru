@@ -191,9 +191,9 @@ abstract class QuestSceneHost : AppSystemActivity() {
     }
 
     /**
-     * Places the cinema on entering and on Recenter only: the scene stays in the SDK's default STAGE space, fixed to the
-     * room, so a system recenter (tracking lost in the dark, the headset back on) moves nothing. The viewer pose is identity
-     * until tracking delivers a frame.
+     * Places the cinema on entering and on a Recenter the viewer asks for: the scene stays in the SDK's default STAGE space,
+     * fixed to the room, so a recenter the system makes itself (tracking lost in the dark, the headset back on) moves nothing.
+     * The viewer pose is identity until tracking delivers a frame.
      */
     private inner class PlacementSystem : SystemBase() {
         override fun execute() {
@@ -207,6 +207,11 @@ abstract class QuestSceneHost : AppSystemActivity() {
             anchored.complete(Unit)
             logger.info(TAG) { "anchored at ${anchor.t}" }
         }
+    }
+
+    override fun onRecenter(isUserInitiated: Boolean) {
+        super.onRecenter(isUserInitiated)
+        if (isUserInitiated) recenter()
     }
 
     private fun recenter() {
