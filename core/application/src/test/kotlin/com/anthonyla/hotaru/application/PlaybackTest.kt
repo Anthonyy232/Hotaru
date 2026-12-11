@@ -356,6 +356,32 @@ class PlaybackTest {
     }
 
     @Test
+    fun `a 180 episode watched in the window sends the next one to the window flat, and the cinema gives it its projection back`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.fake.playbackInfo = { item ->
+            PlaybackInfoResult.Playable(listOf(Fixtures.source(item, directPlay = true).copy(name = "${item.name} VR180")), PlaySessionId("ps-${item.id.value}"))
+        }
+        val (e0, e1) = Fixtures.episodes
+        h.playback.play(PlaybackRequest(e0)).getOrThrow()
+        assertEquals(true, h.stage.state.value.playing?.isImmersive)
+        h.playback.setImmersive(false).getOrThrow()
+
+        h.players.last.state.value = PlayerState.Ended
+        runCurrent()
+        advanceTimeBy(10.seconds); runCurrent()
+        val next = h.players.last.plan
+        assertEquals(e1.id, next.item.id)
+        assertTrue(next.isFlat)
+        assertEquals(Projection.Equirect180, next.detectedProjection)
+        assertEquals(false, h.stage.state.value.playing?.isImmersive)
+
+        h.playback.setImmersive(true).getOrThrow()
+        assertEquals(Projection.Equirect180, h.players.last.plan.projection)
+        assertEquals(true, h.stage.state.value.playing?.isImmersive)
+    }
+
+    @Test
     fun `paused server streams are pinged so the transcode stays alive`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()

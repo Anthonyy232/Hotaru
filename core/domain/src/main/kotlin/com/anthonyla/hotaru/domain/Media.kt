@@ -84,10 +84,14 @@ data class PlaybackPlan(
     val startAt: Ticks,
     val playSessionId: PlaySessionId,
     val externalSubtitles: List<ExternalSubtitle>,
-    val projection: Projection,
+    val detectedProjection: Projection,
+    val isFlatChosen: Boolean = false,
 ) {
     private val video = source.videoStream
     val stereo: StereoLayout = StereoRules.layoutFor(source.video3DFormat)
+    val canPlayInWindow: Boolean get() = stereo == StereoLayout.Mono
+    val projection: Projection get() = if (isFlatChosen && canPlayInWindow) Projection.Rectilinear else detectedProjection
+    val isFlatForced: Boolean get() = projection != detectedProjection
     val perEyeAspect: Float = StereoRules.perEyeAspect(source.video3DFormat, video?.width, video?.height)
 
     val runtime: Ticks? get() = source.runtime ?: item.runtime
@@ -98,8 +102,7 @@ data class PlaybackPlan(
     val playerSubtitles: List<SubtitleStream> get() =
         source.subtitleStreams.filter { it.delivery == SubtitleDelivery.Embed || it.delivery == SubtitleDelivery.Hls } + externalSubtitles.map { it.stream }
     val isFlat: Boolean get() = projection == Projection.Rectilinear
-    val needsImmersive: Boolean get() = stereo != StereoLayout.Mono || !isFlat
-    val canShowFlat: Boolean get() = stereo == StereoLayout.Mono
+    val needsImmersive: Boolean get() = !canPlayInWindow || !isFlat
 }
 
 data class Chapter(val name: String?, val start: Ticks)

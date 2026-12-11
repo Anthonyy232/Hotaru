@@ -117,7 +117,7 @@ data class PlayerUiState(
     }
 
     val canWatchInImmersive: Boolean get() = stage.isInWindow
-    val canWatchInWindow: Boolean get() = stage.isImmersive && plan?.let { !it.needsImmersive || it.canShowFlat } == true
+    val canWatchInWindow: Boolean get() = stage.isImmersive && plan?.canPlayInWindow == true
 
     val canAdjustCinema: Boolean get() = stage.isImmersive
     val canAdjustScreen: Boolean get() = canAdjustCinema && plan?.isFlat == true

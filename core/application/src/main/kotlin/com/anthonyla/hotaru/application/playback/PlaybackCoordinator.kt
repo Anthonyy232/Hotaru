@@ -22,7 +22,6 @@ import com.anthonyla.hotaru.domain.Episode
 import com.anthonyla.hotaru.domain.itemAfter
 import com.anthonyla.hotaru.domain.MediaItem
 import com.anthonyla.hotaru.domain.PlaybackPlan
-import com.anthonyla.hotaru.domain.Projection
 import com.anthonyla.hotaru.domain.SubtitleChoice
 import com.anthonyla.hotaru.domain.Ticks
 import jakarta.inject.Inject
@@ -103,7 +102,6 @@ class PlaybackCoordinator @Inject constructor(
     private var isStarting = false
     private var pendingStartPause: StartPauseCause? = null
     private var isPausedByViewerLeaving = false
-    private var isFlatForced = false
 
     private enum class StartPauseCause { ViewerLeft, ViewerPaused }
 
@@ -141,12 +139,7 @@ class PlaybackCoordinator @Inject constructor(
         return try { block() } finally { isStarting = false; pendingStartPause = null }
     }
 
-    private suspend fun startPlan(
-        plan: PlaybackPlan,
-        active: ActiveSession,
-        play: Boolean = true,
-        isFlatForced: Boolean = false,
-    ): Outcome<PlaySession> {
+    private suspend fun startPlan(plan: PlaybackPlan, active: ActiveSession, play: Boolean = true): Outcome<PlaySession> {
         val held = play && (isPausedByViewerLeaving || pendingStartPause == StartPauseCause.ViewerLeft)
         val paused = !play || held || pendingStartPause == StartPauseCause.ViewerPaused
         stopCurrent()
@@ -170,7 +163,6 @@ class PlaybackCoordinator @Inject constructor(
         if (!paused) player.play()
         stage.show(plan, player)
         _current.value = session
-        this.isFlatForced = isFlatForced
         isPausedByViewerLeaving = held
         endWatch = scope.launch {
             player.state.first { it is PlayerState.Ended }
@@ -264,7 +256,7 @@ class PlaybackCoordinator @Inject constructor(
         session: PlaySession,
         selection: TrackSelection,
         startAt: Ticks = session.player.position.value,
-        isFlatForced: Boolean = this.isFlatForced,
+        isFlat: Boolean = session.plan.isFlat,
     ): Outcome<Unit> = whileStarting {
         val plan = session.plan
         val request = PlaybackRequest(
@@ -272,10 +264,10 @@ class PlaybackCoordinator @Inject constructor(
             startAt = startAt,
             audioStreamIndex = selection.audio,
             subtitles = selection.subtitle?.let(SubtitleChoice::Stream) ?: SubtitleChoice.Off,
-            projection = Projection.Rectilinear.takeIf { isFlatForced },
+            choice = ViewingChoice(isFlat = isFlat),
         )
         prepare(session.owner, request).flatMap {
-            startPlan(it, session.owner, play = session.player.state.value !is PlayerState.Paused || isPausedByViewerLeaving, isFlatForced)
+            startPlan(it, session.owner, play = session.player.state.value !is PlayerState.Paused || isPausedByViewerLeaving)
         }.map { }
     }
 
@@ -346,9 +338,9 @@ class PlaybackCoordinator @Inject constructor(
     }
 
     private suspend fun start(current: PlaySession, next: MediaItem) {
-        val played = current.selection.value?.let { PlayedTracks(current.plan.source, it) }
+        val choice = ViewingChoice(current.selection.value?.let { PlayedTracks(current.plan.source, it) }, isFlat = stage.state.value.isInWindow)
         stopCurrent()
-        prepare(current.owner, PlaybackRequest(next, startAt = Ticks.ZERO, tracksLike = played))
+        prepare(current.owner, PlaybackRequest(next, startAt = Ticks.ZERO, choice = choice))
             .flatMap { startPlan(it, current.owner) }
             .onFailure { close(); _nextFailed.tryEmit(it) }
     }
@@ -368,9 +360,9 @@ class PlaybackCoordinator @Inject constructor(
         val plan = session.plan
         val selection = session.selection.value ?: plan.selection
         when {
-            immersive && isFlatForced -> restart(session, selection, isFlatForced = false).onSuccess { stage.setImmersive(true) }
+            immersive && plan.isFlatForced -> restart(session, selection, isFlat = false).onSuccess { stage.setImmersive(true) }
             immersive || !plan.needsImmersive -> stage.setImmersive(immersive).success()
-            plan.canShowFlat -> restart(session, selection, isFlatForced = true).onSuccess { stage.setImmersive(false) }.onFailure { close() }
+            plan.canPlayInWindow -> restart(session, selection, isFlat = true).onSuccess { stage.setImmersive(false) }.onFailure { close() }
             else -> close().success()
         }
     }
