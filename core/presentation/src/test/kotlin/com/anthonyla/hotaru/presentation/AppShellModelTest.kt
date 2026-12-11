@@ -258,6 +258,24 @@ class AppShellModelTest {
     }
 
     @Test
+    fun `the window going out of sight pauses what plays in it until it is back, but leaves the cinema alone`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val shell = shell(h)
+        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        val player = h.players.last
+
+        shell.windowSeen(false)
+        assertEquals(PlayerState.Paused, player.state.value)
+        shell.windowSeen(true)
+        assertEquals(PlayerState.Playing, player.state.value)
+
+        h.playback.setImmersive(true)
+        shell.windowSeen(false)
+        assertEquals(PlayerState.Playing, player.state.value)
+    }
+
+    @Test
     fun `closing a host stops only the playback it shows, and a window opened over immersive takes it back`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()

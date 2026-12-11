@@ -42,6 +42,16 @@ class PanelActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        graph.shell.windowSeen(true)
+    }
+
+    override fun onStop() {
+        graph.shell.windowSeen(false)
+        super.onStop()
+    }
+
     override fun onDestroy() {
         devBridge.unregister()
         if (isFinishing && !isHandedOver) graph.shell.windowClosed()

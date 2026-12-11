@@ -112,6 +112,11 @@ class AppShellModel @Inject constructor(
         if (stage.state.value.isImmersive) player.onIntent(PlayerIntent.ExitImmersive)
     }
 
+    /** The window drops out of sight when the headset comes off and the system stops it; the cinema has its own headset signal. */
+    fun windowSeen(isSeen: Boolean) {
+        if (!stage.state.value.isImmersive) player.onIntent(PlayerIntent.HeadsetWorn(isSeen))
+    }
+
     fun windowClosed() {
         if (!stage.state.value.isImmersive) player.onIntent(PlayerIntent.Stop)
     }
