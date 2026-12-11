@@ -92,6 +92,20 @@ class AuthAndServersTest {
     }
 
     @Test
+    fun `a server found at another address moves there only once its saved address stops answering as it`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.server()
+        assertEquals(server, h.relocateServer(server, "http://fake-moved:8096"))
+
+        h.fake.probeError = { if (it == "http://fake-moved:8096") null else AppError.Network("no route to host") }
+        assertEquals(server, h.relocateServer(server, "http://fake-elsewhere:8096"))
+
+        val moved = h.relocateServer(server, "http://fake-moved:8096/")
+        assertEquals(server.copy(baseUrl = "http://fake-moved:8096", lastSeen = moved.lastSeen), moved)
+        assertEquals(listOf(moved), h.servers.observeAll().first())
+    }
+
+    @Test
     fun `adding an address with no candidate is a bad address`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.connections.candidates = { emptyList() }

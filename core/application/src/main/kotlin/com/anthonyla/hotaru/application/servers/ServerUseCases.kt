@@ -53,3 +53,21 @@ class AddServer @Inject constructor(private val connections: ServerConnectionFac
         else -> 0
     }
 }
+
+/**
+ * A server the router gave a new address answers discovery there, while its saved address goes quiet or answers as
+ * another machine. Restoring a session doesn't notice, as it rides out an unreachable server.
+ */
+class RelocateServer @Inject constructor(private val connections: ServerConnectionFactory, private val servers: ServerStore, private val clock: Clock) {
+    suspend operator fun invoke(server: Server, address: String): Server {
+        val found = address.trimEnd('/')
+        if (found == server.baseUrl) return server
+        val (atSaved, atFound) = coroutineScope {
+            val atSaved = async { connections.publicServer(server.baseUrl).info() }
+            val atFound = async { connections.publicServer(found).info() }
+            atSaved.await() to atFound.await()
+        }
+        if (atSaved.getOrNull()?.id == server.id || atFound.getOrNull()?.id != server.id) return server
+        return server.copy(baseUrl = found, lastSeen = clock.now()).also { servers.upsert(it) }
+    }
+}

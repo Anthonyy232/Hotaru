@@ -1,5 +1,6 @@
 package com.anthonyla.hotaru.presentation
 
+import com.anthonyla.hotaru.application.AppError
 import com.anthonyla.hotaru.application.ports.DiscoveredServer
 import com.anthonyla.hotaru.application.ports.NetworkDiscovery
 import com.anthonyla.hotaru.presentation.connect.ServerPickerIntent
@@ -100,6 +101,39 @@ class ServerPickerViewModelTest {
         runCurrent()
         assertNull(h.sessions.active.value)
         assertEquals(listOf<ScreenEffect>(ScreenEffect.SignIn(server)), effects)
+    }
+
+    @Test
+    fun `picking a saved server that discovery found at a new address moves it there and resumes`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.signedIn()
+        h.signOut(forgetAccount = false)
+        h.fake.probeError = { if (it == server.baseUrl) AppError.Network("no route to host") else null }
+        val vm = serverPickerViewModel(h, NetworkDiscovery { flowOf(DiscoveredServer(server.id.value, server.name, "http://fake-moved:8096")) })
+        val effects = effectsOf(vm)
+        runCurrent()
+
+        vm.onIntent(ServerPickerIntent.Pick(server))
+        runCurrent()
+        assertEquals("http://fake-moved:8096", h.sessions.active.value?.server?.baseUrl)
+        assertTrue(effects.isEmpty())
+    }
+
+    @Test
+    fun `adding a saved server at its new address resumes its account`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.signOut(forgetAccount = false)
+        val vm = serverPickerViewModel(h)
+        val effects = effectsOf(vm)
+        runCurrent()
+
+        vm.onIntent(ServerPickerIntent.AddressChanged("http://fake-moved:8096"))
+        vm.onIntent(ServerPickerIntent.Connect)
+        runCurrent()
+        assertEquals("http://fake-moved:8096", h.sessions.active.value?.server?.baseUrl)
+        assertEquals(listOf("http://fake-moved:8096"), vm.state.value.servers.map { it.baseUrl })
+        assertTrue(effects.isEmpty())
     }
 
     @Test
