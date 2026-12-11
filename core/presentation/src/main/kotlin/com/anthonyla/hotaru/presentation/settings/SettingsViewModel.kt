@@ -23,6 +23,7 @@ data class SettingsState(
 ) {
     val accountLine: String get() = "${account?.name ?: "—"} on ${server?.name ?: "—"}"
     val serverAddress: String get() = server?.baseUrl.orEmpty()
+    val forgetPrompt: String get() = "Sign out and forget ${account?.name ?: "this account"}?"
 }
 
 object SettingsOptions {
