@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.DpSize
 import com.anthonyla.hotaru.application.ports.Logger
 import com.anthonyla.hotaru.application.ports.VideoRenderTarget
 import com.anthonyla.hotaru.application.stage.Stage
+import com.anthonyla.hotaru.application.stage.ViewerPresence
 import com.anthonyla.hotaru.domain.Environment
 import com.anthonyla.hotaru.domain.PlaybackPlan
 import com.anthonyla.hotaru.domain.Projection
@@ -101,6 +102,7 @@ private var flatScreenFromAnchor: Pose? = null
 abstract class QuestSceneHost : AppSystemActivity() {
 
     protected abstract val stage: Stage
+    protected abstract val viewer: ViewerPresence
     protected abstract val player: PlayerViewModel
     protected abstract val shell: AppShellModel
     protected abstract val logger: Logger
@@ -157,14 +159,24 @@ abstract class QuestSceneHost : AppSystemActivity() {
         super.onDestroy()
     }
 
+    override fun onStart() {
+        super.onStart()
+        viewer.cinemaShown(true)
+    }
+
+    override fun onStop() {
+        viewer.cinemaShown(false)
+        super.onStop()
+    }
+
     override fun onHMDMounted() {
         super.onHMDMounted()
-        player.onIntent(PlayerIntent.ViewerPresent(true))
+        viewer.headsetWorn(true)
     }
 
     override fun onHMDUnmounted() {
         super.onHMDUnmounted()
-        player.onIntent(PlayerIntent.ViewerPresent(false))
+        viewer.headsetWorn(false)
     }
 
     override fun onSceneReady() {

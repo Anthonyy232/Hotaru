@@ -186,7 +186,6 @@ sealed interface PlayerIntent {
     data object Stop : PlayerIntent
     data object WatchInImmersive : PlayerIntent
     data object ExitImmersive : PlayerIntent
-    data class ViewerPresent(val isPresent: Boolean) : PlayerIntent
 }
 
 @Singleton
@@ -295,7 +294,6 @@ class PlayerViewModel @Inject constructor(
             PlayerIntent.Stop -> launch { playback.stop() }
             PlayerIntent.WatchInImmersive -> launch { playback.setImmersive(true) }
             PlayerIntent.ExitImmersive -> launch { playback.setImmersive(false).onFailure(::showRestartError) }
-            is PlayerIntent.ViewerPresent -> playback.setViewerPresent(intent.isPresent)
         }
     }
 
@@ -314,7 +312,7 @@ class PlayerViewModel @Inject constructor(
 }
 
 private val PlayerIntent.isFromViewer: Boolean
-    get() = this !is PlayerIntent.ViewerPresent && this !is PlayerIntent.LiftSubtitles && this !is PlayerIntent.HoverControls && this !is PlayerIntent.HoverSeekBar
+    get() = this !is PlayerIntent.LiftSubtitles && this !is PlayerIntent.HoverControls && this !is PlayerIntent.HoverSeekBar
 
 private val PlayerUiState.autoHides: Boolean
     get() = showControls && isPlaying && !showTrackPicker && !showCinemaSettings && scrubPosition == null && !isScreenHeld && !isControlsHovered

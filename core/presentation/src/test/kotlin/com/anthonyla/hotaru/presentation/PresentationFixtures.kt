@@ -30,7 +30,7 @@ internal suspend fun ApplicationHarness.socketReconnects() = listOf(true, false,
 internal fun TestScope.playerViewModel(h: ApplicationHarness) = PlayerViewModel(backgroundScope, h.playback, h.stage, h.settings)
 
 internal fun TestScope.shell(h: ApplicationHarness, player: PlayerViewModel = playerViewModel(h)) =
-    AppShellModel(backgroundScope, h.sessions, h.restoreSession, h.libraryViews, h.playback, h.realtime, h.stage, player)
+    AppShellModel(backgroundScope, h.sessions, h.restoreSession, h.libraryViews, h.playback, h.realtime, h.stage, h.presence, player)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 internal fun TestScope.effectsOf(vm: ViewModel<*, *>): List<ScreenEffect> =

@@ -4,6 +4,7 @@ import android.content.Context
 import com.anthonyla.hotaru.application.ports.ClientInfo
 import com.anthonyla.hotaru.application.ports.Logger
 import com.anthonyla.hotaru.application.stage.Stage
+import com.anthonyla.hotaru.application.stage.ViewerPresence
 import com.anthonyla.hotaru.presentation.AppShellModel
 import com.anthonyla.hotaru.presentation.ImageUrls
 import com.anthonyla.hotaru.presentation.player.PlayerViewModel
@@ -23,6 +24,7 @@ import kotlin.time.Clock
 interface AppGraph : ScreenViewModels {
     val shell: AppShellModel
     val stage: Stage
+    val presence: ViewerPresence
     val player: PlayerViewModel
     val imageUrls: ImageUrls
     val devSignIn: DevSignIn

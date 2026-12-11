@@ -20,6 +20,7 @@ import com.anthonyla.hotaru.application.session.ActiveSession
 import com.anthonyla.hotaru.application.session.Connectivity
 import com.anthonyla.hotaru.application.session.SessionManager
 import com.anthonyla.hotaru.application.stage.Stage
+import com.anthonyla.hotaru.application.stage.ViewerPresence
 import com.anthonyla.hotaru.application.userdata.SetFavorite
 import com.anthonyla.hotaru.application.userdata.SetPlayed
 import com.anthonyla.hotaru.application.userdata.UserDataEvents
@@ -39,6 +40,7 @@ class ApplicationHarness(scope: CoroutineScope) {
     private val capabilities = FakeCapabilitiesProvider()
     val players = FakePlayerFactory()
     val stage = Stage(settings, scope)
+    val presence = ViewerPresence().apply { windowShown(true) }
 
     val sessions = SessionManager(connections, servers, accounts, secure, cache, clock, NoopLogger)
     val userDataEvents = UserDataEvents(cache, sessions)
@@ -55,7 +57,7 @@ class ApplicationHarness(scope: CoroutineScope) {
     val setFavorite = SetFavorite(sessions, userDataEvents)
     val setPlayed = SetPlayed(sessions, userDataEvents)
     val prepare = PreparePlayback(capabilities, settings)
-    val playback = PlaybackCoordinator(sessions, prepare, players, stage, settings, userDataEvents, scope, NoopLogger)
+    val playback = PlaybackCoordinator(sessions, prepare, players, stage, presence, settings, userDataEvents, scope, NoopLogger)
     val realtime = RealtimeCoordinator(sessions, playback, cache, libraryViews, userDataEvents, connectivity, scope, NoopLogger)
 
     val active: ActiveSession get() = checkNotNull(sessions.active.value)

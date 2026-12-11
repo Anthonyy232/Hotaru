@@ -20,6 +20,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -146,7 +147,6 @@ class AppShellModelTest {
         val h = ApplicationHarness(backgroundScope)
         val shell = shell(h)
         shell.start()
-        shell.windowSeen(true)
         h.signedIn()
         runCurrent()
         fun notices() = shell.state.value.notices
@@ -325,15 +325,45 @@ class AppShellModelTest {
         runCurrent()
         h.play(PlaybackRequest(Fixtures.episodes[0]))
         h.playback.setImmersive(true)
-        shell.windowSeen(false)
+        h.presence.cinemaShown(true)
+        h.presence.windowShown(false)
         runCurrent()
 
         h.fake.isOffline = true
         h.players.last.state.value = PlayerState.Ended
+        runCurrent()
+        h.presence.cinemaShown(false)
         advanceTimeBy(10.seconds); runCurrent()
         assertEquals("Can't play the next item", shell.state.value.notices.single().header)
 
-        shell.windowSeen(true)
+        h.presence.windowShown(true)
+        advanceTimeBy(5.seconds); runCurrent()
+        assertEquals(1, shell.state.value.notices.size)
+        advanceTimeBy(2.seconds); runCurrent()
+        assertTrue(shell.state.value.notices.isEmpty())
+    }
+
+    @Test
+    fun `a notice in the cinema waits out the headset being off, and starts over when it is back on`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val shell = shell(h)
+        shell.start()
+        h.signedIn()
+        runCurrent()
+        h.play(PlaybackRequest(Fixtures.auroraDrift))
+        h.playback.setImmersive(true)
+        h.presence.cinemaShown(true)
+        h.presence.windowShown(false)
+        runCurrent()
+
+        h.fake.events.emit(ServerEvent.DisplayMessage("Admin", "Hello"))
+        runCurrent()
+        advanceTimeBy(4.seconds)
+        h.presence.headsetWorn(false)
+        advanceTimeBy(1.minutes); runCurrent()
+        assertEquals(listOf(ShellNotice("Admin", "Hello")), shell.state.value.notices)
+
+        h.presence.headsetWorn(true)
         advanceTimeBy(5.seconds); runCurrent()
         assertEquals(1, shell.state.value.notices.size)
         advanceTimeBy(2.seconds); runCurrent()
@@ -378,13 +408,14 @@ class AppShellModelTest {
         h.play(PlaybackRequest(Fixtures.auroraDrift))
         val player = h.players.last
 
-        shell.windowSeen(false)
+        h.presence.windowShown(false); runCurrent()
         assertEquals(PlayerState.Paused, player.state.value)
-        shell.windowSeen(true)
+        h.presence.windowShown(true); runCurrent()
         assertEquals(PlayerState.Playing, player.state.value)
 
         h.playback.setImmersive(true)
-        shell.windowSeen(false)
+        h.presence.cinemaShown(true)
+        h.presence.windowShown(false); runCurrent()
         assertEquals(PlayerState.Playing, player.state.value)
     }
 

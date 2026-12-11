@@ -16,6 +16,7 @@ import com.anthonyla.hotaru.application.ports.SettingsStore
 import com.anthonyla.hotaru.application.session.ActiveSession
 import com.anthonyla.hotaru.application.session.SessionManager
 import com.anthonyla.hotaru.application.stage.Stage
+import com.anthonyla.hotaru.application.stage.ViewerPresence
 import com.anthonyla.hotaru.application.success
 import com.anthonyla.hotaru.application.userdata.UserDataEvents
 import com.anthonyla.hotaru.domain.Episode
@@ -80,6 +81,7 @@ class PlaybackCoordinator @Inject constructor(
     private val prepare: PreparePlayback,
     private val players: PlayerFactory,
     private val stage: Stage,
+    private val presence: ViewerPresence,
     private val settings: SettingsStore,
     private val userDataEvents: UserDataEvents,
     private val scope: CoroutineScope,
@@ -100,7 +102,6 @@ class PlaybackCoordinator @Inject constructor(
     val upNext: StateFlow<UpNext?> = _upNext.asStateFlow()
     private var upNextAnswer: CompletableDeferred<Boolean>? = null
     private var unattendedAutoplays = 0
-    private var isViewerAway = false
 
     private val _tuning = MutableStateFlow(PlaybackTuning())
     val tuning: StateFlow<PlaybackTuning> = _tuning.asStateFlow()
@@ -112,12 +113,13 @@ class PlaybackCoordinator @Inject constructor(
     private val jobs = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
 
     private var isStarting = false
-    private var pendingStartPause: StartPauseCause? = null
-    private var isPausedByViewerLeaving = false
+    private var startPause: PauseReason? = null
+    private var isHeldAway = false
 
-    private enum class StartPauseCause { ViewerLeft, ViewerPaused }
+    private enum class PauseReason { Viewer, Away }
 
     init {
+        scope.launch { presence.isWatching.collect(::viewerWatching) }
         scope.launch {
             sessions.active.collect { active ->
                 jobs.coroutineContext.cancelChildren()
@@ -186,12 +188,11 @@ class PlaybackCoordinator @Inject constructor(
 
     private suspend fun <T> whileStarting(block: suspend () -> T): T {
         isStarting = true
-        return try { block() } finally { isStarting = false; pendingStartPause = null }
+        startPause = PauseReason.Away.takeIf { isHeldAway }
+        return try { block() } finally { isStarting = false; startPause = null }
     }
 
     private suspend fun startPlan(plan: PlaybackPlan, active: ActiveSession, play: Boolean = true): Outcome<PlaySession> {
-        val held = play && (isPausedByViewerLeaving || pendingStartPause == StartPauseCause.ViewerLeft)
-        val paused = !play || held || pendingStartPause == StartPauseCause.ViewerPaused
         stopCurrent()
         if (sessions.active.value !== active) {
             close()
@@ -210,10 +211,10 @@ class PlaybackCoordinator @Inject constructor(
             scope = scope,
             logger = logger,
         )
-        if (!paused) player.play()
+        if (play && startPause == null) player.play()
         stage.show(plan, player)
         _current.value = session
-        isPausedByViewerLeaving = held
+        isHeldAway = play && startPause == PauseReason.Away
         endWatch = scope.launch {
             player.state.first { it is PlayerState.Ended }
             jobs.launch { autoplayAfter(session) }
@@ -221,33 +222,34 @@ class PlaybackCoordinator @Inject constructor(
         return session.success()
     }
 
-    fun setViewerPresent(isPresent: Boolean) {
-        isViewerAway = !isPresent
+    private fun viewerWatching(isWatching: Boolean) {
         val player = _current.value?.player
-        if (!isPresent) {
-            if (player != null && player.state.value.let { it is PlayerState.Playing || it is PlayerState.Buffering || it is PlayerState.Loading }) {
+        if (!isWatching) {
+            if (player?.isRunning == true) {
                 player.pause()
-                isPausedByViewerLeaving = true
+                isHeldAway = true
             }
-            if (isStarting && pendingStartPause == null) pendingStartPause = StartPauseCause.ViewerLeft
+            if (isStarting && startPause == null) startPause = PauseReason.Away
         } else {
-            if (isPausedByViewerLeaving) player?.play()
-            isPausedByViewerLeaving = false
-            if (pendingStartPause == StartPauseCause.ViewerLeft) pendingStartPause = null
+            if (isHeldAway) player?.play()
+            isHeldAway = false
+            if (startPause == PauseReason.Away) startPause = null
         }
     }
 
+    private val MediaPlayer.isRunning
+        get() = state.value.let { it is PlayerState.Playing || it is PlayerState.Buffering || it is PlayerState.Loading }
+
     fun pause() {
         _current.value?.player?.pause()
-        isPausedByViewerLeaving = false
-        if (isStarting) pendingStartPause = StartPauseCause.ViewerPaused
+        isHeldAway = false
+        if (isStarting) startPause = PauseReason.Viewer
     }
 
     fun resume() {
-        isViewerAway = false
         _current.value?.player?.play()
-        isPausedByViewerLeaving = false
-        if (isStarting) pendingStartPause = null
+        isHeldAway = false
+        if (isStarting) startPause = null
     }
 
     fun togglePlayPause() = if (_current.value?.player?.state?.value is PlayerState.Paused) resume() else pause()
@@ -298,7 +300,7 @@ class PlaybackCoordinator @Inject constructor(
 
     suspend fun retry(): Outcome<Unit> = mutex.withLock {
         val session = _current.value ?: return@withLock Unit.success()
-        isPausedByViewerLeaving = false
+        isHeldAway = false
         restart(session, session.selection.value ?: session.plan.selection)
     }
 
@@ -317,7 +319,7 @@ class PlaybackCoordinator @Inject constructor(
             choice = ViewingChoice(isFlat = isFlat),
         )
         prepare(session.owner, request).flatMap {
-            startPlan(it, session.owner, play = session.player.state.value !is PlayerState.Paused || isPausedByViewerLeaving)
+            startPlan(it, session.owner, play = session.player.state.value !is PlayerState.Paused || isHeldAway)
         }.map { }
     }
 
@@ -355,7 +357,7 @@ class PlaybackCoordinator @Inject constructor(
             while (left > Duration.ZERO) {
                 _upNext.value = UpNext.Countdown(next, left)
                 withTimeoutOrNull(COUNTDOWN_STEP) { answer.await() }?.let { return it }
-                if (!isViewerAway) left -= COUNTDOWN_STEP
+                if (presence.isWatching.value) left -= COUNTDOWN_STEP
             }
             unattendedAutoplays++
             return true
@@ -413,7 +415,7 @@ class PlaybackCoordinator @Inject constructor(
     private fun close() {
         stopCurrent()
         stage.close()
-        isPausedByViewerLeaving = false
+        isHeldAway = false
     }
 
     private fun stopCurrent() {

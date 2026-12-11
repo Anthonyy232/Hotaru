@@ -10,6 +10,7 @@ import com.anthonyla.hotaru.application.realtime.RealtimeNotice
 import com.anthonyla.hotaru.application.session.SessionEvent
 import com.anthonyla.hotaru.application.session.SessionManager
 import com.anthonyla.hotaru.application.stage.Stage
+import com.anthonyla.hotaru.application.stage.ViewerPresence
 import com.anthonyla.hotaru.domain.DisplayTitles
 import com.anthonyla.hotaru.domain.LibraryView
 import com.anthonyla.hotaru.domain.Ticks
@@ -19,15 +20,14 @@ import jakarta.inject.Inject
 import jakarta.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.reflect.KClass
 import kotlin.time.Duration.Companion.seconds
 
@@ -51,14 +51,13 @@ class AppShellModel @Inject constructor(
     private val playback: PlaybackCoordinator,
     private val realtime: RealtimeCoordinator,
     private val stage: Stage,
+    private val presence: ViewerPresence,
     private val player: PlayerViewModel,
 ) {
     val backStack = BackStack(scope, Route.ServerPicker)
 
     private val _state = MutableStateFlow(ShellState())
     val state: StateFlow<ShellState> = _state.asStateFlow()
-    private val isWindowSeen = MutableStateFlow(false)
-    private val isNoticeSeen = combine(isWindowSeen, stage.state) { window, s -> window || s.isImmersive }
 
     fun start() {
         scope.launch { restore() }
@@ -134,11 +133,6 @@ class AppShellModel @Inject constructor(
         if (stage.state.value.isImmersive) player.onIntent(PlayerIntent.ExitImmersive)
     }
 
-    fun windowSeen(isSeen: Boolean) {
-        isWindowSeen.value = isSeen
-        if (!stage.state.value.isImmersive) player.onIntent(PlayerIntent.ViewerPresent(isSeen))
-    }
-
     fun windowClosed() {
         if (!stage.state.value.isImmersive) player.onIntent(PlayerIntent.Stop)
     }
@@ -151,8 +145,7 @@ class AppShellModel @Inject constructor(
         val n = ShellNotice(header, text)
         _state.update { it.copy(notices = (it.notices + n).takeLast(MAX_NOTICES)) }
         scope.launch {
-            isNoticeSeen.first { it }
-            delay(NOTICE_LIFETIME)
+            do presence.isWatching.first { it } while (withTimeoutOrNull(NOTICE_LIFETIME) { presence.isWatching.first { !it } } != null)
             _state.update { st -> st.copy(notices = st.notices - n) }
         }
     }

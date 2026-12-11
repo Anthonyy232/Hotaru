@@ -413,15 +413,15 @@ class PlayerViewModelTest {
     }
 
     @Test
-    fun `resuming a headset pause from the controls ends it, so the next episode plays`() = runTest {
+    fun `resuming a headset pause from the controls ends it, so the next episode plays once the viewer is back`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         val vm = playerViewModel(h)
         h.play(PlaybackRequest(Fixtures.episodes[0]))
         runCurrent()
-        vm.onIntent(PlayerIntent.ViewerPresent(false))
+        h.presence.headsetWorn(false); runCurrent()
         vm.onIntent(PlayerIntent.TogglePlayPause)
-        runCurrent()
+        h.presence.headsetWorn(true); runCurrent()
 
         h.players.last.state.value = PlayerState.Ended
         runCurrent()
