@@ -70,4 +70,30 @@ class BackStackTest {
         stack.replaceAll(Route.ServerPicker)
         assertFalse(stack.stack.value.showsTabBar)
     }
+
+    @Test
+    fun `a tab left for another comes back as it was, until back closes it or the stack resets`() = runTest {
+        val stack = BackStack(backgroundScope, Route.Home)
+        val movies = Route.View(Fixtures.moviesView)
+        stack.openTopLevel(movies)
+        stack.push(Route.Item(ItemId("a")))
+        val moviesEntries = stack.stack.value.drop(1)
+
+        stack.openTopLevel(Route.Search)
+        val search = stack.stack.value.last()
+        stack.openTopLevel(Route.Home)
+        stack.openTopLevel(movies)
+        assertEquals(moviesEntries, stack.stack.value.drop(1))
+        assertTrue(moviesEntries.all { it.scope.isActive })
+
+        stack.openTopLevel(Route.Search)
+        assertSame(search, stack.stack.value.last())
+        stack.pop()
+        assertFalse(search.scope.isActive)
+        stack.openTopLevel(Route.Search)
+        assertNotSame(search, stack.stack.value.last())
+
+        stack.replaceAll(Route.ServerPicker)
+        assertTrue(moviesEntries.none { it.scope.isActive })
+    }
 }
