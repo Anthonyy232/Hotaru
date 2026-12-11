@@ -1,13 +1,14 @@
 package com.anthonyla.hotaru.presentation.connect
 
-import com.anthonyla.hotaru.application.auth.RestoreSession
-import com.anthonyla.hotaru.application.Outcome
+import com.anthonyla.hotaru.application.onFailure
+import com.anthonyla.hotaru.application.onSuccess
 import com.anthonyla.hotaru.application.ports.AccountStore
 import com.anthonyla.hotaru.application.ports.DiscoveredServer
 import com.anthonyla.hotaru.application.ports.NetworkDiscovery
 import com.anthonyla.hotaru.application.ports.ServerStore
 import com.anthonyla.hotaru.application.servers.AddServer
-import com.anthonyla.hotaru.application.servers.RelocateServer
+import com.anthonyla.hotaru.application.servers.OpenServer
+import com.anthonyla.hotaru.application.servers.Opened
 import com.anthonyla.hotaru.application.session.SessionManager
 import com.anthonyla.hotaru.domain.Account
 import com.anthonyla.hotaru.domain.Server
@@ -56,8 +57,7 @@ class ServerPickerViewModel(
     accounts: AccountStore,
     private val discovery: NetworkDiscovery,
     private val add: AddServer,
-    private val relocate: RelocateServer,
-    private val restore: RestoreSession,
+    private val open: OpenServer,
     private val sessions: SessionManager,
 ) : ViewModel<ServerPickerState, ServerPickerIntent>(ServerPickerState(), scope) {
 
@@ -108,13 +108,8 @@ class ServerPickerViewModel(
         if (current.isBusy) return
         update { it.copy(isBusy = true, error = null) }
         connecting = launch {
-            when (val result = add(address)) {
-                is Outcome.Success -> {
-                    open(result.value)
-                    update { it.copy(isBusy = false) }
-                }
-                is Outcome.Failure -> update { it.copy(isBusy = false, error = result.error.addServerMessage()) }
-            }
+            add(address).onSuccess(::opened).onFailure { e -> update { it.copy(error = e.addServerMessage()) } }
+            update { it.copy(isBusy = false) }
         }
     }
 
@@ -122,13 +117,12 @@ class ServerPickerViewModel(
         val found = current.discovered.firstOrNull { it.id == server.id.value }
         update { it.copy(isBusy = true, error = null) }
         connecting = launch {
-            open(found?.let { relocate(server, it.address) } ?: server)
+            opened(open(server, hint = found?.address))
             update { it.copy(isBusy = false) }
         }
     }
 
-    private suspend fun open(server: Server) {
-        val last = current.lastAccountFor(server)
-        if (last == null || restore(server.id, last.userId) is Outcome.Failure) emit(ScreenEffect.SignIn(server))
+    private fun opened(opened: Opened) {
+        if (opened is Opened.NeedsSignIn) emit(ScreenEffect.SignIn(opened.server))
     }
 }

@@ -120,7 +120,7 @@ class AppShellModelTest {
         assertEquals(listOf(Route.ServerPicker, Route.SignIn(server)), shell.backStack.state.value.stack.map { it.route })
         assertTrue(shell.state.value.notices.isEmpty())
 
-        h.restoreSession().getOrThrow()
+        h.restoreLastUsed()
         h.signOut(forgetAccount = true)
         runCurrent()
         assertEquals(listOf<Route>(Route.ServerPicker), shell.backStack.state.value.stack.map { it.route })

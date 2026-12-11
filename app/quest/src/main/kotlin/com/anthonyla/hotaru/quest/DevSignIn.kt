@@ -16,7 +16,7 @@ class DevSignIn @Inject constructor(
 ) {
     operator fun invoke(server: String, user: String, password: String) {
         scope.launch {
-            val added = addServer(server).getOrNull() ?: run { logger.warn(TAG, { "could not add $server" }); return@launch }
+            val added = addServer(server).getOrNull()?.server ?: run { logger.warn(TAG, { "could not add $server" }); return@launch }
             signIn(added, user, password).logFailure(logger, TAG, "sign-in")
         }
     }

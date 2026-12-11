@@ -46,7 +46,7 @@ class SettingsViewModelTest {
         assertEquals(1, h.accounts.size)
         assertEquals(1, h.secure.map.size)
 
-        h.restoreSession().getOrThrow()
+        h.restoreLastUsed()
         vm.onIntent(SettingsIntent.SignOut(forgetAccount = true))
         runCurrent()
         assertNull(h.sessions.active.value)

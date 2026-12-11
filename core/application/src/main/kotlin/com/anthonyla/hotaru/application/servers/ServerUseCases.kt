@@ -1,44 +1,67 @@
 package com.anthonyla.hotaru.application.servers
 
 import com.anthonyla.hotaru.application.AppError
+import com.anthonyla.hotaru.application.auth.RestoreSession
 import com.anthonyla.hotaru.application.failure
-import com.anthonyla.hotaru.application.flatMap
-import com.anthonyla.hotaru.application.map
 import com.anthonyla.hotaru.application.Outcome
+import com.anthonyla.hotaru.application.ports.AccountStore
+import com.anthonyla.hotaru.application.ports.NetworkDiscovery
 import com.anthonyla.hotaru.application.ports.ServerConnectionFactory
 import com.anthonyla.hotaru.application.ports.ServerStore
+import com.anthonyla.hotaru.application.session.ActiveSession
 import com.anthonyla.hotaru.application.success
 import com.anthonyla.hotaru.domain.Server
+import com.anthonyla.hotaru.domain.ServerId
 import com.anthonyla.hotaru.domain.ServerInfo
-import com.anthonyla.hotaru.domain.ServerVersion
 import jakarta.inject.Inject
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlin.time.Clock
 
-class AddServer @Inject constructor(private val connections: ServerConnectionFactory, private val servers: ServerStore, private val clock: Clock) {
-    suspend operator fun invoke(input: String): Outcome<Server> {
-        val candidates = connections.addressCandidates(input.trim())
-        if (candidates.isEmpty()) return AppError.BadAddress.failure()
-        val found = coroutineScope {
-            val probes = candidates.map { candidate -> async { probe(candidate) } }
-            val failures = mutableListOf<AppError>()
-            for (probe in probes) {
-                when (val result = probe.await()) {
-                    is Outcome.Success -> {
-                        probes.forEach { it.cancel() }
-                        return@coroutineScope result
-                    }
-                    is Outcome.Failure -> failures += result.error
-                }
-            }
-            failures.maxBy { it.usefulnessToShow }.failure()
-        }
-        return found.map { (address, info) -> Server(id = info.id, name = info.name, baseUrl = address, lastSeen = clock.now()).also { servers.upsert(it) } }
+sealed interface Opened {
+    val server: Server
+
+    data class SignedIn(val session: ActiveSession) : Opened {
+        override val server: Server get() = session.server
     }
 
-    private suspend fun probe(candidate: String): Outcome<Pair<String, ServerInfo>> = connections.publicServer(candidate).info().flatMap { info ->
-        if (info.version < ServerVersion.MINIMUM_SUPPORTED) AppError.ServerIncompatible(info.version).failure() else (candidate.trimEnd('/') to info).success()
+    data class NeedsSignIn(override val server: Server) : Opened
+}
+
+class AddServer @Inject constructor(
+    private val connections: ServerConnectionFactory,
+    private val probe: ServerProbe,
+    private val servers: ServerStore,
+    private val open: OpenServer,
+    private val clock: Clock,
+) {
+    suspend operator fun invoke(input: String): Outcome<Opened> {
+        val candidates = connections.addressCandidates(input.trim())
+        if (candidates.isEmpty()) return AppError.BadAddress.failure()
+        val (address, info) = when (val found = find(candidates)) {
+            is Outcome.Success -> found.value
+            is Outcome.Failure -> return found
+        }
+        servers.get(info.id)?.let { return open(it, hint = address).success() }
+        val added = Server(id = info.id, name = info.name, baseUrl = address, lastSeen = clock.now())
+        servers.upsert(added)
+        return Opened.NeedsSignIn(added).success()
+    }
+
+    private suspend fun find(candidates: List<String>): Outcome<Pair<String, ServerInfo>> = coroutineScope {
+        val probes = candidates.map { candidate -> async { candidate.trimEnd('/') to probe(candidate) } }
+        val failures = mutableListOf<AppError>()
+        for (pending in probes) {
+            val (address, answer) = pending.await()
+            if (answer is Probe.Jellyfin) {
+                probes.forEach { it.cancel() }
+                return@coroutineScope (address to answer.info).success()
+            }
+            failures += checkNotNull(answer.error)
+        }
+        failures.maxBy { it.usefulnessToShow }.failure()
     }
 
     private val AppError.usefulnessToShow: Int get() = when (this) {
@@ -49,19 +72,45 @@ class AddServer @Inject constructor(private val connections: ServerConnectionFac
     }
 }
 
-class RelocateServer @Inject constructor(private val connections: ServerConnectionFactory, private val servers: ServerStore, private val clock: Clock) {
-    suspend operator fun invoke(server: Server, address: String): Server {
-        val found = address.trimEnd('/')
-        if (found == server.baseUrl) return server
-        val atSaved = connections.publicServer(server.baseUrl).info()
-        if (atSaved.getOrNull()?.id == server.id) return server
-        if (server.baseUrl.isHttps && !found.isHttps && !atSaved.answeredAsAnotherServer) return server
-        if (connections.publicServer(found).info().getOrNull()?.id != server.id) return server
-        return server.copy(baseUrl = found, lastSeen = clock.now()).also { servers.upsert(it) }
+class OpenServer @Inject constructor(
+    private val probe: ServerProbe,
+    private val discovery: NetworkDiscovery,
+    private val servers: ServerStore,
+    private val accounts: AccountStore,
+    private val restore: RestoreSession,
+    private val clock: Clock,
+) {
+    suspend operator fun invoke(server: Server, hint: String? = null): Opened {
+        val located = locate(server, hint)
+        val account = accounts.observeAll().first().firstOrNull { it.serverId == located.id } ?: return Opened.NeedsSignIn(located)
+        return when (val restored = restore(located.id, account.userId)) {
+            is Outcome.Success -> Opened.SignedIn(restored.value)
+            is Outcome.Failure -> Opened.NeedsSignIn(located)
+        }
     }
 
-    private val String.isHttps: Boolean get() = startsWith("https://", ignoreCase = true)
+    suspend fun lastUsed(): Opened? {
+        val account = accounts.lastUsed() ?: return null
+        return servers.get(account.serverId)?.let { invoke(it) }
+    }
 
-    private val Outcome<ServerInfo>.answeredAsAnotherServer: Boolean
-        get() = this is Outcome.Success || (this as Outcome.Failure).error == AppError.NotJellyfin
+    private suspend fun locate(server: Server, hint: String?): Server = coroutineScope {
+        val atSaved = async { probe(server.baseUrl) }
+        val elsewhere = (hint ?: discovered(server.id))?.trimEnd('/')?.takeIf { it != server.baseUrl }
+        if (elsewhere == null) {
+            atSaved.cancel()
+            return@coroutineScope server
+        }
+        val saved = atSaved.await()
+        when {
+            saved.isServer(server.id) -> server
+            server.baseUrl.isHttps && !elsewhere.isHttps && !saved.answersAsAnotherThan(server.id) -> server
+            !probe(elsewhere).isServer(server.id) -> server
+            else -> server.copy(baseUrl = elsewhere, lastSeen = clock.now()).also { servers.upsert(it) }
+        }
+    }
+
+    private suspend fun discovered(id: ServerId): String? = discovery.discover().firstOrNull { it.id == id.value }?.address
+
+    private val String.isHttps: Boolean get() = startsWith("https://", ignoreCase = true)
 }

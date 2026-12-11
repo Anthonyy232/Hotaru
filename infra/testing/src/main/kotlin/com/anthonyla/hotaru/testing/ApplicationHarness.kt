@@ -13,9 +13,13 @@ import com.anthonyla.hotaru.application.playback.PlaySession
 import com.anthonyla.hotaru.application.playback.PlaybackCoordinator
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.playback.PreparePlayback
+import com.anthonyla.hotaru.application.ports.DiscoveredServer
+import com.anthonyla.hotaru.application.ports.NetworkDiscovery
 import com.anthonyla.hotaru.application.realtime.RealtimeCoordinator
 import com.anthonyla.hotaru.application.servers.AddServer
-import com.anthonyla.hotaru.application.servers.RelocateServer
+import com.anthonyla.hotaru.application.servers.OpenServer
+import com.anthonyla.hotaru.application.servers.Opened
+import com.anthonyla.hotaru.application.servers.ServerProbe
 import com.anthonyla.hotaru.application.session.ActiveSession
 import com.anthonyla.hotaru.application.session.Connectivity
 import com.anthonyla.hotaru.application.session.SessionManager
@@ -27,6 +31,7 @@ import com.anthonyla.hotaru.application.userdata.UserDataEvents
 import com.anthonyla.hotaru.domain.MediaItem
 import com.anthonyla.hotaru.domain.Server
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.asFlow
 
 class ApplicationHarness(scope: CoroutineScope) {
     val connections = FakeServerConnectionFactory()
@@ -44,11 +49,14 @@ class ApplicationHarness(scope: CoroutineScope) {
 
     val sessions = SessionManager(connections, servers, accounts, secure, cache, clock, NoopLogger)
     val userDataEvents = UserDataEvents(cache, sessions)
-    val addServer = AddServer(connections, servers, clock)
-    val relocateServer = RelocateServer(connections, servers, clock)
     val signIn = SignInWithPassword(sessions, connections)
     val quickConnect = SignInWithQuickConnect(sessions, connections)
     val restoreSession = RestoreSession(sessions, servers, accounts, clock)
+    var discovered: List<DiscoveredServer> = emptyList()
+    val discovery = NetworkDiscovery { discovered.asFlow() }
+    private val probe = ServerProbe(connections)
+    val openServer = OpenServer(probe, discovery, servers, accounts, restoreSession, clock)
+    val addServer = AddServer(connections, probe, servers, openServer, clock)
     val connectivity = Connectivity()
     val libraryViews = LibraryViews(sessions, connectivity, scope)
     val loadHome = LoadHome(sessions, libraryViews)
@@ -62,7 +70,12 @@ class ApplicationHarness(scope: CoroutineScope) {
 
     val active: ActiveSession get() = checkNotNull(sessions.active.value)
 
-    suspend fun server(): Server = addServer("http://fake").getOrThrow()
+    suspend fun server(): Server = addServer("http://fake").getOrThrow().server
+
+    suspend fun restoreLastUsed(): ActiveSession = when (val opened = openServer.lastUsed()) {
+        is Opened.SignedIn -> opened.session
+        else -> throw AssertionError("expected the last used account to be signed in, got $opened")
+    }
 
     suspend fun signOut(forgetAccount: Boolean) = sessions.signOut(active, forgetAccount)
 
