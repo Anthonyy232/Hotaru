@@ -16,6 +16,11 @@ sealed interface MediaStream {
     val index: Int
 }
 
+sealed interface TrackStream : MediaStream {
+    val language: String?
+    val displayTitle: String?
+}
+
 data class VideoStream(
     override val index: Int,
     val width: Int?,
@@ -24,17 +29,18 @@ data class VideoStream(
 
 data class AudioStream(
     override val index: Int,
-    val displayTitle: String?,
-) : MediaStream
+    override val displayTitle: String?,
+    override val language: String? = null,
+) : TrackStream
 
 data class SubtitleStream(
     override val index: Int,
-    val language: String?,
-    val displayTitle: String?,
+    override val language: String?,
+    override val displayTitle: String?,
     val delivery: SubtitleDelivery?,
     val deliveryUrl: OpaqueUrl? = null,
     val deliveryFormat: TextSubtitleFormat? = null,
-) : MediaStream
+) : TrackStream
 
 data class ExternalSubtitle(val stream: SubtitleStream, val url: OpaqueUrl, val format: TextSubtitleFormat)
 

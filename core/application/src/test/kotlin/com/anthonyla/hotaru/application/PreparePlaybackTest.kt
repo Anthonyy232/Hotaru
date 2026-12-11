@@ -1,17 +1,23 @@
 package com.anthonyla.hotaru.application
 
+import com.anthonyla.hotaru.application.playback.PlayedTracks
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
+import com.anthonyla.hotaru.application.playback.TrackSelection
 import com.anthonyla.hotaru.application.ports.AudioMode
 import com.anthonyla.hotaru.application.ports.PlaybackInfoResult
 import com.anthonyla.hotaru.application.ports.PlaybackRefusal
+import com.anthonyla.hotaru.domain.AudioStream
 import com.anthonyla.hotaru.domain.MediaSource
 import com.anthonyla.hotaru.domain.MediaSourceId
 import com.anthonyla.hotaru.domain.PlayMethod
 import com.anthonyla.hotaru.domain.PlaybackPlan
 import com.anthonyla.hotaru.domain.PlaySessionId
 import com.anthonyla.hotaru.domain.StereoLayout
+import com.anthonyla.hotaru.domain.SubtitleDelivery
+import com.anthonyla.hotaru.domain.SubtitleStream
 import com.anthonyla.hotaru.domain.Ticks
 import com.anthonyla.hotaru.domain.ticks
+import com.anthonyla.hotaru.domain.VideoStream
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
 import com.anthonyla.hotaru.testing.getOrThrow
@@ -33,6 +39,36 @@ class PreparePlaybackTest {
     }
 
     private fun Outcome<*>.error(): AppError = assertIs<Outcome.Failure>(this).error
+
+    @Test
+    fun `tracks played last are followed by language then title, an unmatched one falls back to the default, and off stays off`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val was = Fixtures.source(Fixtures.auroraDrift, directPlay = true)
+        val next = was.copy(
+            streams = listOf(
+                VideoStream(0, 1920, 1080),
+                AudioStream(1, "Japanese - AAC", "jpn"),
+                AudioStream(2, "English - AAC", "eng"),
+                AudioStream(3, "French - AAC", "fre"),
+                SubtitleStream(4, "eng", "English (PGS)", SubtitleDelivery.Embed),
+                SubtitleStream(5, "eng", "English", SubtitleDelivery.Embed),
+            ),
+            defaultAudioStreamIndex = 1,
+            defaultSubtitleStreamIndex = 4,
+        )
+        suspend fun after(played: TrackSelection, offered: MediaSource = next): TrackSelection {
+            h.fake.playbackInfo = { PlaybackInfoResult.Playable(listOf(offered), PlaySessionId("ps")) }
+            val plan = h.prepare(h.active, PlaybackRequest(Fixtures.neonTide, tracksLike = PlayedTracks(was, played))).getOrThrow()
+            return TrackSelection(plan.audioStreamIndex, plan.subtitleStreamIndex)
+        }
+
+        assertEquals(TrackSelection(3, 5), after(TrackSelection(2, 3)))
+        assertEquals(3, h.fake.lastPlaybackInfo?.audioStreamIndex, "the server streams the followed track")
+        assertEquals(TrackSelection(2, 4), after(TrackSelection(1, 4)))
+        assertEquals(TrackSelection(2, null), after(TrackSelection(1, null)))
+        assertEquals(TrackSelection(1, 5), after(TrackSelection(2, 3), next.copy(streams = next.streams.filterNot { it.index == 3 })))
+    }
 
     @Test
     fun `direct play plan resumes, maps 3d and side-loads external subtitles`() = runTest {

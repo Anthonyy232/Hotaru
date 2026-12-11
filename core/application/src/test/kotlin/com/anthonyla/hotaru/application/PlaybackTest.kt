@@ -328,6 +328,24 @@ class PlaybackTest {
     }
 
     @Test
+    fun `the next episode plays the audio and subtitles chosen for the last`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val (e0, e1) = Fixtures.episodes
+        h.playback.play(PlaybackRequest(e0)).getOrThrow()
+        h.players.last.listTracks(); runCurrent()
+        h.playback.selectAudio(2).getOrThrow()
+        h.playback.selectSubtitle(3).getOrThrow()
+
+        h.players.last.state.value = PlayerState.Ended
+        runCurrent()
+        val next = h.players.last.plan
+        assertEquals(e1.id, next.item.id)
+        assertEquals(2, next.audioStreamIndex)
+        assertEquals(3, next.subtitleStreamIndex)
+    }
+
+    @Test
     fun `speed, subtitle delay and volume last through a retry, a server stream's track change and the next episode, and a new playback starts without them`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()

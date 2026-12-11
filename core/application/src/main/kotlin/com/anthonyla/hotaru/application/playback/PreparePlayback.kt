@@ -13,12 +13,14 @@ import com.anthonyla.hotaru.application.session.ActiveSession
 import com.anthonyla.hotaru.application.success
 import com.anthonyla.hotaru.domain.ExternalSubtitle
 import com.anthonyla.hotaru.domain.MediaItem
+import com.anthonyla.hotaru.domain.MediaSource
 import com.anthonyla.hotaru.domain.PlaybackPlan
 import com.anthonyla.hotaru.domain.PlayMethod
 import com.anthonyla.hotaru.domain.ResumePolicy
 import com.anthonyla.hotaru.domain.SubtitleChoice
 import com.anthonyla.hotaru.domain.SubtitleDelivery
 import com.anthonyla.hotaru.domain.Ticks
+import com.anthonyla.hotaru.domain.TrackRules
 import jakarta.inject.Inject
 
 data class PlaybackRequest(
@@ -26,13 +28,30 @@ data class PlaybackRequest(
     val startAt: Ticks? = null,
     val audioStreamIndex: Int? = null,
     val subtitles: SubtitleChoice = SubtitleChoice.Default,
+    val tracksLike: PlayedTracks? = null,
 )
+
+data class PlayedTracks(val source: MediaSource, val selection: TrackSelection)
 
 class PreparePlayback @Inject constructor(
     private val capabilitiesProvider: DeviceCapabilitiesProvider,
     private val settings: SettingsStore,
 ) {
-    suspend operator fun invoke(session: ActiveSession, request: PlaybackRequest): Outcome<PlaybackPlan> {
+    suspend operator fun invoke(session: ActiveSession, request: PlaybackRequest): Outcome<PlaybackPlan> =
+        prepare(session, request).flatMap { plan ->
+            val wanted = request.tracksLike?.let { plan.selectionLike(it) } ?: plan.selection
+            if (wanted == plan.selection) plan.success()
+            else prepare(session, request.copy(audioStreamIndex = wanted.audio, subtitles = wanted.subtitle?.let(SubtitleChoice::Stream) ?: SubtitleChoice.Off))
+        }
+
+    private fun PlaybackPlan.selectionLike(played: PlayedTracks): TrackSelection {
+        val was = played.source
+        val audio = played.selection.audio?.let { TrackRules.follow(it, was.audioStreams, source.audioStreams) } ?: audioStreamIndex
+        val subtitle = played.selection.subtitle?.let { TrackRules.follow(it, was.subtitleStreams, source.subtitleStreams) ?: subtitleStreamIndex }
+        return TrackSelection(audio, subtitle)
+    }
+
+    private suspend fun prepare(session: ActiveSession, request: PlaybackRequest): Outcome<PlaybackPlan> {
         val item = request.item
         if (!item.isPlayable) return AppError.PlaybackUnsupported.NotPlayable(item.name).failure()
 

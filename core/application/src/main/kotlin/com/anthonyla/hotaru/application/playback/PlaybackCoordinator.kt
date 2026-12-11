@@ -256,9 +256,10 @@ class PlaybackCoordinator @Inject constructor(
                     following.logFailure(logger, TAG, "next item lookup")
                     return@whileStarting
                 }
+                val played = current.selection.value?.let { PlayedTracks(current.plan.source, it) }
                 stopCurrent()
                 following
-                    .flatMap { next -> if (next == null) null.success() else prepare(owner, PlaybackRequest(next, startAt = Ticks.ZERO)).flatMap { startPlan(it, owner) } }
+                    .flatMap { next -> if (next == null) null.success() else prepare(owner, PlaybackRequest(next, startAt = Ticks.ZERO, tracksLike = played)).flatMap { startPlan(it, owner) } }
                     .onSuccess { if (it == null) close() }
                     .onFailure { close(); _nextFailed.tryEmit(it) }
             }

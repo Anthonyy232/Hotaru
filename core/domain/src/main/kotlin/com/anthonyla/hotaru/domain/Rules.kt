@@ -66,6 +66,31 @@ object StereoRules {
         PROJECTION_TAGS.firstOrNull { (regex, _) -> regex.containsMatchIn(nameOrPath) }?.second ?: Projection.Rectilinear
 }
 
+object TrackRules {
+    fun <S : TrackStream> follow(index: Int, previous: List<S>, next: List<S>): Int? {
+        val place = previous.indexOfFirst { it.index == index }
+        if (place < 0) return null
+        val was = previous[place]
+        return next.withIndex()
+            .map { (i, stream) -> stream to likeness(was, stream, isSamePlace = i == place) }
+            .filter { (_, score) -> score > 0 }
+            .maxByOrNull { (_, score) -> score }
+            ?.first?.index
+    }
+
+    private fun likeness(was: TrackStream, stream: TrackStream, isSamePlace: Boolean): Int {
+        val wasLanguage = was.language.knownLanguage()
+        val language = stream.language.knownLanguage()
+        if (wasLanguage != null && language != null && !wasLanguage.equals(language, ignoreCase = true)) return 0
+        val isSameLanguage = wasLanguage != null && language != null
+        val isSameTitle = was.displayTitle != null && was.displayTitle == stream.displayTitle
+        if (!isSameLanguage && !isSameTitle) return 0
+        return (if (isSameLanguage) 4 else 0) + (if (isSameTitle) 2 else 0) + (if (isSamePlace) 1 else 0)
+    }
+
+    private fun String?.knownLanguage(): String? = this?.takeUnless { it.isBlank() || it.equals("und", ignoreCase = true) }
+}
+
 private val MIN_RESUME = 30.seconds.ticks
 private val TAIL_GUARD = 2.minutes.ticks
 
