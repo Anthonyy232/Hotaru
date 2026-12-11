@@ -31,6 +31,8 @@ abstract class ViewModel<State, Intent>(initial: State, private val scope: Corou
     protected fun emit(effect: ScreenEffect) { _effects.tryEmit(effect) }
     protected fun launch(block: suspend CoroutineScope.() -> Unit): Job = scope.launch(block = block)
 
+    protected fun task(running: (State, Boolean) -> State): Task = Task(scope) { isRunning -> update { running(it, isRunning) } }
+
     protected fun <T> loader(
         connectivity: Connectivity,
         reloadsStale: Boolean = true,
@@ -40,6 +42,30 @@ abstract class ViewModel<State, Intent>(initial: State, private val scope: Corou
     ): Loader<T> = Loader(scope, connectivity, reloadsStale, scope.coroutineContext[Shown]?.isShown ?: flowOf(true), onStart, onResult, request)
 
     abstract fun onIntent(intent: Intent)
+}
+
+class Task internal constructor(private val scope: CoroutineScope, private val onRunning: (Boolean) -> Unit) {
+    private var job: Job? = null
+
+    val isRunning: Boolean get() = job != null
+
+    fun launch(block: suspend CoroutineScope.() -> Unit) {
+        if (job != null) return
+        onRunning(true)
+        val launched = scope.launch(block = block)
+        job = launched
+        launched.invokeOnCompletion { if (job === launched) settle() }
+    }
+
+    fun cancel() {
+        job?.cancel() ?: return
+        settle()
+    }
+
+    private fun settle() {
+        job = null
+        onRunning(false)
+    }
 }
 
 fun AppError.userMessage(): String = when (this) {

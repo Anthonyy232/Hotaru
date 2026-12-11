@@ -19,7 +19,6 @@ import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 
 data class ServerPickerState(
     val servers: List<Server> = emptyList(),
@@ -66,8 +65,8 @@ class ServerPickerViewModel(
         fun create(scope: CoroutineScope): ServerPickerViewModel
     }
 
-    private var connecting: Job? = null
-    private var discovering: Job? = null
+    private val connecting = task { st, isRunning -> st.copy(isBusy = isRunning) }
+    private val discovering = task { st, isRunning -> st.copy(isDiscovering = isRunning) }
 
     init {
         launch { servers.observeAll().collect { s -> update { it.copy(servers = s) } } }
@@ -79,47 +78,29 @@ class ServerPickerViewModel(
         when (intent) {
             is ServerPickerIntent.AddressChanged -> update { it.copy(address = intent.value, error = null) }
             ServerPickerIntent.Connect -> if (current.canConnect) connect(current.address)
-            ServerPickerIntent.CancelConnect -> {
-                connecting?.cancel()
-                update { it.copy(isBusy = false) }
-            }
+            ServerPickerIntent.CancelConnect -> connecting.cancel()
             is ServerPickerIntent.ConnectDiscovered -> connect(intent.server.address)
-            is ServerPickerIntent.Pick -> if (!current.isBusy) pick(intent.server)
+            is ServerPickerIntent.Pick -> pick(intent.server)
             is ServerPickerIntent.Remove -> launch { sessions.removeServer(intent.server) }
             ServerPickerIntent.Discover -> discover()
         }
     }
 
-    private fun discover() {
-        if (discovering?.isActive == true) return
-        update { it.copy(discovered = emptyList(), isDiscovering = true) }
-        discovering = launch {
-            try {
-                discovery.discover().collect { found ->
-                    update { it.copy(discovered = (it.discovered + found).distinctBy(DiscoveredServer::id)) }
-                }
-            } finally {
-                update { it.copy(isDiscovering = false) }
-            }
+    private fun discover() = discovering.launch {
+        update { it.copy(discovered = emptyList()) }
+        discovery.discover().collect { found ->
+            update { it.copy(discovered = (it.discovered + found).distinctBy(DiscoveredServer::id)) }
         }
     }
 
-    private fun connect(address: String) {
-        if (current.isBusy) return
-        update { it.copy(isBusy = true, error = null) }
-        connecting = launch {
-            add(address).onSuccess(::opened).onFailure { e -> update { it.copy(error = e.addServerMessage()) } }
-            update { it.copy(isBusy = false) }
-        }
+    private fun connect(address: String) = connecting.launch {
+        update { it.copy(error = null) }
+        add(address).onSuccess(::opened).onFailure { e -> update { it.copy(error = e.addServerMessage()) } }
     }
 
-    private fun pick(server: Server) {
-        val found = current.discovered.firstOrNull { it.id == server.id.value }
-        update { it.copy(isBusy = true, error = null) }
-        connecting = launch {
-            opened(open(server, hint = found?.address))
-            update { it.copy(isBusy = false) }
-        }
+    private fun pick(server: Server) = connecting.launch {
+        update { it.copy(error = null) }
+        opened(open(server, hint = current.discovered.firstOrNull { it.id == server.id.value }?.address))
     }
 
     private fun opened(opened: Opened) {

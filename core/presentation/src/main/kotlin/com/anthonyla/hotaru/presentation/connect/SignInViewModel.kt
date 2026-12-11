@@ -67,6 +67,7 @@ class SignInViewModel(
     private val publicServer = connections.publicServer(server.baseUrl)
     private var quickConnectJob: Job? = null
     private var loading: Job? = null
+    private val signingIn = task { st, isRunning -> st.copy(isBusy = isRunning) }
 
     init {
         load()
@@ -101,17 +102,14 @@ class SignInViewModel(
     }
 
     private fun selectUser(user: PublicUser) {
-        if (current.isBusy) return
+        if (signingIn.isRunning) return
         if (current.selectedUser?.id == user.id) {
             update { it.copy(selectedUser = null, error = null) }
             return
         }
-        update { it.copy(selectedUser = user, showPassword = true, isBusy = true, error = null) }
-        launch {
-            when (restore(current.server.id, user.id)) {
-                is Outcome.Success -> quickConnectJob?.cancel()
-                is Outcome.Failure -> update { it.copy(isBusy = false) }
-            }
+        update { it.copy(selectedUser = user, showPassword = true, error = null) }
+        signingIn.launch {
+            if (restore(current.server.id, user.id) is Outcome.Success) quickConnectJob?.cancel()
         }
     }
 
@@ -130,14 +128,11 @@ class SignInViewModel(
         }
     }
 
-    private fun submit() {
-        if (current.isBusy) return
-        update { it.copy(isBusy = true, error = null) }
-        launch {
-            when (val r = signIn(current.server, current.effectiveUsername, current.password)) {
-                is Outcome.Success -> quickConnectJob?.cancel()
-                is Outcome.Failure -> update { it.copy(isBusy = false, error = signInMessage(r.error)) }
-            }
+    private fun submit() = signingIn.launch {
+        update { it.copy(error = null) }
+        when (val r = signIn(current.server, current.effectiveUsername, current.password)) {
+            is Outcome.Success -> quickConnectJob?.cancel()
+            is Outcome.Failure -> update { it.copy(error = signInMessage(r.error)) }
         }
     }
 

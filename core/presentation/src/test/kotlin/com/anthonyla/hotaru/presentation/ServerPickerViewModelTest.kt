@@ -71,6 +71,26 @@ class ServerPickerViewModelTest {
     }
 
     @Test
+    fun `a connect started again right after a cancel stays busy until the new one ends`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.fake.probeDelay = { 6.seconds }
+        val vm = serverPickerViewModel(h)
+        val effects = effectsOf(vm)
+        vm.onIntent(ServerPickerIntent.AddressChanged("fake"))
+        vm.onIntent(ServerPickerIntent.Connect)
+        runCurrent()
+
+        vm.onIntent(ServerPickerIntent.CancelConnect)
+        vm.onIntent(ServerPickerIntent.Connect)
+        runCurrent()
+        assertTrue(vm.state.value.isBusy)
+
+        advanceTimeBy(7.seconds); runCurrent()
+        assertFalse(vm.state.value.isBusy)
+        assertEquals(listOf<ScreenEffect>(ScreenEffect.SignIn(vm.state.value.servers.single())), effects)
+    }
+
+    @Test
     fun `picking a server while one connects is ignored`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val saved = h.server()

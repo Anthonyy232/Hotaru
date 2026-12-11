@@ -17,7 +17,6 @@ import dev.zacsweers.metro.AssistedInject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.Job
 
 private const val LOAD_MORE_THRESHOLD = 12
 
@@ -68,14 +67,14 @@ class LibraryViewViewModel(
         fun create(scope: CoroutineScope, view: LibraryView): LibraryViewViewModel
     }
 
-    private var nextPageJob: Job? = null
+    private val nextPage = task { st, isRunning -> st.copy(isLoadingMore = isRunning) }
 
     private val firstPage = loader(
         connectivity,
         reloadsStale = false,
         onStart = {
-            nextPageJob?.cancel()
-            update { it.copy(isLoading = true, isLoadingMore = false, items = emptyList(), total = 0, error = null, nextPageError = null) }
+            nextPage.cancel()
+            update { it.copy(isLoading = true, items = emptyList(), total = 0, error = null, nextPageError = null) }
         },
         onResult = { r ->
             when (r) {
@@ -114,14 +113,11 @@ class LibraryViewViewModel(
         }
     }
 
-    private fun loadNextPage() {
-        val start = current.items.size
-        update { it.copy(isLoadingMore = true, nextPageError = null) }
-        nextPageJob = launch {
-            when (val r = page(start)) {
-                is Outcome.Success -> update { it.copy(isLoadingMore = false, items = (it.items + r.value.items).distinctBy { item -> item.id }, total = r.value.totalCount) }
-                is Outcome.Failure -> update { it.copy(isLoadingMore = false, nextPageError = r.error.userMessage()) }
-            }
+    private fun loadNextPage() = nextPage.launch {
+        update { it.copy(nextPageError = null) }
+        when (val r = page(current.items.size)) {
+            is Outcome.Success -> update { it.copy(items = (it.items + r.value.items).distinctBy { item -> item.id }, total = r.value.totalCount) }
+            is Outcome.Failure -> update { it.copy(nextPageError = r.error.userMessage()) }
         }
     }
 
