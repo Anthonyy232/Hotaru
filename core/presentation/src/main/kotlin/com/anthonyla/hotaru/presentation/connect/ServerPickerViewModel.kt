@@ -24,6 +24,7 @@ data class ServerPickerState(
     val servers: List<Server> = emptyList(),
     val accounts: List<Account> = emptyList(),
     val discovered: List<DiscoveredServer> = emptyList(),
+    val isDiscovering: Boolean = false,
     val address: String = "",
     val isBusy: Boolean = false,
     val error: String? = null,
@@ -44,6 +45,7 @@ sealed interface ServerPickerIntent {
     data class ConnectDiscovered(val server: DiscoveredServer) : ServerPickerIntent
     data class Pick(val server: Server) : ServerPickerIntent
     data class Remove(val server: Server) : ServerPickerIntent
+    data object Discover : ServerPickerIntent
 }
 
 @AssistedInject
@@ -51,7 +53,7 @@ class ServerPickerViewModel(
     @Assisted scope: CoroutineScope,
     servers: ServerStore,
     accounts: AccountStore,
-    discovery: NetworkDiscovery,
+    private val discovery: NetworkDiscovery,
     private val add: AddServer,
     private val relocate: RelocateServer,
     private val restore: RestoreSession,
@@ -64,15 +66,12 @@ class ServerPickerViewModel(
     }
 
     private var connecting: Job? = null
+    private var discovering: Job? = null
 
     init {
         launch { servers.observeAll().collect { s -> update { it.copy(servers = s) } } }
         launch { accounts.observeAll().collect { a -> update { it.copy(accounts = a) } } }
-        launch {
-            discovery.discover().collect { found ->
-                update { it.copy(discovered = (it.discovered + found).distinctBy(DiscoveredServer::id)) }
-            }
-        }
+        discover()
     }
 
     override fun onIntent(intent: ServerPickerIntent) {
@@ -86,6 +85,21 @@ class ServerPickerViewModel(
             is ServerPickerIntent.ConnectDiscovered -> connect(intent.server.address)
             is ServerPickerIntent.Pick -> if (!current.isBusy) pick(intent.server)
             is ServerPickerIntent.Remove -> launch { sessions.removeServer(intent.server) }
+            ServerPickerIntent.Discover -> discover()
+        }
+    }
+
+    private fun discover() {
+        if (discovering?.isActive == true) return
+        update { it.copy(discovered = emptyList(), isDiscovering = true) }
+        discovering = launch {
+            try {
+                discovery.discover().collect { found ->
+                    update { it.copy(discovered = (it.discovered + found).distinctBy(DiscoveredServer::id)) }
+                }
+            } finally {
+                update { it.copy(isDiscovering = false) }
+            }
         }
     }
 

@@ -6,6 +6,7 @@ import com.anthonyla.hotaru.application.ports.NetworkDiscovery
 import com.anthonyla.hotaru.presentation.connect.ServerPickerIntent
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -134,6 +135,21 @@ class ServerPickerViewModelTest {
         assertEquals("http://fake-moved:8096", h.sessions.active.value?.server?.baseUrl)
         assertEquals(listOf("http://fake-moved:8096"), vm.state.value.servers.map { it.baseUrl })
         assertTrue(effects.isEmpty())
+    }
+
+    @Test
+    fun `the network can be searched again for servers that were not found`() = runTest {
+        val den = DiscoveredServer("den", "Den", "http://10.0.0.2:8096")
+        var answers = emptyList<DiscoveredServer>()
+        val vm = serverPickerViewModel(ApplicationHarness(backgroundScope), NetworkDiscovery { answers.asFlow() })
+        runCurrent()
+        assertTrue(vm.state.value.discovered.isEmpty())
+        assertFalse(vm.state.value.isDiscovering)
+
+        answers = listOf(den)
+        vm.onIntent(ServerPickerIntent.Discover)
+        runCurrent()
+        assertEquals(listOf(den), vm.state.value.discovered)
     }
 
     @Test

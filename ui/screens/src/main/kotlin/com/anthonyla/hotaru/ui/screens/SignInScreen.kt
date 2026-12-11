@@ -114,7 +114,7 @@ internal fun SignInScreen(vm: SignInViewModel, onBack: () -> Unit) {
                 }
             }
         }
-        state.error?.let { ErrorLine(it) }
+        state.loadError?.let { ErrorLine(it, onRetry = { vm.onIntent(SignInIntent.Retry) }) } ?: state.error?.let { ErrorLine(it) }
     }
 }
 

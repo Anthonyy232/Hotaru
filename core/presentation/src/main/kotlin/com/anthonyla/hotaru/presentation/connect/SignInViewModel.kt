@@ -5,7 +5,6 @@ import com.anthonyla.hotaru.application.auth.RestoreSession
 import com.anthonyla.hotaru.application.auth.SignInWithPassword
 import com.anthonyla.hotaru.application.auth.SignInWithQuickConnect
 import com.anthonyla.hotaru.application.onFailure
-import com.anthonyla.hotaru.application.onSuccess
 import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.ports.PublicUser
 import com.anthonyla.hotaru.application.ports.QuickConnectCode
@@ -18,6 +17,8 @@ import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 data class SignInState(
     val server: Server,
@@ -30,6 +31,7 @@ data class SignInState(
     val showPassword: Boolean = false,
     val isBusy: Boolean = false,
     val error: String? = null,
+    val loadError: String? = null,
 ) {
     val effectiveUsername: String get() = selectedUser?.name ?: username
     val canSubmit: Boolean get() = effectiveUsername.isNotBlank()
@@ -44,6 +46,7 @@ sealed interface SignInIntent {
     data class PasswordChanged(val value: String) : SignInIntent
     data object UsePassword : SignInIntent
     data object Submit : SignInIntent
+    data object Retry : SignInIntent
 }
 
 @AssistedInject
@@ -63,14 +66,10 @@ class SignInViewModel(
 
     private val publicServer = connections.publicServer(server.baseUrl)
     private var quickConnectJob: Job? = null
+    private var loading: Job? = null
 
     init {
-        launch { publicServer.users().onSuccess { users -> update { it.copy(users = users) } } }
-        launch {
-            val enabled = publicServer.quickConnectEnabled().getOrNull() == true
-            update { it.copy(canUseQuickConnect = enabled) }
-            if (enabled) beginQuickConnect() else update { it.copy(showPassword = true) }
-        }
+        load()
     }
 
     override fun onIntent(intent: SignInIntent) {
@@ -81,6 +80,23 @@ class SignInViewModel(
             is SignInIntent.PasswordChanged -> update { it.copy(password = intent.value, error = null) }
             SignInIntent.UsePassword -> update { it.copy(showPassword = true) }
             SignInIntent.Submit -> if (current.canSubmit) submit()
+            SignInIntent.Retry -> load()
+        }
+    }
+
+    private fun load() {
+        loading?.cancel()
+        update { it.copy(loadError = null) }
+        loading = launch {
+            val (users, quickConnectEnabled) = coroutineScope {
+                val users = async { publicServer.users() }
+                val enabled = async { publicServer.quickConnectEnabled() }
+                users.await() to enabled.await()
+            }
+            val failure = (users as? Outcome.Failure ?: quickConnectEnabled as? Outcome.Failure)?.error
+            val enabled = quickConnectEnabled.getOrNull() == true
+            update { it.copy(users = users.getOrNull() ?: it.users, canUseQuickConnect = enabled, loadError = failure?.userMessage()) }
+            if (enabled && !current.showPassword) beginQuickConnect() else update { it.copy(showPassword = true) }
         }
     }
 

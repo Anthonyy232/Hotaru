@@ -77,10 +77,17 @@ internal fun ServerPickerScreen(vm: ServerPickerViewModel) {
             }
         }
 
-        if (state.discovered.isNotEmpty()) {
-            Section("Found on your network") {
-                Column(verticalArrangement = Arrangement.spacedBy(HotaruDimens.sm)) {
-                    state.discovered.forEach { d -> ListTile(icon = SpatialIcons.Regular.WifiOn, title = d.name, subtitle = d.address, enabled = !state.isBusy, onClick = { vm.onIntent(ServerPickerIntent.ConnectDiscovered(d)) }) }
+        Section("Found on your network") {
+            Column(verticalArrangement = Arrangement.spacedBy(HotaruDimens.sm)) {
+                state.discovered.forEach { d -> ListTile(icon = SpatialIcons.Regular.WifiOn, title = d.name, subtitle = d.address, enabled = !state.isBusy, onClick = { vm.onIntent(ServerPickerIntent.ConnectDiscovered(d)) }) }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap)) {
+                    if (state.isDiscovering) {
+                        Spinner()
+                        Text("Looking for servers…", style = SpatialTheme.typography.body1, color = HotaruColors.TextSecondary)
+                    } else {
+                        if (state.discovered.isEmpty()) Text("None found.", style = SpatialTheme.typography.body1, color = HotaruColors.TextSecondary)
+                        SecondaryButton("Search again", { vm.onIntent(ServerPickerIntent.Discover) })
+                    }
                 }
             }
         }
