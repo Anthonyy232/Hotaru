@@ -166,6 +166,24 @@ class PlayerViewModelTest {
     }
 
     @Test
+    fun `back with the controls hidden brings them up, and only then closes the player`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val vm = playerViewModel(h)
+        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        runCurrent()
+        vm.onIntent(PlayerIntent.ToggleControls)
+
+        vm.onIntent(PlayerIntent.Back)
+        runCurrent()
+        assertTrue(vm.state.value.showControls)
+        assertTrue(vm.state.value.isPlaying)
+        vm.onIntent(PlayerIntent.Back)
+        runCurrent()
+        assertNull(h.stage.state.value.playing)
+    }
+
+    @Test
     fun `a player error brings up the controls with a readable reason, and play retries`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()

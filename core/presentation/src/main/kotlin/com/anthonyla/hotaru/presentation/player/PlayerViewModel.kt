@@ -254,9 +254,11 @@ class PlayerViewModel @Inject constructor(
         val player = session?.player
         if (intent.isFromViewer) playback.viewerActed()
         when (intent) {
-            PlayerIntent.Back ->
-                if (current.showTrackPicker || current.showCinemaSettings) update { it.copy(showTrackPicker = false, showCinemaSettings = false) }
-                else onIntent(PlayerIntent.Stop)
+            PlayerIntent.Back -> when {
+                current.showTrackPicker || current.showCinemaSettings -> update { it.copy(showTrackPicker = false, showCinemaSettings = false) }
+                !current.showControls -> showControls()
+                else -> onIntent(PlayerIntent.Stop)
+            }
             PlayerIntent.TogglePlayPause -> {
                 when {
                     current.playAction == PlayAction.Retry -> launch { playback.retry().onFailure(::showRestartError) }
