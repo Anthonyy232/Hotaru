@@ -166,6 +166,22 @@ class PlaybackTest {
     }
 
     @Test
+    fun `a playback closed by switching accounts tells the new account's screens nothing`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.signedIn()
+        val changes = mutableListOf<Pair<ItemId, UserData>>()
+        backgroundScope.launch { h.userDataEvents.changes.toList(changes) }
+        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        val player = h.players.last
+        runCurrent()
+
+        h.signIn(server, "Guest", "guest").getOrThrow()
+        runCurrent()
+        assertTrue(player.isReleased)
+        assertTrue(changes.isEmpty())
+    }
+
+    @Test
     fun `a sign out while another item prepares starts no player for it`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()

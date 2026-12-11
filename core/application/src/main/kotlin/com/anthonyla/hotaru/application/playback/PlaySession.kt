@@ -71,6 +71,7 @@ class PlaySession(
     val plan: PlaybackPlan,
     val player: MediaPlayer,
     internal val owner: ActiveSession,
+    private val activeSession: StateFlow<ActiveSession?>,
     private val tuning: StateFlow<PlaybackTuning>,
     private val settings: SettingsStore,
     private val userDataEvents: UserDataEvents,
@@ -146,7 +147,7 @@ class PlaySession(
         player.release()
         if (hasStarted) scope.launch {
             gateway.reportStopped(last).logFailure(logger, TAG, "report stopped")
-            userDataEvents.publish(owner.server.id, mapOf(plan.item.id to stopped))
+            if (activeSession.value === owner) userDataEvents.publish(owner.server.id, mapOf(plan.item.id to stopped))
         }
     }
 

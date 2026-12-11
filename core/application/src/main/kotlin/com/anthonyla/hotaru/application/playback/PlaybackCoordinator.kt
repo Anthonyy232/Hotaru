@@ -161,6 +161,7 @@ class PlaybackCoordinator @Inject constructor(
             plan = plan,
             player = player,
             owner = active,
+            activeSession = sessions.active,
             tuning = tuning,
             settings = settings,
             userDataEvents = userDataEvents,
