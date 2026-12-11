@@ -5,6 +5,7 @@ import com.anthonyla.hotaru.application.auth.SignInWithPassword
 import com.anthonyla.hotaru.application.auth.SignInWithQuickConnect
 import com.anthonyla.hotaru.application.library.GetItem
 import com.anthonyla.hotaru.application.library.ItemCache
+import com.anthonyla.hotaru.application.library.LibraryViews
 import com.anthonyla.hotaru.application.library.LoadHome
 import com.anthonyla.hotaru.application.library.LoadItemDetail
 import com.anthonyla.hotaru.application.Outcome
@@ -40,14 +41,15 @@ class ApplicationHarness(scope: CoroutineScope) {
     val signIn = SignInWithPassword(sessions, connections)
     val quickConnect = SignInWithQuickConnect(sessions, connections)
     val restoreSession = RestoreSession(sessions, servers, accounts, clock)
-    val loadHome = LoadHome(sessions)
+    val libraryViews = LibraryViews(sessions)
+    val loadHome = LoadHome(sessions, libraryViews)
     val getItem = GetItem(sessions, cache)
     val loadItemDetail = LoadItemDetail(sessions, getItem)
     val setFavorite = SetFavorite(sessions, userDataEvents)
     val setPlayed = SetPlayed(sessions, userDataEvents)
     val prepare = PreparePlayback(capabilities, settings)
-    val playback = PlaybackCoordinator(sessions, prepare, players, stage, settings, scope, NoopLogger)
-    val realtime = RealtimeCoordinator(sessions, playback, getItem, cache, userDataEvents, scope, NoopLogger)
+    val playback = PlaybackCoordinator(sessions, prepare, players, stage, settings, userDataEvents, scope, NoopLogger)
+    val realtime = RealtimeCoordinator(sessions, playback, cache, userDataEvents, scope, NoopLogger)
 
     val active: ActiveSession get() = checkNotNull(sessions.active.value)
 

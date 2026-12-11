@@ -62,7 +62,7 @@ class HomeViewModel(
     @Assisted scope: CoroutineScope,
     private val loadHome: LoadHome,
     userDataEvents: UserDataEvents,
-    realtime: RealtimeCoordinator,
+    private val realtime: RealtimeCoordinator,
     playback: PlaybackCoordinator,
 ) : ViewModel<HomeState, HomeIntent>(HomeState(), scope) {
 
@@ -78,14 +78,8 @@ class HomeViewModel(
         launch {
             userDataEvents.changes.filter { playback.current.value == null }.debounce(REFRESH_DEBOUNCE).collect { refresh(silent = true) }
         }
-        launch {
-            realtime.notices.collect {
-                when {
-                    it is RealtimeNotice.LibraryChanged -> refresh(silent = true)
-                    it is RealtimeNotice.Connected && current.error != null -> refresh()
-                }
-            }
-        }
+        launch { realtime.notices.collect { if (it is RealtimeNotice.LibraryChanged) refresh(silent = true) } }
+        launch { realtime.reconnects.collect { if (refreshJob?.isActive != true) refresh(silent = current.error == null) } }
     }
 
     override fun onIntent(intent: HomeIntent) {
@@ -100,7 +94,7 @@ class HomeViewModel(
         if (!silent) update { it.copy(isLoading = true, error = null) }
         refreshJob?.cancel()
         refreshJob = launch {
-            when (val r = loadHome()) {
+            when (val r = realtime.retryWhileConnected { loadHome() }) {
                 is Outcome.Success -> update { it.copy(isLoading = false, rows = r.value.map { row -> row.toState() }, hero = r.value.hero(), error = null) }
                 is Outcome.Failure -> update { it.copy(isLoading = false, error = r.error.userMessage()) }
             }

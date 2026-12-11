@@ -58,6 +58,19 @@ class RealtimeTest {
     }
 
     @Test
+    fun `a reconnect drops the cached items, whose change events may have been missed`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.signedIn()
+        runCurrent()
+        h.getItem(Fixtures.auroraDrift.id).getOrThrow()
+
+        h.fake.events.emit(ServerEvent.Connection(isConnected = true))
+        runCurrent()
+
+        assertNull(h.cache.get(server.id, h.active.account.userId, Fixtures.auroraDrift.id))
+    }
+
+    @Test
     fun `a library change drops the cached items and tells the user`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val server = h.signedIn()
@@ -75,7 +88,7 @@ class RealtimeTest {
     }
 
     @Test
-    fun `messages, a server restart and a reconnect reach the user`() = runTest {
+    fun `messages and a server restart reach the user`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         val notices = mutableListOf<RealtimeNotice>()
@@ -84,11 +97,52 @@ class RealtimeTest {
 
         h.fake.events.emit(ServerEvent.DisplayMessage("Admin", "Restarting soon"))
         h.fake.events.emit(ServerEvent.ServerStopping)
-        h.fake.events.emit(ServerEvent.Connection(isConnected = false))
-        h.fake.events.emit(ServerEvent.Connection(isConnected = true))
         runCurrent()
 
-        assertEquals(listOf(RealtimeNotice.Message("Admin", "Restarting soon"), RealtimeNotice.ServerRestarting, RealtimeNotice.Connected), notices)
+        assertEquals(listOf(RealtimeNotice.Message("Admin", "Restarting soon"), RealtimeNotice.ServerRestarting), notices)
+    }
+
+    @Test
+    fun `the connection follows the socket, counts each reconnect, and drops with the session`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        var reconnects = 0
+        backgroundScope.launch { h.realtime.reconnects.collect { reconnects++ } }
+        runCurrent()
+        suspend fun socket(up: Boolean) { h.fake.events.emit(ServerEvent.Connection(up)); runCurrent() }
+
+        socket(up = true)
+        assertTrue(h.realtime.isConnected.value)
+        socket(up = false)
+        assertFalse(h.realtime.isConnected.value)
+        socket(up = true)
+        assertEquals(2, reconnects)
+
+        h.signOut(forgetAccount = false)
+        runCurrent()
+        assertFalse(h.realtime.isConnected.value)
+    }
+
+    @Test
+    fun `a network failure is retried a few times while the socket is up, and not at all while it is down`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        runCurrent()
+        var attempts = 0
+        val offline: suspend () -> Outcome<Unit> = { attempts++; AppError.Network("down").failure() }
+
+        h.realtime.retryWhileConnected(offline)
+        assertEquals(1, attempts)
+
+        h.fake.events.emit(ServerEvent.Connection(isConnected = true))
+        runCurrent()
+        attempts = 0
+        h.realtime.retryWhileConnected(offline)
+        assertEquals(4, attempts)
+
+        attempts = 0
+        h.realtime.retryWhileConnected { attempts++; AppError.NotFound.failure() }
+        assertEquals(1, attempts)
     }
 
     @Test
@@ -134,15 +188,39 @@ class RealtimeTest {
     }
 
     @Test
-    fun `a remote play that starts on an unknown item plays nothing`() = runTest {
+    fun `a remote play that starts on an unknown item plays nothing and says so`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
+        var notice: RealtimeNotice? = null
+        launch { notice = h.realtime.notices.first() }
         runCurrent()
 
         h.fake.events.emit(ServerEvent.Play(listOf(ItemId("gone"), Fixtures.auroraDrift.id), null, 0, null, SubtitleChoice.Default))
         runCurrent()
 
         assertNull(h.playback.current.value)
+        assertEquals(RealtimeNotice.PlayFailed(AppError.NotFound), notice)
+    }
+
+    @Test
+    fun `a remote play of a season looks its episodes up together, and a failed lookup says why`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val notices = mutableListOf<RealtimeNotice>()
+        backgroundScope.launch { h.realtime.notices.toList(notices) }
+        runCurrent()
+        val ids = Fixtures.episodes.map { it.id }
+        h.fake.itemDelay = 1.seconds
+
+        h.fake.events.emit(ServerEvent.Play(ids, null, 0, null, SubtitleChoice.Default))
+        advanceTimeBy(1.seconds); runCurrent()
+        assertEquals(ids.first(), h.playing())
+
+        h.fake.isOffline = true
+        h.fake.events.emit(ServerEvent.Play(ids, null, 1, null, SubtitleChoice.Default))
+        advanceTimeBy(1.seconds); runCurrent()
+        assertEquals(ids.first(), h.playing())
+        assertEquals(listOf<RealtimeNotice>(RealtimeNotice.PlayFailed(AppError.Network("fake offline"))), notices)
     }
 
     @Test
@@ -372,6 +450,27 @@ class RealtimeTest {
     }
 
     @Test
+    fun `capabilities are posted on every connect, and retried while the socket stays up`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        runCurrent()
+        suspend fun socket(up: Boolean) { h.fake.events.emit(ServerEvent.Connection(up)); runCurrent() }
+
+        socket(up = true)
+        assertEquals(1, h.fake.capabilityPosts)
+        socket(up = false)
+        socket(up = true)
+        assertEquals(2, h.fake.capabilityPosts)
+
+        h.fake.isOffline = true
+        socket(up = false)
+        socket(up = true)
+        h.fake.isOffline = false
+        advanceTimeBy(1.seconds); runCurrent()
+        assertEquals(3, h.fake.capabilityPosts)
+    }
+
+    @Test
     fun `a rejected capability post ends the session`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val server = h.signedIn()
@@ -380,6 +479,8 @@ class RealtimeTest {
         h.fake.validTokens.clear()
 
         h.sessions.restore(server, account).getOrThrow()
+        runCurrent()
+        h.fake.events.emit(ServerEvent.Connection(isConnected = true))
         runCurrent()
 
         assertNull(h.sessions.active.value)

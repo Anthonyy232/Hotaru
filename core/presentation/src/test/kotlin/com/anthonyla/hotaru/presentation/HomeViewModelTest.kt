@@ -8,6 +8,7 @@ import com.anthonyla.hotaru.testing.Fixtures
 import com.anthonyla.hotaru.testing.getOrThrow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -55,6 +56,39 @@ class HomeViewModelTest {
         runCurrent()
         assertNull(vm.state.value.error)
         assertEquals(4, vm.state.value.rows.size)
+    }
+
+    @Test
+    fun `a socket that comes up while home loads still recovers that load when it fails`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.fake.views = { delay(1.seconds); Fixtures.views.also { h.fake.isOffline = true } }
+        val vm = homeViewModel(h)
+        runCurrent()
+        h.fake.events.emit(ServerEvent.Connection(isConnected = true))
+        advanceTimeBy(1.seconds); runCurrent()
+        assertTrue(vm.state.value.isLoading)
+
+        h.fake.views = { Fixtures.views }
+        h.fake.isOffline = false
+        advanceTimeBy(1.seconds); runCurrent()
+        assertNull(vm.state.value.error)
+        assertEquals(4, vm.state.value.rows.size)
+    }
+
+    @Test
+    fun `a reconnect reloads home for what changed while the socket was down`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val vm = homeViewModel(h)
+        runCurrent()
+        val (_, second, third) = Fixtures.episodes
+
+        h.fake.updateUserData(second.id) { it.copy(isPlayed = true) }
+        h.fake.events.emit(ServerEvent.Connection(isConnected = true))
+        runCurrent()
+
+        assertEquals(listOf(third.id), vm.state.value.rows.first { it.title == "Next Up" }.items.map { it.id })
     }
 
     @Test

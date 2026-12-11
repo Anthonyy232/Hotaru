@@ -33,9 +33,9 @@ import kotlin.test.assertNull
 
 private const val BASE_URL = "https://jellyfin.test"
 
-private fun api(status: Int = 200): ApiClient {
+private fun api(status: Int = 200, body: String = ""): ApiClient {
     val okHttp = OkHttpClient.Builder().addInterceptor { chain ->
-        Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(status).message("").body("".toResponseBody()).build()
+        Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(status).message("").body(body.toResponseBody()).build()
     }.build()
     val jellyfin = createJellyfin {
         clientInfo = ClientInfo("Hotaru", "test")
@@ -64,6 +64,14 @@ class GatewaysTest {
     fun `a sign-in with a blank server id fails`() = runTest {
         val result = AuthenticationResult(user = UserDto(id = UUID.randomUUID(), name = "User"), serverId = " ", accessToken = "token")
         assertEquals(Outcome.Failure(AppError.Network("authentication without ServerId")), sdk { JellyfinPublicServer(api()).session(result) })
+    }
+
+    @Test
+    fun `items asked for by id come back in that order, without the ones the server lacks`() = runTest {
+        val (first, second, gone) = (1..3).map { ItemId("00000000-0000-0000-0000-00000000000$it") }
+        val body = """{"Items":[{"Id":"${second.value}","Name":"B","Type":"Movie"},{"Id":"${first.value}","Name":"A","Type":"Movie"}],"TotalRecordCount":2,"StartIndex":0}"""
+        val library = JellyfinLibraryGateway(api(body = body))
+        assertEquals(listOf(first, second), library.items(listOf(first, second, gone)).getOrNull()?.map { it.id })
     }
 
     @Test

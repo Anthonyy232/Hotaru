@@ -68,6 +68,7 @@ class FakeServer {
     val validTokens = mutableSetOf<String>()
     val reports = mutableListOf<Pair<String, PlaybackReport>>()
     val pings = mutableListOf<PlaySessionId>()
+    var capabilityPosts = 0
     val events = MutableSharedFlow<ServerEvent>(extraBufferCapacity = 32)
     var supportsDirectPlay = true
     var playbackInfo: (MediaItem) -> PlaybackInfoResult = { item ->
@@ -79,6 +80,7 @@ class FakeServer {
     var views: suspend () -> List<LibraryView> = { Fixtures.views }
     var playbackInfoDelay = Duration.ZERO
     var episodesDelay = Duration.ZERO
+    var itemDelay = Duration.ZERO
     val segments: Map<ItemId, List<MediaSegment>> = Fixtures.episodes.associate { it.id to listOf(MediaSegment(MediaSegmentKind.Intro, 30.seconds.ticks, 90.seconds.ticks)) }
 
     private var nextToken = 0
@@ -172,7 +174,14 @@ private class FakeServerConnection(
             }
             Page(sorted.drop(query.startIndex).take(query.limit), sorted.size)
         }
-        override suspend fun item(id: ItemId): Outcome<MediaItem> = authed { fake.items[id] ?: fail(AppError.NotFound) }
+        override suspend fun items(ids: List<ItemId>): Outcome<List<MediaItem>> = authed {
+            delay(fake.itemDelay)
+            ids.mapNotNull { fake.items[it] }
+        }
+        override suspend fun item(id: ItemId): Outcome<MediaItem> = authed {
+            delay(fake.itemDelay)
+            fake.items[id] ?: fail(AppError.NotFound)
+        }
         override suspend fun resume(limit: Int): Outcome<List<MediaItem>> = authed { fake.items.values.filter { it.userData?.resumePosition != null }.take(limit) }
         override suspend fun nextUp(limit: Int): Outcome<List<MediaItem>> = authed {
             if (fake.isNextUpFailing) fail(AppError.Network("fake next up"))
@@ -219,7 +228,7 @@ private class FakeServerConnection(
 
     override val realtime: RealtimeGateway = object : RealtimeGateway {
         override val events: Flow<ServerEvent> get() = fake.events
-        override suspend fun postCapabilities(): Outcome<Unit> = authed { }
+        override suspend fun postCapabilities(): Outcome<Unit> = authed { fake.capabilityPosts++ }
     }
 
     override val images: ImageUrlResolver = ImageUrlResolver { ref, _ -> "$baseUrl/Items/${ref.itemId.value}/Images/${ref.type}?tag=${ref.tag}" }

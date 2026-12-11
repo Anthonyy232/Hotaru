@@ -1,5 +1,7 @@
 package com.anthonyla.hotaru.presentation
 
+import com.anthonyla.hotaru.application.playback.PlaybackRequest
+import com.anthonyla.hotaru.application.ports.ServerEvent
 import com.anthonyla.hotaru.domain.Episode
 import com.anthonyla.hotaru.domain.GenericItem
 import com.anthonyla.hotaru.domain.ItemId
@@ -7,10 +9,12 @@ import com.anthonyla.hotaru.domain.ItemKind
 import com.anthonyla.hotaru.domain.Movie
 import com.anthonyla.hotaru.domain.Season
 import com.anthonyla.hotaru.domain.Ticks
+import com.anthonyla.hotaru.domain.ticks
 import com.anthonyla.hotaru.presentation.library.DetailIntent
 import com.anthonyla.hotaru.presentation.library.EpisodeRowContent
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
+import com.anthonyla.hotaru.testing.getOrThrow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -20,6 +24,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.minutes
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DetailViewModelTest {
@@ -81,6 +86,26 @@ class DetailViewModelTest {
             listOf(ScreenEffect.Play(first, queue = queue), ScreenEffect.Play(second, queue = queue), ScreenEffect.OpenItem(extras.id)),
             effects,
         )
+    }
+
+    @Test
+    fun `a stopped playback moves the resume point with no server event, and a reconnect reloads the rest`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val vm = detailViewModel(h, Fixtures.auroraDrift.id)
+        runCurrent()
+        h.playback.play(PlaybackRequest(Fixtures.auroraDrift)).getOrThrow()
+        runCurrent()
+
+        h.players.last.seekTo(52.minutes.ticks)
+        h.playback.stop()
+        runCurrent()
+        assertEquals(52.minutes.ticks, vm.state.value.item?.userData?.resumePosition)
+
+        h.fake.updateUserData(Fixtures.auroraDrift.id) { it.copy(isFavorite = true) }
+        h.fake.events.emit(ServerEvent.Connection(isConnected = true))
+        runCurrent()
+        assertTrue(vm.state.value.isFavorite)
     }
 
     @Test

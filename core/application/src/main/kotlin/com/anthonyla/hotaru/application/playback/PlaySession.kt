@@ -10,6 +10,7 @@ import com.anthonyla.hotaru.application.ports.PlayerTracks
 import com.anthonyla.hotaru.application.ports.SegmentAction
 import com.anthonyla.hotaru.application.ports.SettingsStore
 import com.anthonyla.hotaru.application.session.ActiveSession
+import com.anthonyla.hotaru.application.userdata.UserDataEvents
 import com.anthonyla.hotaru.domain.AudioStream
 import com.anthonyla.hotaru.domain.Chapter
 import com.anthonyla.hotaru.domain.MediaStream
@@ -19,6 +20,7 @@ import com.anthonyla.hotaru.domain.PlaybackPlan
 import com.anthonyla.hotaru.domain.SubtitleStream
 import com.anthonyla.hotaru.domain.Ticks
 import com.anthonyla.hotaru.domain.Trickplay
+import com.anthonyla.hotaru.domain.UserData
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -71,6 +73,7 @@ class PlaySession(
     internal val owner: ActiveSession,
     private val tuning: StateFlow<PlaybackTuning>,
     private val settings: SettingsStore,
+    private val userDataEvents: UserDataEvents,
     private val scope: CoroutineScope,
     private val logger: Logger,
 ) {
@@ -136,11 +139,21 @@ class PlaySession(
         player.seekTo(segment.end)
     }
 
+    /** Screens learn the new position here too: the server's own change event needs a live socket. */
     fun stop() {
         job.cancel()
         val last = report(player.position.value, paused = true)
+        val stopped = stoppedUserData(isEnded = player.state.value is PlayerState.Ended, last.position)
         player.release()
-        if (hasStarted) scope.launch { gateway.reportStopped(last).logFailure(logger, TAG, "report stopped") }
+        if (hasStarted) scope.launch {
+            gateway.reportStopped(last).logFailure(logger, TAG, "report stopped")
+            userDataEvents.publish(owner.server.id, mapOf(plan.item.id to stopped))
+        }
+    }
+
+    private fun stoppedUserData(isEnded: Boolean, position: Ticks): UserData {
+        val data = plan.item.userData ?: UserData()
+        return if (isEnded) data.copy(isPlayed = true, resumePosition = null) else data.copy(resumePosition = position)
     }
 
     private suspend fun reportingLoop() {

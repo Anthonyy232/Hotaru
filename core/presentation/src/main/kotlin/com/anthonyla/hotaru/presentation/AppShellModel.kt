@@ -1,8 +1,8 @@
 package com.anthonyla.hotaru.presentation
 
 import com.anthonyla.hotaru.application.auth.RestoreSession
+import com.anthonyla.hotaru.application.library.LibraryViews
 import com.anthonyla.hotaru.application.onFailure
-import com.anthonyla.hotaru.application.onSuccess
 import com.anthonyla.hotaru.application.playback.PlaybackCoordinator
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.realtime.RealtimeCoordinator
@@ -41,6 +41,7 @@ class AppShellModel @Inject constructor(
     private val scope: CoroutineScope,
     private val sessions: SessionManager,
     private val restore: RestoreSession,
+    private val libraryViews: LibraryViews,
     private val playback: PlaybackCoordinator,
     private val realtime: RealtimeCoordinator,
     private val stage: Stage,
@@ -58,7 +59,6 @@ class AppShellModel @Inject constructor(
         scope.launch {
             sessions.events.filterNotNull().collect { event ->
                 viewsJob?.cancel()
-                _state.update { it.copy(views = emptyList()) }
                 when (event) {
                     is SessionEvent.SignedIn -> { backStack.replaceAll(Route.Home); refreshViews() }
                     is SessionEvent.SignedOut -> {
@@ -75,10 +75,12 @@ class AppShellModel @Inject constructor(
                     is RealtimeNotice.Message -> notice(n.header, n.text)
                     RealtimeNotice.ServerRestarting -> notice(null, "The server is restarting.")
                     RealtimeNotice.LibraryChanged -> refreshViews()
-                    RealtimeNotice.Connected -> if (_state.value.views.isEmpty()) refreshViews()
+                    is RealtimeNotice.PlayFailed -> notice("Can't play", n.error.userMessage())
                 }
             }
         }
+        scope.launch { realtime.reconnects.collect { if (_state.value.views.isEmpty()) refreshViews() } }
+        scope.launch { libraryViews.views.collect { views -> _state.update { it.copy(views = views) } } }
         scope.launch { playback.nextFailed.collect { notice("Can't play the next item", it.userMessage()) } }
     }
 
@@ -120,7 +122,7 @@ class AppShellModel @Inject constructor(
 
     private fun refreshViews() {
         viewsJob?.cancel()
-        viewsJob = scope.launch { sessions.withSession { it.connection.library.views() }.onSuccess { views -> _state.update { it.copy(views = views) } } }
+        viewsJob = scope.launch { realtime.retryWhileConnected { sessions.withSession { libraryViews.fetch(it) } } }
     }
 
     private fun notice(header: String?, text: String) {

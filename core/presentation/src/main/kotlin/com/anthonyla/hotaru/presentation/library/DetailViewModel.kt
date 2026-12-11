@@ -3,6 +3,7 @@ package com.anthonyla.hotaru.presentation.library
 import com.anthonyla.hotaru.application.library.LoadItemDetail
 import com.anthonyla.hotaru.application.onFailure
 import com.anthonyla.hotaru.application.Outcome
+import com.anthonyla.hotaru.application.realtime.RealtimeCoordinator
 import com.anthonyla.hotaru.application.userdata.SetFavorite
 import com.anthonyla.hotaru.application.userdata.SetPlayed
 import com.anthonyla.hotaru.application.userdata.UserDataEvents
@@ -83,6 +84,7 @@ class DetailViewModel(
     private val setFavorite: SetFavorite,
     private val setPlayed: SetPlayed,
     userDataEvents: UserDataEvents,
+    private val realtime: RealtimeCoordinator,
 ) : ViewModel<DetailState, DetailIntent>(DetailState(itemId), scope) {
 
     @AssistedFactory
@@ -104,6 +106,7 @@ class DetailViewModel(
                 }
             }
         }
+        launch { realtime.reconnects.collect { if (!current.isLoading) refresh(silent = current.error == null) } }
     }
 
     override fun onIntent(intent: DetailIntent) {
@@ -134,15 +137,16 @@ class DetailViewModel(
         return if (playable.any { it.id == target.id }) playable else emptyList()
     }
 
-    private fun refresh() {
-        update { it.copy(isLoading = true, error = null) }
+    private fun refresh(silent: Boolean = false) {
+        if (!silent) update { it.copy(isLoading = true, error = null) }
         launch {
-            when (val r = loadDetail(current.itemId)) {
+            when (val r = realtime.retryWhileConnected { loadDetail(current.itemId) }) {
                 is Outcome.Success -> {
                     val d = r.value
                     update { st ->
-                        val loaded = st.copy(item = d.item, children = d.children, episodes = d.episodes, similar = d.similar, isLoading = false)
-                        loaded.copy(selectedSeasonId = loaded.nextUp?.seasonId ?: d.children.firstOrNull { it is Season }?.id)
+                        val loaded = st.copy(item = d.item, children = d.children, episodes = d.episodes, similar = d.similar, isLoading = false, error = null)
+                        val kept = st.selectedSeasonId?.takeIf { id -> d.children.any { it.id == id } }
+                        loaded.copy(selectedSeasonId = kept ?: loaded.nextUp?.seasonId ?: d.children.firstOrNull { it is Season }?.id)
                     }
                 }
                 is Outcome.Failure -> update { it.copy(isLoading = false, error = r.error.userMessage()) }
