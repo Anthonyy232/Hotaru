@@ -64,6 +64,32 @@ class AppShellModelTest {
     }
 
     @Test
+    fun `the tab bar and home share one library fetch per sign-in, library change and reconnect`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val shell = shell(h)
+        shell.start()
+        var fetches = 0
+        h.fake.views = { fetches++; Fixtures.views }
+        h.signedIn()
+        val home = homeViewModel(h)
+        runCurrent()
+        assertEquals(1, fetches)
+        assertEquals(Fixtures.views, shell.state.value.views)
+        assertEquals(4, home.state.value.rows.size)
+
+        h.fake.events.emit(ServerEvent.LibraryChanged(emptySet()))
+        runCurrent()
+        assertEquals(2, fetches)
+
+        h.fake.events.emit(ServerEvent.Connection(isConnected = true))
+        runCurrent()
+        assertEquals(2, fetches)
+        h.socketReconnects()
+        runCurrent()
+        assertEquals(3, fetches)
+    }
+
+    @Test
     fun `retrying home after an offline start brings back the tab bar`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val shell = shell(h)

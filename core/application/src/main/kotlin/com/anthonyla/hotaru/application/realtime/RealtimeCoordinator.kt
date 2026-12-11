@@ -4,6 +4,7 @@ import com.anthonyla.hotaru.application.AppError
 import com.anthonyla.hotaru.application.failure
 import com.anthonyla.hotaru.application.flatMap
 import com.anthonyla.hotaru.application.library.ItemCache
+import com.anthonyla.hotaru.application.library.LibraryViews
 import com.anthonyla.hotaru.application.logFailure
 import com.anthonyla.hotaru.application.onFailure
 import com.anthonyla.hotaru.application.playback.PlaybackCoordinator
@@ -48,6 +49,7 @@ class RealtimeCoordinator @Inject constructor(
     private val sessions: SessionManager,
     private val playback: PlaybackCoordinator,
     private val cache: ItemCache,
+    private val libraryViews: LibraryViews,
     private val userDataEvents: UserDataEvents,
     private val connectivity: Connectivity,
     scope: CoroutineScope,
@@ -73,6 +75,7 @@ class RealtimeCoordinator @Inject constructor(
                 is ServerEvent.UserDataChanged -> userDataEvents.publish(active.server.id, event.changes)
                 is ServerEvent.LibraryChanged -> {
                     cache.invalidate(active.server.id, event.ids)
+                    libraryViews.libraryChanged(active)
                     _notices.emit(RealtimeNotice.LibraryChanged)
                 }
                 is ServerEvent.Play -> handlePlay(active, event)

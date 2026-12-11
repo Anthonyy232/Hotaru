@@ -44,7 +44,8 @@ class ApplicationHarness(scope: CoroutineScope) {
     val signIn = SignInWithPassword(sessions, connections)
     val quickConnect = SignInWithQuickConnect(sessions, connections)
     val restoreSession = RestoreSession(sessions, servers, accounts, clock)
-    val libraryViews = LibraryViews(sessions)
+    val connectivity = Connectivity()
+    val libraryViews = LibraryViews(sessions, connectivity, scope)
     val loadHome = LoadHome(sessions, libraryViews)
     val getItem = GetItem(sessions, cache)
     val loadItemDetail = LoadItemDetail(sessions, getItem)
@@ -52,8 +53,7 @@ class ApplicationHarness(scope: CoroutineScope) {
     val setPlayed = SetPlayed(sessions, userDataEvents)
     val prepare = PreparePlayback(capabilities, settings)
     val playback = PlaybackCoordinator(sessions, prepare, players, stage, settings, userDataEvents, scope, NoopLogger)
-    val connectivity = Connectivity()
-    val realtime = RealtimeCoordinator(sessions, playback, cache, userDataEvents, connectivity, scope, NoopLogger)
+    val realtime = RealtimeCoordinator(sessions, playback, cache, libraryViews, userDataEvents, connectivity, scope, NoopLogger)
 
     val active: ActiveSession get() = checkNotNull(sessions.active.value)
 

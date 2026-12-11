@@ -8,6 +8,8 @@ import com.anthonyla.hotaru.application.ports.ItemQuery
 import com.anthonyla.hotaru.application.ports.LibrarySort
 import com.anthonyla.hotaru.application.ports.Page
 import com.anthonyla.hotaru.application.session.ActiveSession
+import com.anthonyla.hotaru.application.session.Connectivity
+import com.anthonyla.hotaru.application.session.Loader
 import com.anthonyla.hotaru.application.session.SessionManager
 import com.anthonyla.hotaru.application.success
 import com.anthonyla.hotaru.domain.Episode
@@ -18,12 +20,16 @@ import com.anthonyla.hotaru.domain.MediaItem
 import com.anthonyla.hotaru.domain.Series
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 
 sealed interface HomeRow {
     val items: List<MediaItem>
@@ -42,20 +48,43 @@ private const val PAGE_SIZE = 60
 private const val MIN_SEARCH_LENGTH = 2
 
 @Singleton
-class LibraryViews @Inject constructor(sessions: SessionManager) {
+class LibraryViews @Inject constructor(sessions: SessionManager, connectivity: Connectivity, scope: CoroutineScope) {
+    private class SessionViews(val session: ActiveSession, val loader: Loader<List<LibraryView>>)
+
     private val fetched = MutableStateFlow<Pair<ActiveSession, List<LibraryView>>?>(null)
+    @Volatile private var current: SessionViews? = null
 
     val views: Flow<List<LibraryView>> = combine(sessions.active, fetched) { active, fetched ->
         fetched?.takeIf { it.first === active }?.second.orEmpty()
     }
 
-    suspend fun fetch(active: ActiveSession): Outcome<List<LibraryView>> = active.connection.library.views().onSuccess { fetched.value = active to it }
+    init {
+        scope.launch {
+            sessions.active.collectLatest { active ->
+                if (active == null) return@collectLatest
+                coroutineScope {
+                    val loader = Loader(this, connectivity, onResult = { r -> r.onSuccess { fetched.value = active to it } }) { active.connection.library.views() }
+                    current = SessionViews(active, loader)
+                    loader.load()
+                    awaitCancellation()
+                }
+            }
+        }
+    }
+
+    suspend fun get(active: ActiveSession): Outcome<List<LibraryView>> = loaderOf(active)?.fresh() ?: active.connection.library.views()
+
+    internal fun libraryChanged(active: ActiveSession) {
+        loaderOf(active)?.refresh()
+    }
+
+    private fun loaderOf(active: ActiveSession) = current?.takeIf { it.session === active }?.loader
 }
 
 class LoadHome @Inject constructor(private val sessions: SessionManager, private val libraryViews: LibraryViews) {
     suspend operator fun invoke(): Outcome<List<HomeRow>> = sessions.withSession { active ->
         val library = active.connection.library
-        libraryViews.fetch(active).flatMap { views ->
+        libraryViews.get(active).flatMap { views ->
             coroutineScope {
                 val resume = async { library.resume(HOME_ROW_LIMIT).map(HomeRow::Resume) }
                 val nextUp = async { library.nextUp(HOME_ROW_LIMIT).map(HomeRow::NextUp) }

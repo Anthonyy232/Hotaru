@@ -25,12 +25,11 @@ class HomeViewModelTest {
     private fun nextUp(vm: HomeViewModel) = vm.state.value.rows.firstOrNull { it.title == "Next Up" }?.items?.map { it.id }
 
     @Test
-    fun `a library refresh cancels the initial home request`() = runTest {
+    fun `a library change replaces the library fetch the initial home load waits on`() = runTest {
         val h = ApplicationHarness(backgroundScope)
-        h.signedIn()
-        runCurrent()
         var cancelled = false
         h.fake.views = { try { awaitCancellation() } finally { cancelled = true } }
+        h.signedIn()
         val vm = homeViewModel(h)
         runCurrent()
 

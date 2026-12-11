@@ -7,8 +7,6 @@ import com.anthonyla.hotaru.application.playback.PlaybackCoordinator
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.realtime.RealtimeCoordinator
 import com.anthonyla.hotaru.application.realtime.RealtimeNotice
-import com.anthonyla.hotaru.application.session.Connectivity
-import com.anthonyla.hotaru.application.session.Loader
 import com.anthonyla.hotaru.application.session.SessionEvent
 import com.anthonyla.hotaru.application.session.SessionManager
 import com.anthonyla.hotaru.application.stage.Stage
@@ -53,7 +51,6 @@ class AppShellModel @Inject constructor(
     private val libraryViews: LibraryViews,
     private val playback: PlaybackCoordinator,
     private val realtime: RealtimeCoordinator,
-    connectivity: Connectivity,
     private val stage: Stage,
     private val player: PlayerViewModel,
 ) {
@@ -61,7 +58,6 @@ class AppShellModel @Inject constructor(
 
     private val _state = MutableStateFlow(ShellState())
     val state: StateFlow<ShellState> = _state.asStateFlow()
-    private val viewsLoader = Loader(scope, connectivity) { sessions.withSession { libraryViews.fetch(it) } }
     private var starting: Job? = null
     private val isWindowSeen = MutableStateFlow(false)
     private val isNoticeSeen = combine(isWindowSeen, stage.state) { window, s -> window || s.isImmersive }
@@ -70,9 +66,8 @@ class AppShellModel @Inject constructor(
         scope.launch { restore() }
         scope.launch {
             sessions.events.filterNotNull().collect { event ->
-                viewsLoader.clear()
                 when (event) {
-                    is SessionEvent.SignedIn -> { backStack.replaceAll(Route.Home); viewsLoader.load() }
+                    is SessionEvent.SignedIn -> backStack.replaceAll(Route.Home)
                     is SessionEvent.SignedOut -> {
                         backStack.replaceAll(Route.ServerPicker)
                         if (!event.isAccountForgotten) handle(ScreenEffect.SignIn(event.server))
@@ -90,7 +85,7 @@ class AppShellModel @Inject constructor(
                 when (n) {
                     is RealtimeNotice.Message -> notice(n.header, n.text)
                     RealtimeNotice.ServerRestarting -> notice(null, "The server is restarting.")
-                    RealtimeNotice.LibraryChanged -> viewsLoader.refresh()
+                    RealtimeNotice.LibraryChanged -> Unit
                     is RealtimeNotice.PlayFailed -> notice("Can't play", n.error.userMessage())
                 }
             }
