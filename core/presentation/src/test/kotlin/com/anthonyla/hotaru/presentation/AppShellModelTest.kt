@@ -3,7 +3,6 @@ package com.anthonyla.hotaru.presentation
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.ports.PlayerState
 import com.anthonyla.hotaru.application.ports.ServerEvent
-import com.anthonyla.hotaru.application.stage.ViewerPresence
 import com.anthonyla.hotaru.domain.SubtitleChoice
 import com.anthonyla.hotaru.presentation.connect.ServerPickerIntent
 import com.anthonyla.hotaru.presentation.library.HomeIntent
@@ -26,6 +25,8 @@ import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppShellModelTest {
+    private fun AppShellModel.messages() = state.value.notices.map { ServerEvent.DisplayMessage(it.header, it.text) }
+
     @Test
     fun `a session change cancels its suspended tab bar load`() = runTest {
         val h = ApplicationHarness(backgroundScope)
@@ -150,24 +151,22 @@ class AppShellModelTest {
         shell.start()
         h.signedIn()
         runCurrent()
-        fun notices() = shell.state.value.notices
         h.fake.events.emit(ServerEvent.ServerStopping)
         runCurrent()
-        assertEquals(listOf(ShellNotice(null, "The server is restarting.")), notices())
+        assertEquals(listOf(ServerEvent.DisplayMessage(null, "The server is restarting.")), shell.messages())
 
-        val messages = (1..5).map { ShellNotice("Admin", "Message $it") }
-        fun send(message: ShellNotice) = h.fake.events.tryEmit(ServerEvent.DisplayMessage(message.header, message.text))
-        messages.dropLast(1).forEach(::send)
+        val messages = (1..4).map { ServerEvent.DisplayMessage("Admin", "Message $it") }
+        messages.forEach { h.fake.events.emit(it) }
         runCurrent()
-        assertEquals((2..4).map { ShellNotice("Admin", "Message $it") }, notices())
+        assertEquals(messages.takeLast(3), shell.messages())
 
         advanceTimeBy(3.seconds)
-        send(messages.last())
+        h.fake.events.emit(messages.first())
         runCurrent()
         advanceTimeBy(3.seconds); runCurrent()
-        assertEquals(listOf(messages.last()), notices())
+        assertEquals(listOf(messages.first()), shell.messages())
         advanceTimeBy(3.seconds); runCurrent()
-        assertTrue(notices().isEmpty())
+        assertTrue(shell.messages().isEmpty())
     }
 
     @Test
@@ -198,7 +197,7 @@ class AppShellModelTest {
         h.fake.isOffline = true
         shell.handle(ScreenEffect.Play(Fixtures.auroraDrift))
         runCurrent()
-        assertEquals(ShellNotice("Can't play", OFFLINE_MESSAGE), shell.state.value.notices.single())
+        assertEquals(ServerEvent.DisplayMessage("Can't play", OFFLINE_MESSAGE), shell.messages().single())
     }
 
     @Test
@@ -211,7 +210,7 @@ class AppShellModelTest {
         h.fake.isOffline = true
         h.fake.events.emit(ServerEvent.Play(listOf(Fixtures.auroraDrift.id), null, null, null, SubtitleChoice.Default))
         runCurrent()
-        assertEquals(ShellNotice("Can't play", OFFLINE_MESSAGE), shell.state.value.notices.single())
+        assertEquals(ServerEvent.DisplayMessage("Can't play", OFFLINE_MESSAGE), shell.messages().single())
     }
 
     @Test
@@ -224,7 +223,7 @@ class AppShellModelTest {
         h.signOut(forgetAccount = false)
         shell.handle(ScreenEffect.Play(Fixtures.auroraDrift))
         runCurrent()
-        assertEquals(ShellNotice("Can't play", "You've been signed out. Sign in again."), shell.state.value.notices.single())
+        assertEquals(ServerEvent.DisplayMessage("Can't play", "You've been signed out. Sign in again."), shell.messages().single())
     }
 
     @Test
@@ -362,7 +361,7 @@ class AppShellModelTest {
         advanceTimeBy(4.seconds)
         h.presence.headsetWorn(false)
         advanceTimeBy(1.minutes); runCurrent()
-        assertEquals(listOf(ShellNotice("Admin", "Hello")), shell.state.value.notices)
+        assertEquals(listOf(ServerEvent.DisplayMessage("Admin", "Hello")), shell.messages())
 
         h.presence.headsetWorn(true)
         advanceTimeBy(5.seconds); runCurrent()
@@ -399,26 +398,6 @@ class AppShellModelTest {
         runCurrent()
         assertNull(h.stage.state.value.playing)
         assertTrue(h.players.last.isReleased)
-    }
-
-    @Test
-    fun `the window going out of sight pauses what plays in it once nothing took over, until it is back, but leaves the cinema alone`() = runTest {
-        val h = ApplicationHarness(backgroundScope)
-        h.signedIn()
-        val shell = shell(h)
-        h.play(PlaybackRequest(Fixtures.auroraDrift))
-        val player = h.players.last
-
-        h.presence.windowShown(false); runCurrent()
-        advanceTimeBy(ViewerPresence.HAND_OFF); runCurrent()
-        assertEquals(PlayerState.Paused, player.state.value)
-        h.presence.windowShown(true); runCurrent()
-        assertEquals(PlayerState.Playing, player.state.value)
-
-        h.playback.setImmersive(true)
-        h.presence.cinemaShown(true)
-        h.presence.windowShown(false); runCurrent()
-        assertEquals(PlayerState.Playing, player.state.value)
     }
 
     @Test

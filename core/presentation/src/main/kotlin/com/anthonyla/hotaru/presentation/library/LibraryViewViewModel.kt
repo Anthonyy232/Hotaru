@@ -3,6 +3,7 @@ package com.anthonyla.hotaru.presentation.library
 import com.anthonyla.hotaru.application.library.BrowseView
 import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.ports.LibrarySort
+import com.anthonyla.hotaru.application.ports.Page
 import com.anthonyla.hotaru.application.ports.SettingsStore
 import com.anthonyla.hotaru.application.session.Connectivity
 import com.anthonyla.hotaru.application.userdata.UserDataEvents
@@ -23,7 +24,7 @@ private const val LOAD_MORE_THRESHOLD = 12
 data class LibraryViewState(
     val view: LibraryView,
     val items: List<MediaItem> = emptyList(),
-    val total: Int = 0,
+    val nextIndex: Int? = null,
     val isLoading: Boolean = true,
     val isLoadingMore: Boolean = false,
     val sort: LibrarySort = LibrarySort.Name,
@@ -32,7 +33,6 @@ data class LibraryViewState(
     val error: String? = null,
     val nextPageError: String? = null,
 ) {
-    val hasMore: Boolean get() = items.size < total
     val isLandscape: Boolean get() = items.firstOrNull()?.hasLandscapeCard == true
     val showEmpty: Boolean get() = !isLoading && items.isEmpty() && error == null
     val emptyMessage: String get() = if (isUnplayedOnly || isFavoritesOnly) "Try clearing the filters." else "This library has no items."
@@ -41,6 +41,15 @@ data class LibraryViewState(
         LibrarySort.NewestAddedFirst -> "Recently added"
         LibrarySort.NewestReleaseFirst -> "Latest releases"
     }
+}
+
+private fun LibraryViewState.append(page: Page<MediaItem>, startIndex: Int): LibraryViewState {
+    val end = startIndex + page.items.size
+    return copy(
+        items = (items + page.items).distinctBy { it.id },
+        nextIndex = end.takeIf { page.items.isNotEmpty() && it < page.totalCount },
+        isLoading = false,
+    )
 }
 
 sealed interface LibraryViewIntent {
@@ -74,11 +83,11 @@ class LibraryViewViewModel(
         reloadsStale = false,
         onStart = {
             nextPage.cancel()
-            update { it.copy(isLoading = true, items = emptyList(), total = 0, error = null, nextPageError = null) }
+            update { it.copy(isLoading = true, items = emptyList(), nextIndex = null, error = null, nextPageError = null) }
         },
         onResult = { r ->
             when (r) {
-                is Outcome.Success -> update { it.copy(isLoading = false, items = r.value.items, total = r.value.totalCount) }
+                is Outcome.Success -> update { it.append(r.value, startIndex = 0) }
                 is Outcome.Failure -> update { it.copy(isLoading = false, error = r.error.userMessage()) }
             }
         },
@@ -103,7 +112,7 @@ class LibraryViewViewModel(
             is LibraryViewIntent.Scrolled -> {
                 val nearEnd = intent.lastVisibleIndex >= current.items.size - LOAD_MORE_THRESHOLD
                 val idle = !current.isLoading && !current.isLoadingMore && current.nextPageError == null
-                if (nearEnd && current.hasMore && idle) loadNextPage()
+                if (nearEnd && idle) loadNextPage()
             }
             LibraryViewIntent.NextSort -> launch { settings.update { it.copy(librarySort = LibrarySort.entries[(it.librarySort.ordinal + 1) % LibrarySort.entries.size]) } }
             LibraryViewIntent.ToggleUnplayed -> { update { it.copy(isUnplayedOnly = !it.isUnplayedOnly) }; firstPage.load() }
@@ -113,11 +122,14 @@ class LibraryViewViewModel(
         }
     }
 
-    private fun loadNextPage() = nextPage.launch {
-        update { it.copy(nextPageError = null) }
-        when (val r = page(current.items.size)) {
-            is Outcome.Success -> update { it.copy(items = (it.items + r.value.items).distinctBy { item -> item.id }, total = r.value.totalCount) }
-            is Outcome.Failure -> update { it.copy(nextPageError = r.error.userMessage()) }
+    private fun loadNextPage() {
+        val startIndex = current.nextIndex ?: return
+        nextPage.launch {
+            update { it.copy(nextPageError = null) }
+            when (val r = page(startIndex)) {
+                is Outcome.Success -> update { it.append(r.value, startIndex) }
+                is Outcome.Failure -> update { it.copy(nextPageError = r.error.userMessage()) }
+            }
         }
     }
 

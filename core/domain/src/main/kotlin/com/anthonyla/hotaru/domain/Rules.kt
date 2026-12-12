@@ -55,7 +55,7 @@ object StereoRules {
     }
 
     fun perEyeAspect(format: Video3DFormat?, width: Int?, height: Int?): Float {
-        if (width == null || height == null) return DEFAULT_ASPECT
+        if (width == null || width <= 0 || height == null || height <= 0) return DEFAULT_ASPECT
         return when (format) {
             Video3DFormat.FullSideBySide -> (width / 2f) / height
             Video3DFormat.FullTopAndBottom -> width / (height / 2f)

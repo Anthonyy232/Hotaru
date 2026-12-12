@@ -97,10 +97,10 @@ class GatewaysTest {
     }
 
     @Test
-    fun `trickplay with no interval, tiles or thumbnails is dropped`() {
+    fun `trickplay with invalid dimensions, interval or count is dropped`() {
         val valid = TrickplayInfoDto(320, 180, 10, 10, 200, 10_000, 0)
         assertNotNull(playback.trickplay(item, source, valid))
-        listOf(valid.copy(interval = 0), valid.copy(tileWidth = 0), valid.copy(tileHeight = -1), valid.copy(thumbnailCount = 0))
+        listOf(valid.copy(width = 0), valid.copy(height = -1), valid.copy(interval = 0), valid.copy(tileWidth = 0), valid.copy(tileHeight = -1), valid.copy(thumbnailCount = 0))
             .forEach { assertNull(playback.trickplay(item, source, it), "$it") }
     }
 }

@@ -94,18 +94,11 @@ h2 { font-size: clamp(2.5rem, 5.5vw, 4rem); }
 .copy ul { margin: 1.5rem 0 0; padding: 0; list-style: none; max-width: 32rem; }
 .copy li { padding: 0.75rem 0; border-top: 1px solid var(--line); }
 
-code { font-family: var(--mono); font-size: 0.9em; }
-pre {
-  margin: 0; padding: 1.5rem; white-space: pre-wrap; overflow-wrap: anywhere;
-  background: var(--surface); border: 1px solid var(--line); border-radius: 1rem;
-  line-height: 1.8;
-}
-
 footer { padding-block: 2.5rem 4rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.9375rem; }
 footer p { margin: 0 0 0.5rem; max-width: 46rem; }
 
 @media (max-width: 760px) {
-  .feature, .build { grid-template-columns: minmax(0, 1fr); }
+  .feature { grid-template-columns: minmax(0, 1fr); }
   .feature:nth-child(even) .copy { order: 0; }
   .top nav { gap: 1rem; }
 }

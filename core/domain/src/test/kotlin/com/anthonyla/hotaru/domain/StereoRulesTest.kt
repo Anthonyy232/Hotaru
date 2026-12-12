@@ -11,6 +11,8 @@ class StereoRulesTest {
         assertEquals(16f / 9f, StereoRules.perEyeAspect(Video3DFormat.FullSideBySide, 3840, 1080))
         assertEquals(16f / 9f, StereoRules.perEyeAspect(Video3DFormat.FullTopAndBottom, 1920, 2160))
         assertEquals(16f / 9f, StereoRules.perEyeAspect(null, null, null))
+        assertEquals(16f / 9f, StereoRules.perEyeAspect(null, 1920, 0))
+        assertEquals(16f / 9f, StereoRules.perEyeAspect(Video3DFormat.FullSideBySide, -1, 1080))
     }
 
     @Test

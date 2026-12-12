@@ -70,7 +70,7 @@ import com.anthonyla.hotaru.ui.kit.HotaruDimens
 import com.anthonyla.hotaru.ui.kit.HotaruMotion
 import com.anthonyla.hotaru.ui.kit.HotaruShapes
 import com.anthonyla.hotaru.ui.kit.IconAction
-import com.anthonyla.hotaru.ui.kit.ImageRegion
+import com.anthonyla.hotaru.ui.kit.TrickplayPreview
 import com.anthonyla.hotaru.ui.kit.PrimaryTarget
 import com.anthonyla.hotaru.ui.kit.SeekBar
 import com.anthonyla.hotaru.ui.kit.Spinner
@@ -270,7 +270,7 @@ private fun ControlBar(state: PlayerUiState, vm: PlayerViewModel) {
                     bubble = state.previewLabel,
                     bubbleAt = state.previewFraction ?: state.progress,
                     preview = state.previewThumbnail?.let { t ->
-                        { ImageRegion(t.sheet.value, t.headers, t.x, t.y, t.width, t.height, Modifier.height(ScrubPreviewHeight).aspectRatio(t.width.toFloat() / t.height)) }
+                        { TrickplayPreview(t, Modifier.height(ScrubPreviewHeight)) }
                     },
                     onScrub = { vm.onIntent(PlayerIntent.Scrub(it)) },
                     onScrubEnd = { vm.onIntent(PlayerIntent.ScrubEnded) },

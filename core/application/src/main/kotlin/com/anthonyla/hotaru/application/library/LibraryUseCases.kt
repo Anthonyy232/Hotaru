@@ -1,5 +1,7 @@
 package com.anthonyla.hotaru.application.library
 
+import com.anthonyla.hotaru.application.AppError
+import com.anthonyla.hotaru.application.failure
 import com.anthonyla.hotaru.application.flatMap
 import com.anthonyla.hotaru.application.map
 import com.anthonyla.hotaru.application.onSuccess
@@ -29,6 +31,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 sealed interface HomeRow {
@@ -48,23 +53,32 @@ private const val PAGE_SIZE = 60
 private const val MIN_SEARCH_LENGTH = 2
 
 @Singleton
-class LibraryViews @Inject constructor(sessions: SessionManager, connectivity: Connectivity, scope: CoroutineScope) {
-    private class SessionViews(val session: ActiveSession, val loader: Loader<List<LibraryView>>)
+class LibraryViews @Inject constructor(private val sessions: SessionManager, connectivity: Connectivity, scope: CoroutineScope) {
+    private data class SessionViews(
+        val session: ActiveSession,
+        val loader: Loader<List<LibraryView>>,
+        val views: List<LibraryView> = emptyList(),
+    )
 
-    private val fetched = MutableStateFlow<Pair<ActiveSession, List<LibraryView>>?>(null)
-    @Volatile private var current: SessionViews? = null
+    private val current = MutableStateFlow<SessionViews?>(null)
+    private val binding = combine(sessions.active, current, ::Pair)
 
-    val views: Flow<List<LibraryView>> = combine(sessions.active, fetched) { active, fetched ->
-        fetched?.takeIf { it.first === active }?.second.orEmpty()
+    val views: Flow<List<LibraryView>> = binding.map { (active, state) ->
+        state?.takeIf { it.session === active }?.views.orEmpty()
     }
 
     init {
         scope.launch {
             sessions.active.collectLatest { active ->
-                if (active == null) return@collectLatest
+                if (active == null) {
+                    current.value = null
+                    return@collectLatest
+                }
                 coroutineScope {
-                    val loader = Loader(this, connectivity, onResult = { r -> r.onSuccess { fetched.value = active to it } }) { active.connection.library.views() }
-                    current = SessionViews(active, loader)
+                    val loader = Loader(this, connectivity, onResult = { result ->
+                        result.onSuccess { views -> current.update { it?.copy(views = views) } }
+                    }) { active.connection.library.views() }
+                    current.value = SessionViews(active, loader)
                     loader.load()
                     awaitCancellation()
                 }
@@ -72,13 +86,15 @@ class LibraryViews @Inject constructor(sessions: SessionManager, connectivity: C
         }
     }
 
-    suspend fun get(active: ActiveSession): Outcome<List<LibraryView>> = loaderOf(active)?.fresh() ?: active.connection.library.views()
-
-    internal fun libraryChanged(active: ActiveSession) {
-        loaderOf(active)?.refresh()
+    suspend fun get(active: ActiveSession): Outcome<List<LibraryView>> {
+        val (_, state) = binding.first { (session, state) -> session !== active || state?.session === active }
+        if (sessions.active.value !== active) return AppError.Unauthorized.failure()
+        return checkNotNull(state).loader.fresh()
     }
 
-    private fun loaderOf(active: ActiveSession) = current?.takeIf { it.session === active }?.loader
+    internal fun libraryChanged(active: ActiveSession) {
+        current.value?.takeIf { it.session === active }?.loader?.refresh()
+    }
 }
 
 class LoadHome @Inject constructor(private val sessions: SessionManager, private val libraryViews: LibraryViews) {
@@ -113,16 +129,6 @@ class BrowseView @Inject constructor(private val sessions: SessionManager) {
     }
 }
 
-/** Only this full fetch fills the cache: list endpoints return partial items (no people, at most overview and genres). */
-class GetItem @Inject constructor(private val sessions: SessionManager, private val cache: ItemCache) {
-    suspend operator fun invoke(id: ItemId): Outcome<MediaItem> = sessions.withSession { active ->
-        val serverId = active.server.id
-        val userId = active.account.userId
-        cache.get(serverId, userId, id)?.let { return it.success() }
-        active.connection.library.item(id).onSuccess { cache.put(serverId, userId, it) }
-    }
-}
-
 data class ItemDetail(
     val item: MediaItem,
     val children: List<MediaItem>,
@@ -130,9 +136,20 @@ data class ItemDetail(
     val similar: List<MediaItem>,
 )
 
-class LoadItemDetail @Inject constructor(private val sessions: SessionManager, private val getItem: GetItem) {
-    suspend operator fun invoke(id: ItemId): Outcome<ItemDetail> = getItem(id).flatMap { item ->
-        sessions.withSession { active ->
+class LoadItemDetail @Inject constructor(private val sessions: SessionManager, private val cache: ItemCache) {
+    /** Only this full fetch fills the cache: list endpoints return partial items (no people, at most overview and genres). */
+    private suspend fun fullItem(active: ActiveSession, id: ItemId): Outcome<MediaItem> {
+        val serverId = active.server.id
+        val userId = active.account.userId
+        cache.get(serverId, userId, id)?.let { return it.success() }
+        return active.connection.library.item(id).onSuccess { item ->
+            if (sessions.active.value !== active) return AppError.Unauthorized.failure()
+            cache.put(serverId, userId, item)
+        }
+    }
+
+    suspend operator fun invoke(id: ItemId): Outcome<ItemDetail> = sessions.withSession { active ->
+        fullItem(active, id).flatMap { item ->
             val library = active.connection.library
             coroutineScope {
                 val children = async {

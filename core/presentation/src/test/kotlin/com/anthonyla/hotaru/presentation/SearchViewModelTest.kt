@@ -5,7 +5,6 @@ import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.assertEquals
@@ -66,7 +65,24 @@ class SearchViewModelTest {
         assertTrue(vm.state.value.isSearching)
         advanceTimeBy(750.milliseconds); runCurrent()
         assertEquals("aurora", vm.state.value.searchedTerm)
-        assertEquals(1.seconds.inWholeMilliseconds, currentTime)
+        assertEquals(listOf(Fixtures.auroraDrift.id), vm.state.value.results.map { it.id })
+    }
+
+    @Test
+    fun `a previous result arriving while typing does not restart the debounce`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val vm = searchViewModel(h)
+        h.fake.searchDelay = 200.milliseconds
+        vm.onIntent(SearchIntent.QueryChanged("zzz"))
+        vm.onIntent(SearchIntent.Submit)
+        runCurrent()
+
+        h.fake.searchDelay = kotlin.time.Duration.ZERO
+        vm.onIntent(SearchIntent.QueryChanged("aurora"))
+        advanceTimeBy(250.milliseconds); runCurrent()
+
+        assertEquals(listOf(Fixtures.auroraDrift.id), vm.state.value.results.map { it.id })
     }
 
     @Test

@@ -75,7 +75,7 @@ fun TextInput(
             placeholder = placeholderText,
             trailingIcon = {
                 IconToggleButton(isRevealed, { isRevealed = it }, Modifier.size(HotaruDimens.hitTarget)) {
-                    Icon(if (isRevealed) SpatialIcons.Regular.PasswordHidden else SpatialIcons.Regular.PasswordVisible, "Show password")
+                    Icon(if (isRevealed) SpatialIcons.Regular.PasswordHidden else SpatialIcons.Regular.PasswordVisible, if (isRevealed) "Hide password" else "Show password")
                 }
             },
             textObfuscationMode = if (isRevealed) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,

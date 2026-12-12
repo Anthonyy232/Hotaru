@@ -3,7 +3,6 @@ package com.anthonyla.hotaru.testing
 import com.anthonyla.hotaru.application.auth.RestoreSession
 import com.anthonyla.hotaru.application.auth.SignInWithPassword
 import com.anthonyla.hotaru.application.auth.SignInWithQuickConnect
-import com.anthonyla.hotaru.application.library.GetItem
 import com.anthonyla.hotaru.application.library.ItemCache
 import com.anthonyla.hotaru.application.library.LibraryViews
 import com.anthonyla.hotaru.application.library.LoadHome
@@ -61,8 +60,7 @@ class ApplicationHarness(scope: CoroutineScope) {
     val connectivity = Connectivity()
     val libraryViews = LibraryViews(sessions, connectivity, scope)
     val loadHome = LoadHome(sessions, libraryViews)
-    val getItem = GetItem(sessions, cache)
-    val loadItemDetail = LoadItemDetail(sessions, getItem)
+    val loadItemDetail = LoadItemDetail(sessions, cache)
     val setFavorite = SetFavorite(sessions, userDataEvents)
     val setPlayed = SetPlayed(sessions, userDataEvents)
     val prepare = PreparePlayback(capabilities, settings)

@@ -34,7 +34,7 @@ import kotlin.time.Duration.Companion.seconds
 private const val MAX_NOTICES = 3
 private val NOTICE_LIFETIME = 6.seconds
 
-data class ShellNotice(val header: String?, val text: String)
+class ShellNotice(val header: String?, val text: String)
 
 data class ShellState(
     val notices: List<ShellNotice> = emptyList(),

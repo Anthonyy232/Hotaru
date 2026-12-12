@@ -687,6 +687,7 @@ class PlaybackTest {
 
         player.state.value = PlayerState.Buffering
         h.presence.headsetWorn(false); runCurrent()
+        assertIs<PlayerState.Paused>(player.state.value)
         h.presence.headsetWorn(true); runCurrent()
         assertIs<PlayerState.Playing>(player.state.value)
     }
@@ -700,10 +701,12 @@ class PlaybackTest {
         backgroundScope.launch { h.players.last.state.toList(states) }
         runCurrent()
 
+        h.playback.setImmersive(true).getOrThrow()
         h.presence.windowShown(false); runCurrent()
         advanceTimeBy(1.seconds); runCurrent()
         h.presence.cinemaShown(true); runCurrent()
         advanceTimeBy(1.minutes); runCurrent()
+        h.playback.setImmersive(false).getOrThrow()
         h.presence.cinemaShown(false); runCurrent()
         advanceTimeBy(1.seconds); runCurrent()
         h.presence.windowShown(true); runCurrent()
@@ -727,8 +730,11 @@ class PlaybackTest {
         h.presence.windowShown(true); runCurrent()
         assertIs<PlayerState.Playing>(player.state.value)
 
+        h.playback.setImmersive(true).getOrThrow()
         h.presence.cinemaShown(true)
         h.presence.windowShown(false); runCurrent()
+        advanceTimeBy(ViewerPresence.HAND_OFF); runCurrent()
+        assertIs<PlayerState.Playing>(player.state.value)
         h.presence.cinemaShown(false); runCurrent()
         h.presence.headsetWorn(false); runCurrent()
         assertIs<PlayerState.Paused>(player.state.value)
@@ -790,7 +796,7 @@ class PlaybackTest {
     }
 
     @Test
-    fun `a cast that fails to start leaves the headset holding what plays`() = runTest {
+    fun `a failed replacement keeps playback paused until the headset is back on`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         h.play(PlaybackRequest(Fixtures.auroraDrift))
@@ -798,7 +804,9 @@ class PlaybackTest {
         h.presence.headsetWorn(false); runCurrent()
         h.fake.isOffline = true
         h.playback.play(PlaybackRequest(Fixtures.neonTide))
+        runCurrent()
         assertSame(player, h.playback.current.value?.player)
+        assertIs<PlayerState.Paused>(player.state.value)
         h.fake.isOffline = false
 
         h.presence.headsetWorn(true); runCurrent()
@@ -986,6 +994,9 @@ class PlaybackTest {
         h.fake.playbackInfoDelay = 1.seconds
         ended.state.value = PlayerState.Ended
         runCurrent()
+        h.playback.answerUpNext(play = true)
+        runCurrent()
+        assertEquals(Fixtures.episodes[1].id, h.playback.starting.value?.item?.id)
 
         h.signOut(forgetAccount = false)
         advanceTimeBy(1.seconds); runCurrent()

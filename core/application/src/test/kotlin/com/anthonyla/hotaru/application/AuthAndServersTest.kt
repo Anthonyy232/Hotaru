@@ -1,6 +1,5 @@
 package com.anthonyla.hotaru.application
 
-import com.anthonyla.hotaru.application.ports.DiscoveredServer
 import com.anthonyla.hotaru.application.ports.QuickConnectState
 import com.anthonyla.hotaru.application.servers.Opened
 import com.anthonyla.hotaru.application.session.SessionEvent

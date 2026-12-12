@@ -14,6 +14,7 @@ import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.FlowPreview
 import kotlin.time.Duration.Companion.milliseconds
@@ -67,7 +68,7 @@ class SearchViewModel(@Assisted scope: CoroutineScope, search: Search, userDataE
     }
 
     init {
-        launch { state.map { Search.term(it.query) }.debounce(SEARCH_DEBOUNCE).collect { if (it != requested) runSearch(it) } }
+        launch { state.map { Search.term(it.query) }.distinctUntilChanged().debounce(SEARCH_DEBOUNCE).collect { runSearch(it) } }
         launch {
             userDataEvents.changes.collect { (id, data) ->
                 update { st -> st.copy(results = st.results.withUserData(id, data)) }
@@ -79,12 +80,13 @@ class SearchViewModel(@Assisted scope: CoroutineScope, search: Search, userDataE
         when (intent) {
             is SearchIntent.QueryChanged -> update { it.copy(query = intent.value) }
             is SearchIntent.Open -> emit(ScreenEffect.OpenItem(intent.item.id))
-            SearchIntent.Submit -> Search.term(current.query).let { if (it != requested) runSearch(it) }
-            SearchIntent.Retry -> runSearch(Search.term(current.query))
+            SearchIntent.Submit -> runSearch(Search.term(current.query))
+            SearchIntent.Retry -> runSearch(Search.term(current.query), retry = true)
         }
     }
 
-    private fun runSearch(term: String?) {
+    private fun runSearch(term: String?, retry: Boolean = false) {
+        if (!retry && term == requested) return
         requested = term
         if (term != null) {
             results.load()

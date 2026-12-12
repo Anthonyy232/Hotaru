@@ -36,7 +36,6 @@ class SetPlayed @Inject constructor(private val sessions: SessionManager, privat
         sessions.changeUserData(id, events) { it.setPlayed(id, played) }
 }
 
-/** Only this item changes here; parent counts refresh through the server's UserDataChanged event. */
 private suspend inline fun SessionManager.changeUserData(
     id: ItemId,
     events: UserDataEvents,

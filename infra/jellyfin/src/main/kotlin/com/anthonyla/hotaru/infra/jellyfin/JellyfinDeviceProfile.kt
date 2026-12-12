@@ -19,7 +19,6 @@ internal object JellyfinDeviceProfile {
     fun build(caps: DeviceCapabilities, clientName: String): DeviceProfile = buildDeviceProfile {
         name = clientName
 
-        // Quest 3/3S always probe hardware h264 + hevc and AAC, so these lists are never empty.
         val videoCodecs = caps.videoCodecs.map { it.codec }
         val transcodeAudio = listOf(AudioCodec.AAC, AudioCodec.MP3, AudioCodec.AC3, AudioCodec.EAC3, AudioCodec.Opus, AudioCodec.FLAC)
             .filter { it in caps.audioCodecs }

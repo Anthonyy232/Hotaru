@@ -215,7 +215,7 @@ class PlayerViewModel @Inject constructor(
                     when {
                         session != null -> bind(session)
                         isStarting -> update { it.copy(playerState = PlayerState.Loading) }
-                        else -> update { it.copy(playerState = PlayerState.Idle) }
+                        else -> update { PlayerUiState(stage = it.stage, speed = it.speed, subtitleDelay = it.subtitleDelay) }
                     }
                 }
         }

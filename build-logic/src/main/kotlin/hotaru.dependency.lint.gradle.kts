@@ -1,7 +1,6 @@
 val lintTask = tasks.register("dependencyLint") {
     group = "verification"
     description = "Verifies that this module only depends on modules allowed by the architecture layering."
-    // Everything the action needs is captured by value so the task is configuration-cache safe.
     val allowed = mapOf(
         ":core:domain" to listOf(),
         ":core:application" to listOf(":core:domain"),
@@ -21,19 +20,12 @@ val lintTask = tasks.register("dependencyLint") {
     val resolvedCoreGroups = if (!projectPath.startsWith(":core:")) {
         provider { emptyList<String>() }
     } else {
-        val roots = listOf("compileClasspath", "runtimeClasspath").map { name ->
-            project.configurations.named(name).flatMap { it.incoming.resolutionResult.rootComponent }
-        }
-        roots.first().zip(roots.last()) { compile, runtime ->
-            val seen = mutableSetOf<ComponentIdentifier>()
-            val pending = ArrayDeque(listOf(compile, runtime))
-            while (pending.isNotEmpty()) {
-                val component = pending.removeFirst()
-                if (!seen.add(component.id)) continue
-                component.dependencies.filterIsInstance<ResolvedDependencyResult>().forEach { pending.add(it.selected) }
+        val groups = listOf("compileClasspath", "runtimeClasspath").map { name ->
+            project.configurations.named(name).map { configuration ->
+                configuration.incoming.resolutionResult.allComponents.mapNotNull { (it.id as? ModuleComponentIdentifier)?.group }
             }
-            seen.filterIsInstance<ModuleComponentIdentifier>().map { it.group }.distinct().sorted()
         }
+        groups.first().zip(groups.last()) { compile, runtime -> (compile + runtime).distinct().sorted() }
     }
     inputs.property("deps", deps)
     inputs.property("resolvedCoreGroups", resolvedCoreGroups)

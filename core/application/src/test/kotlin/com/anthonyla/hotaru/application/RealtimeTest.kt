@@ -41,13 +41,18 @@ class RealtimeTest {
 
     private fun ApplicationHarness.playing() = assertNotNull(playback.current.value).plan.item.id
 
+    private suspend fun ApplicationHarness.cacheDetail(id: ItemId) {
+        loadItemDetail(id).getOrThrow()
+        assertNotNull(cache.get(active.server.id, active.account.userId, id))
+    }
+
     @Test
     fun `a user data change reaches screens and drops the cached item`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val server = h.signedIn()
         runCurrent()
         val aurora = Fixtures.auroraDrift
-        h.getItem(aurora.id).getOrThrow()
+        h.cacheDetail(aurora.id)
         var published: Pair<ItemId, UserData>? = null
         launch { published = h.userDataEvents.changes.first() }
         runCurrent()
@@ -64,7 +69,7 @@ class RealtimeTest {
         val h = ApplicationHarness(backgroundScope)
         val server = h.signedIn()
         runCurrent()
-        h.getItem(Fixtures.auroraDrift.id).getOrThrow()
+        h.cacheDetail(Fixtures.auroraDrift.id)
 
         h.fake.events.emit(ServerEvent.Connection(isConnected = true))
         runCurrent()
@@ -73,11 +78,11 @@ class RealtimeTest {
     }
 
     @Test
-    fun `a library change drops the cached items and tells the user`() = runTest {
+    fun `a library change drops the cached items and notifies subscribers`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val server = h.signedIn()
         runCurrent()
-        h.getItem(Fixtures.season1.id).getOrThrow()
+        h.cacheDetail(Fixtures.season1.id)
         var notice: RealtimeNotice? = null
         launch { notice = h.realtime.notices.first() }
         runCurrent()
@@ -109,7 +114,7 @@ class RealtimeTest {
         val h = ApplicationHarness(backgroundScope)
         val server = h.signedIn()
         runCurrent()
-        h.getItem(Fixtures.season1.id).getOrThrow()
+        h.cacheDetail(Fixtures.season1.id)
         val gate = CompletableDeferred<Unit>()
         val notices = mutableListOf<RealtimeNotice>()
         backgroundScope.launch { h.realtime.notices.collect { gate.await(); notices += it } }
@@ -144,6 +149,27 @@ class RealtimeTest {
         assertEquals(e1.id, h.playing())
         play(listOf(ItemId("gone"), e0.id, e1.id), 1)
         assertEquals(e0.id, h.playing(), "an id that doesn't resolve still counts")
+    }
+
+    @Test
+    fun `a cast advances past repeated items from the requested occurrence`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        runCurrent()
+        val a = Fixtures.auroraDrift.id
+        val b = Fixtures.neonTide.id
+        val c = Fixtures.glassOrbit3D.id
+        val ids = listOf(a, b, a, c)
+        for (start in listOf(0, 2)) {
+            h.fake.events.emit(ServerEvent.Play(ids, null, start, null, SubtitleChoice.Default))
+            runCurrent()
+            assertEquals(a, h.playing())
+            for (expected in ids.drop(start + 1)) {
+                h.fake.events.emit(ServerEvent.Playstate(PlaystateCommand.NextTrack, null))
+                runCurrent()
+                assertEquals(expected, h.playing())
+            }
+        }
     }
 
     @Test

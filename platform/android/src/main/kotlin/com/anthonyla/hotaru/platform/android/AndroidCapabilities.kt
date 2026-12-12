@@ -116,7 +116,6 @@ class AndroidCapabilitiesProvider(private val logger: Logger) : DeviceCapabiliti
                 }
             }
         }
-        // Dolby Vision is advertised via its own MIME; only claim it when a hardware decoder exists.
         if (mime == MediaFormat.MIMETYPE_VIDEO_HEVC && list.any { it.isHardwareAccelerated && it.supports(MediaFormat.MIMETYPE_VIDEO_DOLBY_VISION) }) hdr += HdrFormat.DolbyVision
         return VideoCodecCapability(codec, profiles, JELLYFIN_LEVELS[mime]?.floorEntry(maxLevel)?.value, maxW, maxH, bitDepth, hdr)
     }

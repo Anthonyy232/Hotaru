@@ -60,6 +60,11 @@ class LibraryViewViewModelTest {
         assertEquals(70, ids.size)
         assertEquals(ids.distinct(), ids)
         assertNull(vm.state.value.nextPageError)
+
+        h.fake.isOffline = true
+        vm.onIntent(LibraryViewIntent.Scrolled(ids.lastIndex))
+        runCurrent()
+        assertNull(vm.state.value.nextPageError)
     }
 
     @Test

@@ -52,7 +52,6 @@ android {
     }
 }
 
-// MPL-2.0 app linking Meta's proprietary Spatial SDK: nothing copyleft beyond MPL may ship.
 licensee {
     allow("Apache-2.0")
     allow("MIT")

@@ -21,7 +21,6 @@ subprojects {
     }
     fun com.android.build.api.dsl.Lint.strict() {
         warningsAsErrors = true
-        // a dependency's bundled checks not loading is for that library to fix
         informational += "ObsoleteLintCustomCheck"
     }
     listOf("com.android.application", "com.android.library").forEach { id ->

@@ -97,7 +97,6 @@ private const val IMAGE_TYPE_LIMIT = 1
 
 private val HOME_FIELDS = listOf(ItemFields.OVERVIEW, ItemFields.GENRES)
 
-// Any web server can answer a candidate address; only Jellyfin reports an id, a name and a version.
 internal fun serverInfo(info: PublicSystemInfo): Outcome<ServerInfo> {
     val id = info.id?.ifBlank { null }
     val name = info.serverName
@@ -314,13 +313,12 @@ internal class JellyfinPlaybackGateway(private val api: ApiClient, private val s
 
     override suspend fun timeline(itemId: ItemId, sourceId: MediaSourceId): Outcome<ItemTimeline> = sdk {
         val item = api.libraryApi.getItem(itemId.uuid()).content
-        // The server may keep several widths of preview; the widest is still small.
         val trickplay = item.trickplay?.get(sourceId.value)?.values?.maxByOrNull { it.width }
         ItemTimeline(item.chapters.orEmpty().map(Mappers::chapter), trickplay?.let { trickplay(itemId, sourceId, it) })
     }
 
     internal fun trickplay(itemId: ItemId, sourceId: MediaSourceId, info: TrickplayInfoDto): Trickplay? {
-        if (info.interval <= 0 || info.tileWidth <= 0 || info.tileHeight <= 0 || info.thumbnailCount <= 0) return null
+        if (info.width <= 0 || info.height <= 0 || info.interval <= 0 || info.tileWidth <= 0 || info.tileHeight <= 0 || info.thumbnailCount <= 0) return null
         val perSheet = info.tileWidth * info.tileHeight
         return Trickplay(
             sheets = (0 until (info.thumbnailCount + perSheet - 1) / perSheet).map {

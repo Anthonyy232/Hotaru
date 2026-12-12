@@ -4,6 +4,8 @@ import com.anthonyla.hotaru.application.playback.PickableStreams
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.playback.TrackSelection
 import com.anthonyla.hotaru.application.ports.PlaybackFailure
+import com.anthonyla.hotaru.application.ports.PlaybackInfoResult
+import com.anthonyla.hotaru.application.ports.PlaybackRefusal
 import com.anthonyla.hotaru.application.ports.PlayerState
 import com.anthonyla.hotaru.application.ports.ScreenPlacement
 import com.anthonyla.hotaru.domain.AudioStream
@@ -21,7 +23,6 @@ import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
 import com.anthonyla.hotaru.testing.getOrThrow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -323,6 +324,9 @@ class PlayerViewModelTest {
 
         h.players.last.state.value = PlayerState.Ended
         runCurrent()
+        vm.onIntent(PlayerIntent.PlayUpNext)
+        runCurrent()
+        assertTrue(vm.state.value.isBuffering)
         vm.onIntent(PlayerIntent.Stop)
         runCurrent()
         assertNull(h.stage.state.value.playing)
@@ -382,16 +386,21 @@ class PlayerViewModelTest {
             runCurrent()
             vm.onIntent(PlayerIntent.SetSpeed(1.5f))
             vm.onIntent(PlayerIntent.ShiftSubtitles((-250).milliseconds))
-            h.fake.isOffline = nextFails
+            val playbackInfo = h.fake.playbackInfo
+            if (nextFails) h.fake.playbackInfo = { PlaybackInfoResult.Refused(PlaybackRefusal.NoCompatibleStream) }
             h.fake.playbackInfoDelay = 2.seconds
             h.players.last.state.value = PlayerState.Ended
             runCurrent()
+            vm.onIntent(PlayerIntent.PlayUpNext)
+            runCurrent()
+            assertTrue(vm.state.value.isBuffering)
             if (!nextFails) vm.onIntent(PlayerIntent.Stop)
             advanceTimeBy(2.seconds); runCurrent()
-            h.fake.isOffline = false
+            h.fake.playbackInfo = playbackInfo
             h.fake.playbackInfoDelay = Duration.ZERO
             assertNull(h.playback.current.value)
             assertEquals(PlayerState.Idle, vm.state.value.playerState)
+            assertNull(vm.state.value.plan)
 
             h.play(PlaybackRequest(Fixtures.auroraDrift))
             runCurrent()
@@ -443,7 +452,10 @@ class PlayerViewModelTest {
         h.play(PlaybackRequest(Fixtures.episodes[0]))
         runCurrent()
         h.presence.headsetWorn(false); runCurrent()
+        assertIs<PlayerState.Paused>(h.players.last.state.value)
         vm.onIntent(PlayerIntent.TogglePlayPause)
+        runCurrent()
+        assertIs<PlayerState.Playing>(h.players.last.state.value)
         h.presence.headsetWorn(true); runCurrent()
 
         h.players.last.state.value = PlayerState.Ended

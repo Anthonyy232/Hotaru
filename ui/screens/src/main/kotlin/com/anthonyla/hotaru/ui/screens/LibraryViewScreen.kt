@@ -30,15 +30,14 @@ import com.anthonyla.hotaru.ui.kit.ScreenHeader
 import com.meta.spatial.uiset.button.SecondaryButton
 import com.meta.spatial.uiset.theme.icons.regular.ArrowsUpDown
 import com.meta.spatial.uiset.theme.icons.SpatialIcons
-import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable
 internal fun LibraryViewScreen(vm: LibraryViewViewModel) {
     val state by vm.state.collectAsState()
     val layout = LocalWindowLayout.current
     val grid = rememberLazyGridState()
-    LaunchedEffect(grid) {
-        snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.distinctUntilChanged().collect { vm.onIntent(LibraryViewIntent.Scrolled(it)) }
+    LaunchedEffect(grid, state.nextIndex) {
+        snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { vm.onIntent(LibraryViewIntent.Scrolled(it)) }
     }
     FloatingBarScreen(
         bar = {

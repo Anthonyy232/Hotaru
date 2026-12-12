@@ -2,6 +2,7 @@ package com.anthonyla.hotaru.ui.kit
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Icon
@@ -29,6 +30,7 @@ import com.anthonyla.hotaru.domain.CollectionType
 import com.anthonyla.hotaru.domain.ImageRef
 import com.anthonyla.hotaru.domain.ImageSpec
 import com.anthonyla.hotaru.domain.ItemKind
+import com.anthonyla.hotaru.domain.TrickplayThumbnail
 import com.anthonyla.hotaru.presentation.ImageUrls
 import com.meta.spatial.uiset.theme.icons.regular.Folder
 import com.meta.spatial.uiset.theme.icons.regular.MyMedia
@@ -61,18 +63,18 @@ fun ServerImage(url: String?, modifier: Modifier = Modifier, placeholderIcon: Im
     RemoteImage(url, modifier, contentDescription = null, HotaruColors.Fill, placeholderIcon)
 
 @Composable
-fun ImageRegion(url: String, headers: Map<String, String>, x: Int, y: Int, width: Int, height: Int, modifier: Modifier = Modifier) {
+fun TrickplayPreview(thumbnail: TrickplayThumbnail, modifier: Modifier = Modifier) {
     val context = LocalPlatformContext.current
     val painter = rememberAsyncImagePainter(
-        remember(url) {
-            val signIn = NetworkHeaders.Builder().apply { headers.forEach { (name, value) -> set(name, value) } }.build()
-            ImageRequest.Builder(context).data(url).httpHeaders(signIn).size(Size.ORIGINAL).build()
+        remember(context, thumbnail.sheet, thumbnail.headers) {
+            val signIn = NetworkHeaders.Builder().apply { thumbnail.headers.forEach { (name, value) -> set(name, value) } }.build()
+            ImageRequest.Builder(context).data(thumbnail.sheet.value).httpHeaders(signIn).size(Size.ORIGINAL).build()
         },
     )
-    Canvas(modifier.clipToBounds()) {
+    Canvas(modifier.aspectRatio(thumbnail.width.toFloat() / thumbnail.height).clipToBounds()) {
         val whole = painter.intrinsicSize
-        val scale = size.width / width
-        if (whole.isSpecified) translate(-x * scale, -y * scale) { with(painter) { draw(whole * scale) } }
+        val scale = size.width / thumbnail.width
+        if (whole.isSpecified) translate(-thumbnail.x * scale, -thumbnail.y * scale) { with(painter) { draw(whole * scale) } }
     }
 }
 
