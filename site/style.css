@@ -51,11 +51,11 @@ a:hover { text-decoration-color: var(--accent); }
 .skip { position: absolute; left: 1rem; top: -4rem; padding: 0.5rem 1rem; background: var(--primary-bg); color: var(--primary-ink); border-radius: 0.5rem; }
 .skip:focus { top: 1rem; }
 
-.top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 1.25rem; }
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 1.25rem; }
 .mark { display: block; }
 .mark svg { display: block; height: 2.25rem; width: auto; }
 .mark .dot { fill: var(--dot); }
-.top nav { display: flex; gap: 1.5rem; }
+.top nav { display: flex; flex-wrap: wrap; gap: 1.5rem; }
 .top nav a { padding-block: 0.5rem; color: var(--muted); text-decoration: none; }
 .top nav a:hover { color: var(--ink); }
 
