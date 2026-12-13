@@ -1,18 +1,14 @@
 package com.anthonyla.hotaru.infra.persistence
 
-import androidx.room3.AutoMigration
 import androidx.room3.ConstructedBy
 import androidx.room3.Dao
 import androidx.room3.Database
-import androidx.room3.DeleteColumn
-import androidx.room3.DeleteTable
 import androidx.room3.Entity
 import androidx.room3.PrimaryKey
 import androidx.room3.Query
 import androidx.room3.RoomDatabase
 import androidx.room3.RoomDatabaseConstructor
 import androidx.room3.Upsert
-import androidx.room3.migration.AutoMigrationSpec
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "server")
@@ -58,15 +54,10 @@ interface PreferenceDao {
     @Upsert suspend fun put(entity: PreferenceEntity)
 }
 
-@DeleteTable(tableName = "item_cache")
-@DeleteColumn(tableName = "server", columnName = "version")
-class DropItemCacheAndServerVersion : AutoMigrationSpec
-
 @Database(
     entities = [ServerEntity::class, AccountEntity::class, PreferenceEntity::class],
-    version = 15,
+    version = 1,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 14, to = 15, spec = DropItemCacheAndServerVersion::class)],
 )
 @ConstructedBy(HotaruDatabaseConstructor::class)
 abstract class HotaruDatabase : RoomDatabase() {

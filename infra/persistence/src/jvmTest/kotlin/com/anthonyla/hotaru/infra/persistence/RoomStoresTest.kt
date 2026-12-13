@@ -2,6 +2,7 @@ package com.anthonyla.hotaru.infra.persistence
 
 import androidx.room3.Room
 import com.anthonyla.hotaru.application.ports.AudioMode
+import com.anthonyla.hotaru.application.ports.LibrarySort
 import com.anthonyla.hotaru.application.ports.Settings
 import com.anthonyla.hotaru.domain.Account
 import com.anthonyla.hotaru.domain.DeviceId
@@ -90,12 +91,13 @@ class RoomStoresTest {
     }
 
     @Test
-    fun `settings persist across store instances`() = runTest {
+    fun `settings persist across store instances for every library sort`() = runTest {
         val db = inMemory()
-        RoomSettingsStore(db.preferences()).update { it.copy(audioMode = AudioMode.ServerStereoAac, cinemaScreenWidthMeters = 6.5f) }
-        val settings = RoomSettingsStore(db.preferences()).load()
-        assertEquals(AudioMode.ServerStereoAac, settings.audioMode)
-        assertEquals(6.5f, settings.cinemaScreenWidthMeters)
+        for (sort in LibrarySort.entries) {
+            val expected = Settings(audioMode = AudioMode.ServerStereoAac, librarySort = sort, cinemaScreenWidthMeters = 6.5f)
+            RoomSettingsStore(db.preferences()).update { expected }
+            assertEquals(expected, RoomSettingsStore(db.preferences()).load())
+        }
         db.close()
     }
 

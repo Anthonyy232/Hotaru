@@ -13,7 +13,6 @@ kotlin {
             implementation(libs.kotlinx.serialization.json)
         }
         jvmTest.dependencies {
-            implementation(libs.room.testing)
             implementation(libs.sqlite.bundled)
             implementation(projects.infra.testing)
         }

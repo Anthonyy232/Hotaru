@@ -25,7 +25,6 @@ import com.anthonyla.hotaru.domain.Trickplay
 import com.anthonyla.hotaru.domain.UserData
 import com.anthonyla.hotaru.domain.UserId
 import kotlinx.coroutines.flow.Flow
-import kotlinx.serialization.SerialName
 
 data class QuickConnectCode(val secret: String, val code: String)
 
@@ -48,11 +47,7 @@ interface AccountGateway {
     suspend fun logout(): Outcome<Unit>
 }
 
-enum class LibrarySort {
-    Name,
-    @SerialName("DateAdded") NewestAddedFirst,
-    @SerialName("ReleaseDate") NewestReleaseFirst,
-}
+enum class LibrarySort { Name, NewestAddedFirst, NewestReleaseFirst }
 
 data class ItemQuery(
     val parentId: ItemId,
