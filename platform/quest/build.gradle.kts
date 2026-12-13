@@ -11,6 +11,7 @@ dependencies {
     implementation(libs.spatial.sdk.isdk)
     implementation(libs.androidx.compose.ui)
     testImplementation(libs.kotlin.test)
+    testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
 }

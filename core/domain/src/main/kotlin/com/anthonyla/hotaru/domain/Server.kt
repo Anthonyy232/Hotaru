@@ -13,9 +13,11 @@ data class ServerVersion(val major: Int, val minor: Int, val patch: Int) : Compa
         val MINIMUM_SUPPORTED: ServerVersion = ServerVersion(12, 0, 0)
 
         fun parse(text: String): ServerVersion? {
-            val parts = text.trim().split('.').map { it.takeWhile(Char::isDigit) }
-            val nums = parts.mapNotNull { it.toIntOrNull() }
-            if (nums.isEmpty()) return null
+            val parts = text.trim().substringBefore('-').substringBefore('+').split('.')
+            val nums = parts.map { part ->
+                if (!part.all(Char::isDigit)) return null
+                part.toIntOrNull() ?: return null
+            }
             return ServerVersion(nums[0], nums.getOrElse(1) { 0 }, nums.getOrElse(2) { 0 })
         }
     }
