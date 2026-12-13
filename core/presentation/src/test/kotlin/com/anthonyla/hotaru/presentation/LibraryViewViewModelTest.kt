@@ -4,6 +4,7 @@ import com.anthonyla.hotaru.application.ports.LibrarySort
 import com.anthonyla.hotaru.application.ports.ServerEvent
 import com.anthonyla.hotaru.domain.ItemId
 import com.anthonyla.hotaru.domain.Movie
+import com.anthonyla.hotaru.domain.UserData
 import com.anthonyla.hotaru.presentation.library.LibraryViewIntent
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
@@ -18,6 +19,30 @@ import kotlin.test.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LibraryViewViewModelTest {
+    @Test
+    fun `a mixed batch updates the reloaded library without changing old snapshots`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val vm = libraryViewViewModel(h, Fixtures.moviesView)
+        runCurrent()
+        vm.onIntent(LibraryViewIntent.NextSort)
+        runCurrent()
+        val before = vm.state.value.items
+        val changes = mapOf(
+            ItemId("unrelated") to UserData(isPlayed = true),
+            before.first().id to UserData(isFavorite = true),
+            before.last().id to UserData(isPlayed = true),
+        )
+        h.fake.events.emit(ServerEvent.UserDataChanged(changes))
+        runCurrent()
+        val after = vm.state.value.items
+        assertEquals(before.map { it.id }, after.map { it.id })
+        assertFalse(before.first().isFavorite)
+        assertTrue(after.first().isFavorite)
+        assertTrue(after.last().isPlayed)
+        assertEquals(before[1], after[1])
+    }
+
     @Test
     fun `an empty filtered library suggests clearing the filters`() = runTest {
         val h = ApplicationHarness(backgroundScope)

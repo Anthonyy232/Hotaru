@@ -1,6 +1,7 @@
 package com.anthonyla.hotaru.application
 
 import com.anthonyla.hotaru.application.library.ItemCache
+import com.anthonyla.hotaru.domain.ItemId
 import com.anthonyla.hotaru.domain.ServerId
 import com.anthonyla.hotaru.domain.UserId
 import com.anthonyla.hotaru.testing.FakeClock
@@ -19,6 +20,17 @@ class ItemCacheTest {
     private val otherServer = ServerId("s2")
     private val a = UserId("a")
     private val b = UserId("b")
+
+    @Test
+    fun `browsing many details evicts the least recently used item`() {
+        val movies = List(129) { item.copy(id = ItemId("movie-$it")) }
+        movies.take(128).forEach { cache.put(server, a, it) }
+        assertEquals(movies.first(), cache.get(server, a, movies.first().id))
+        cache.put(server, a, movies.last())
+        assertNull(cache.get(server, a, movies[1].id))
+        assertEquals(movies.first(), cache.get(server, a, movies.first().id))
+        assertEquals(movies.last(), cache.get(server, a, movies.last().id))
+    }
 
     @Test
     fun `an item is served for 10 minutes`() {

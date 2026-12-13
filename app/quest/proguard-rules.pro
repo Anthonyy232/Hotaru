@@ -4,12 +4,11 @@
 
 # The Spatial SDK tells systems apart by class, so R8 must not merge them (the app's own included), and its native side
 # calls into its classes by name.
--keep class com.meta.spatial.** { *; }
+-keep class !com.meta.spatial.uiset.**,com.meta.spatial.** { *; }
 -keep class * extends com.meta.spatial.core.SystemBase
 # Kept whole, it refers to an OkHttp shim and an annotation the app never loads.
 -dontwarn com.meta.okhttp3compat.**
 -dontwarn kotlinx.parcelize.Parcelize
 
-# The Jellyfin SDK's Android artifact shipped these; its JVM artifact does not.
--keep class org.jellyfin.sdk.model.**.* { *; }
+-keepnames class org.jellyfin.sdk.model.**
 -keep class org.jellyfin.sdk.api.client.exception.**.* { *; }

@@ -12,6 +12,7 @@ import com.anthonyla.hotaru.domain.UserId
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
 import com.anthonyla.hotaru.testing.getOrThrow
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -34,6 +35,21 @@ import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AuthAndServersTest {
+
+    @Test
+    fun `a sign-in becomes active only after settings are ready`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val ready = CompletableDeferred<Unit>()
+        h.settings.beforeLoad = { ready.await() }
+        val signIn = launch { h.signedIn() }
+        runCurrent()
+        assertNull(h.sessions.active.value)
+        assertNull(h.sessions.events.value)
+        ready.complete(Unit)
+        signIn.join()
+        assertNotNull(h.sessions.active.value)
+        assertIs<SessionEvent.SignedIn>(h.sessions.events.value)
+    }
 
     @Test
     fun `adding rejects servers older than 12`() = runTest {

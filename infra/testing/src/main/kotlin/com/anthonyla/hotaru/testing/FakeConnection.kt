@@ -3,9 +3,11 @@ package com.anthonyla.hotaru.testing
 import com.anthonyla.hotaru.application.AppError
 import com.anthonyla.hotaru.application.failure
 import com.anthonyla.hotaru.application.flatMap
+import com.anthonyla.hotaru.application.map
 import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.ports.AccountGateway
 import com.anthonyla.hotaru.application.ports.ImageUrlResolver
+import com.anthonyla.hotaru.application.ports.EpisodeListing
 import com.anthonyla.hotaru.application.ports.ItemQuery
 import com.anthonyla.hotaru.application.ports.ItemTimeline
 import com.anthonyla.hotaru.application.ports.LibraryGateway
@@ -29,6 +31,7 @@ import com.anthonyla.hotaru.domain.Account
 import com.anthonyla.hotaru.domain.Chapter
 import com.anthonyla.hotaru.domain.DeviceId
 import com.anthonyla.hotaru.domain.Episode
+import com.anthonyla.hotaru.domain.ImageSet
 import com.anthonyla.hotaru.domain.ItemId
 import com.anthonyla.hotaru.domain.ItemKind
 import com.anthonyla.hotaru.domain.LibraryView
@@ -76,11 +79,14 @@ class FakeServer {
     }
     var isOffline = false
     var isNextUpFailing = false
+    var nextUpRequests = 0
     val playbackInfoRequests = mutableListOf<PlaybackInfoRequest>()
     val lastPlaybackInfo: PlaybackInfoRequest? get() = playbackInfoRequests.lastOrNull()
     var views: suspend () -> List<LibraryView> = { Fixtures.views }
     var playbackInfoDelay = Duration.ZERO
     var episodesDelay = Duration.ZERO
+    val episodeRequests = mutableListOf<EpisodeListing>()
+    val castRequests = mutableListOf<List<ItemId>>()
     var itemDelay = Duration.ZERO
     var searchDelay = Duration.ZERO
     var probeDelay: (baseUrl: String) -> Duration = { Duration.ZERO }
@@ -199,6 +205,7 @@ private class FakeServerConnection(
             Page(sorted.drop(query.startIndex).take(query.limit), sorted.size)
         }
         override suspend fun itemsInOrder(ids: List<ItemId>): Outcome<List<MediaItem>> = authed {
+            fake.castRequests += ids
             delay(fake.itemDelay)
             ids.mapNotNull { fake.items[it] }
         }
@@ -208,15 +215,28 @@ private class FakeServerConnection(
         }
         override suspend fun resume(limit: Int): Outcome<List<MediaItem>> = authed { fake.items.values.filter { it.userData?.resumePosition != null }.take(limit) }
         override suspend fun nextUp(limit: Int): Outcome<List<MediaItem>> = authed {
+            fake.nextUpRequests++
             if (fake.isNextUpFailing) fail(AppError.Network("fake next up"))
             fake.items.values.filterIsInstance<Episode>().filterNot { it.isPlayed }.sortedBy { it.indexNumber }.take(1)
         }
         override suspend fun latest(viewId: ItemId, limit: Int): Outcome<List<MediaItem>> = authed { fake.items.values.filter { fake.parents[it.id] == viewId }.take(limit) }
         override suspend fun seasons(seriesId: ItemId): Outcome<List<MediaItem>> = authed { fake.items.values.filterIsInstance<Season>().filter { fake.parents[it.id] == seriesId } }
-        override suspend fun episodes(seriesId: ItemId): Outcome<List<Episode>> = authed {
+        override suspend fun episodes(seriesId: ItemId, listing: EpisodeListing): Outcome<List<Episode>> = authed {
+            fake.episodeRequests += listing
             delay(fake.episodesDelay)
-            fake.items.values.filterIsInstance<Episode>().filter { it.seriesId == seriesId }
+            val episodes = fake.items.values.filterIsInstance<Episode>().filter { it.seriesId == seriesId }
                 .sortedWith(compareBy({ it.parentIndexNumber }, { it.indexNumber }))
+            when (listing) {
+                EpisodeListing.Full -> episodes
+                is EpisodeListing.Index -> episodes.mapIndexed { index, episode ->
+                    if (index < listing.previewSize) episode else episode.copy(overview = null, images = ImageSet())
+                }
+                is EpisodeListing.SeasonDetails -> episodes.filter { it.seasonId == listing.seasonId }.map { it.copy(userData = null) }
+            }
+        }
+        override suspend fun nextEpisode(seriesId: ItemId, currentId: ItemId) = episodes(seriesId).map { episodes ->
+            val index = episodes.indexOfFirst { it.id == currentId }
+            if (index < 0) null else episodes.getOrNull(index + 1)
         }
         override suspend fun similar(itemId: ItemId, limit: Int): Outcome<List<MediaItem>> = authed { fake.items.values.filter { it.id != itemId && it.kind == ItemKind.Movie }.take(limit) }
         override suspend fun search(term: String, limit: Int): Outcome<List<MediaItem>> = authed {

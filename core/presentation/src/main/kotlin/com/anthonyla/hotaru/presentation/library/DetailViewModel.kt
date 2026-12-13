@@ -2,6 +2,7 @@ package com.anthonyla.hotaru.presentation.library
 
 import com.anthonyla.hotaru.application.library.LoadItemDetail
 import com.anthonyla.hotaru.application.onFailure
+import com.anthonyla.hotaru.application.onSuccess
 import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.session.Connectivity
 import com.anthonyla.hotaru.application.userdata.SetFavorite
@@ -24,6 +25,7 @@ import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 
 data class DetailState(
     val itemId: ItemId,
@@ -42,7 +44,7 @@ data class DetailState(
 
     val childCards: List<MediaItem> get() = if (item is Series) emptyList() else children
 
-    val nextUp: Episode? get() = episodes.nextUp()
+    val nextUp: Episode? = episodes.nextUp()
     val summary: ItemSummary? get() = item?.let(ItemSummary::of)
     val isFavorite: Boolean get() = item?.isFavorite == true
     val isPlayed: Boolean get() = item?.isPlayed == true
@@ -80,7 +82,7 @@ sealed interface DetailIntent {
 class DetailViewModel(
     @Assisted scope: CoroutineScope,
     @Assisted itemId: ItemId,
-    loadDetail: LoadItemDetail,
+    private val loadDetail: LoadItemDetail,
     private val setFavorite: SetFavorite,
     private val setPlayed: SetPlayed,
     userDataEvents: UserDataEvents,
@@ -92,6 +94,9 @@ class DetailViewModel(
         fun create(scope: CoroutineScope, itemId: ItemId): DetailViewModel
     }
 
+    private val unloadedSeasons = mutableSetOf<ItemId>()
+    private var seasonLoad: Job? = null
+
     private val detail = loader(
         connectivity,
         onStart = { isSilent -> if (!isSilent) update { it.copy(isLoading = true, error = null) } },
@@ -99,11 +104,14 @@ class DetailViewModel(
             when (r) {
                 is Outcome.Success -> {
                     val d = r.value
+                    unloadedSeasons.clear()
+                    unloadedSeasons += d.unloadedSeasons
                     update { st ->
                         val loaded = st.copy(item = d.item, children = d.children, episodes = d.episodes, similar = d.similar, isLoading = false, error = null)
                         val kept = st.selectedSeasonId?.takeIf { id -> d.children.any { it.id == id } }
                         loaded.copy(selectedSeasonId = kept ?: loaded.nextUp?.seasonId ?: d.children.firstOrNull { it is Season }?.id)
                     }
+                    loadSelectedSeason()
                 }
                 is Outcome.Failure -> update { it.copy(isLoading = false, error = r.error.userMessage()) }
             }
@@ -113,13 +121,13 @@ class DetailViewModel(
     init {
         detail.load()
         launch {
-            userDataEvents.changes.collect { (id, data) ->
+            userDataEvents.changes.collect { changes ->
                 update { st ->
                     st.copy(
-                        item = st.item?.withUserData(id, data),
-                        children = st.children.withUserData(id, data),
-                        episodes = st.episodes.withUserData(id, data),
-                        similar = st.similar.withUserData(id, data),
+                        item = st.item?.withUserData(changes),
+                        children = st.children.withUserData(changes),
+                        episodes = st.episodes.withUserData(changes),
+                        similar = st.similar.withUserData(changes),
                     )
                 }
             }
@@ -134,9 +142,31 @@ class DetailViewModel(
             DetailIntent.ToggleFavorite -> item?.let { i -> val favorite = !current.isFavorite; changeUserData { setFavorite(i.id, favorite) } }
             DetailIntent.TogglePlayed -> item?.let { i -> val played = !current.isPlayed; changeUserData { setPlayed(i.id, played) } }
             is DetailIntent.OpenChild -> if (intent.item.isPlayable) play(intent.item, fromStart = false) else emit(ScreenEffect.OpenItem(intent.item.id))
-            is DetailIntent.SelectSeason -> update { it.copy(selectedSeasonId = intent.seasonId) }
+            is DetailIntent.SelectSeason -> {
+                if (current.selectedSeasonId == intent.seasonId && seasonLoad?.isActive == true) return
+                update { it.copy(selectedSeasonId = intent.seasonId) }
+                loadSelectedSeason()
+            }
             is DetailIntent.OpenSimilar -> emit(ScreenEffect.OpenItem(intent.item.id))
             DetailIntent.Retry -> detail.load()
+        }
+    }
+
+    private fun loadSelectedSeason() {
+        seasonLoad?.cancel()
+        val id = current.selectedSeasonId ?: return
+        if (id !in unloadedSeasons) return
+        seasonLoad = launch {
+            loadDetail.seasonDetails(current.itemId, id).onSuccess { episodes ->
+                val details = episodes.associateBy { it.id }
+                unloadedSeasons.remove(id)
+                update { state ->
+                    state.copy(episodes = state.episodes.map { episode ->
+                        val card = details[episode.id] ?: return@map episode
+                        episode.copy(overview = card.overview, images = card.images)
+                    })
+                }
+            }
         }
     }
 

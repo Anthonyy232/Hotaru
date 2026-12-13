@@ -1,6 +1,7 @@
 package com.anthonyla.hotaru.presentation
 
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
+import com.anthonyla.hotaru.application.ports.EpisodeListing
 import com.anthonyla.hotaru.application.ports.ServerEvent
 import com.anthonyla.hotaru.domain.Episode
 import com.anthonyla.hotaru.domain.GenericItem
@@ -10,6 +11,7 @@ import com.anthonyla.hotaru.domain.Movie
 import com.anthonyla.hotaru.domain.Season
 import com.anthonyla.hotaru.domain.Ticks
 import com.anthonyla.hotaru.domain.ticks
+import com.anthonyla.hotaru.domain.UserData
 import com.anthonyla.hotaru.presentation.library.DetailIntent
 import com.anthonyla.hotaru.presentation.library.EpisodeRowContent
 import com.anthonyla.hotaru.testing.ApplicationHarness
@@ -39,6 +41,7 @@ class DetailViewModelTest {
         val state = vm.state.value
         assertEquals(1, state.children.size)
         assertEquals(3, state.episodes.size)
+        assertEquals(listOf<EpisodeListing>(EpisodeListing.Full), h.fake.episodeRequests)
         assertEquals(Fixtures.episodes[1].id, state.nextUp?.id)
         assertTrue(state.canPlay)
         assertEquals("Play S01E02", state.playLabel)
@@ -47,6 +50,88 @@ class DetailViewModelTest {
         val play = assertIs<ScreenEffect.Play>(effects.single())
         assertEquals(Fixtures.episodes[1].id, play.item.id)
         assertEquals(Fixtures.episodes.map { it.id }, play.queue.map { it.id })
+    }
+
+    @Test
+    fun `a large series keeps its queue and watch updates while loading only visited seasons`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val series = Fixtures.signalLost.copy(seasonCount = 3, episodeCount = 99)
+        val seasons = listOf(Fixtures.season1, Season(ItemId("s2"), "Season 2"), Season(ItemId("s3"), "Specials"))
+        h.fake.items[series.id] = series
+        for (season in seasons) {
+            h.fake.items[season.id] = season
+            h.fake.parents[season.id] = series.id
+        }
+        val extra = List(96) { i ->
+            val special = i == 0
+            Episode(
+                ItemId("more-$i"), "Episode $i", overview = "Story $i", indexNumber = i,
+                parentIndexNumber = if (special) 0 else 2, seriesId = series.id, seasonId = if (special) seasons[2].id else seasons[1].id,
+            )
+        }
+        extra.forEach { h.fake.items[it.id] = it }
+        h.fake.episodesDelay = 1.seconds
+        h.signedIn()
+        val vm = detailViewModel(h, series.id)
+        runCurrent()
+        advanceTimeBy(1.seconds); runCurrent()
+        assertEquals(99, vm.state.value.episodes.size)
+        assertEquals(Fixtures.episodes[1].id, vm.state.value.playTarget?.id)
+        assertEquals(listOf(EpisodeListing.Index(), EpisodeListing.SeasonDetails(seasons.first().id)), h.fake.episodeRequests)
+
+        vm.onIntent(DetailIntent.SelectSeason(seasons[1].id))
+        runCurrent()
+        vm.onIntent(DetailIntent.SelectSeason(seasons[1].id))
+        runCurrent()
+        assertEquals(3, h.fake.episodeRequests.size)
+        h.setPlayed(extra[1].id, true)
+        runCurrent()
+        assertNull(vm.state.value.listedEpisodes.first().overview)
+        advanceTimeBy(1.seconds); runCurrent()
+        assertEquals("Story 1", vm.state.value.listedEpisodes.first().overview)
+        assertTrue(vm.state.value.listedEpisodes.first().isPlayed)
+        assertNull(vm.state.value.episodes.first { it.id == extra[0].id }.overview)
+        val effects = effectsOf(vm)
+        vm.onIntent(DetailIntent.Play)
+        val queue = assertIs<ScreenEffect.Play>(effects.single()).queue
+        assertEquals(99, queue.size)
+        assertEquals(extra[0].id, queue.first().id)
+        assertEquals(extra.last().id, queue.last().id)
+
+        vm.onIntent(DetailIntent.SelectSeason(seasons[0].id))
+        advanceTimeBy(1.seconds); runCurrent()
+        vm.onIntent(DetailIntent.SelectSeason(seasons[1].id))
+        runCurrent()
+        assertEquals("Story 1", vm.state.value.listedEpisodes.first().overview)
+        assertEquals(4, h.fake.episodeRequests.size)
+    }
+
+    @Test
+    fun `a new series arrives with the first season complete and requests no extra details until needed`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val series = Fixtures.signalLost.copy(seasonCount = 2, episodeCount = 63, userData = UserData(unplayedItemCount = 62))
+        val season2 = Season(ItemId("s2"), "Season 2")
+        h.fake.items[series.id] = series
+        h.fake.items[season2.id] = season2
+        h.fake.parents[season2.id] = series.id
+        repeat(60) { n ->
+            val id = ItemId("s2-$n")
+            h.fake.items[id] = Episode(id, "Episode $n", overview = "Part $n", seriesId = series.id,
+                seasonId = season2.id, parentIndexNumber = 2, indexNumber = n + 1)
+        }
+        h.signedIn()
+        val vm = detailViewModel(h, series.id)
+        runCurrent()
+        assertEquals(listOf<EpisodeListing>(EpisodeListing.Index(20)), h.fake.episodeRequests)
+        assertEquals(Fixtures.episodes, vm.state.value.listedEpisodes)
+        assertEquals(63, vm.state.value.episodes.size)
+        assertNull(vm.state.value.episodes.last().overview)
+
+        vm.onIntent(DetailIntent.SelectSeason(season2.id))
+        runCurrent()
+        assertEquals(EpisodeListing.SeasonDetails(season2.id), h.fake.episodeRequests.last())
+        assertEquals("Part 59", vm.state.value.listedEpisodes.last().overview)
+        assertEquals(60, vm.state.value.listedEpisodes.size)
     }
 
     @Test

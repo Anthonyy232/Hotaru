@@ -2,6 +2,7 @@ package com.anthonyla.hotaru.infra.persistence
 
 import android.content.Context
 import androidx.room3.Room
+import androidx.room3.RoomDatabase
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.BindingContainer
 import dev.zacsweers.metro.ContributesTo
@@ -13,7 +14,10 @@ import jakarta.inject.Singleton
 object DatabaseBindings {
     @Provides
     @Singleton
-    fun database(context: Context): HotaruDatabase = openDatabase(Room.databaseBuilder<HotaruDatabase>(context, "hotaru.db"))
+    fun database(context: Context): HotaruDatabase =
+        Room.databaseBuilder<HotaruDatabase>(context, "hotaru.db")
+            .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
+            .build()
 
     @Provides fun servers(db: HotaruDatabase): ServerDao = db.servers()
     @Provides fun accounts(db: HotaruDatabase): AccountDao = db.accounts()

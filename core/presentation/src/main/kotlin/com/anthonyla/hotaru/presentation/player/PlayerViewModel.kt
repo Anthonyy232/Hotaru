@@ -3,13 +3,13 @@ package com.anthonyla.hotaru.presentation.player
 import com.anthonyla.hotaru.application.AppError
 import com.anthonyla.hotaru.application.onFailure
 import com.anthonyla.hotaru.application.playback.PlaybackCoordinator
-import com.anthonyla.hotaru.application.playback.PlaybackExtras
 import com.anthonyla.hotaru.application.playback.PickableStreams
 import com.anthonyla.hotaru.application.playback.PlayableTracks
 import com.anthonyla.hotaru.application.playback.PlaySession
 import com.anthonyla.hotaru.application.playback.TrackSelection
 import com.anthonyla.hotaru.application.playback.UpNext
 import com.anthonyla.hotaru.application.playback.seekBy
+import com.anthonyla.hotaru.application.ports.ItemTimeline
 import com.anthonyla.hotaru.application.ports.PlaybackFailure
 import com.anthonyla.hotaru.application.ports.PlayerState
 import com.anthonyla.hotaru.application.ports.ScreenPlacement
@@ -32,6 +32,7 @@ import com.anthonyla.hotaru.presentation.ViewModel
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
@@ -40,6 +41,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -60,7 +62,7 @@ data class PlayerUiState(
     val pickable: PickableStreams = PickableStreams(),
     val selectedTracks: TrackSelection? = null,
     val showControls: Boolean = true,
-    val extras: PlaybackExtras = PlaybackExtras(),
+    val timeline: ItemTimeline = ItemTimeline(),
     val activeSegment: MediaSegment? = null,
     val stage: StageState,
     val showTrackPicker: Boolean = false,
@@ -89,12 +91,12 @@ data class PlayerUiState(
     val remainingText: String get() = duration?.let { "-" + DisplayTitles.clock(it - shownPosition) } ?: ""
     val progress: Float get() = fraction(shownPosition)
     val bufferedFraction: Float get() = fraction(buffered)
-    val chapterFractions: List<Float> get() = if (duration == null) emptyList() else extras.chapters.map { fraction(it.start) }
+    val chapterFractions: List<Float> get() = if (duration == null) emptyList() else timeline.chapters.map { fraction(it.start) }
 
     private val previewPosition: Ticks? get() = scrubPosition ?: hoverPosition
     val previewFraction: Float? get() = previewPosition?.let(::fraction)
-    val previewLabel: String? get() = previewPosition?.let { pos -> listOfNotNull(extras.chapters.lastOrNull { it.start <= pos }?.name, DisplayTitles.clock(pos)).joinToString(" · ") }
-    val previewThumbnail: TrickplayThumbnail? get() = previewPosition?.let { extras.trickplay?.thumbnailAt(it) }
+    val previewLabel: String? get() = previewPosition?.let { pos -> listOfNotNull(timeline.chapters.lastOrNull { it.start <= pos }?.name, DisplayTitles.clock(pos)).joinToString(" · ") }
+    val previewThumbnail: TrickplayThumbnail? get() = previewPosition?.let { timeline.trickplay?.thumbnailAt(it) }
     val skipSegmentLabel: String? get() = activeSegment?.let { "Skip " + segmentName(it.kind) }
 
     val upNextTitle: String? get() = upNext?.item?.let { item -> (item as? Episode)?.let(DisplayTitles::episodeTitle) ?: item.name }
@@ -227,7 +229,7 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    private suspend fun bind(session: PlaySession) {
+    private suspend fun bind(session: PlaySession) = coroutineScope {
         update {
             it.copy(
                 plan = session.plan,
@@ -241,19 +243,26 @@ class PlayerViewModel @Inject constructor(
         }
         restartHideWait()
         val p = session.player
-        val snapshots = combine(p.state, p.position, p.duration, p.buffered, session.tracks, ::Snapshot)
-        combine(snapshots, session.pickable, session.extras, session.activeSegment, session.selection) { snap, pickable, extras, seg, selection ->
+        launch {
+            state.map { it.showControls }.distinctUntilChanged().collectLatest { shown ->
+                if (shown) p.progress.collect { progress ->
+                    update { it.copy(position = progress.position, buffered = progress.buffered) }
+                }
+            }
+        }
+        val snapshots = combine(p.state, p.duration, session.tracks, ::Snapshot)
+        combine(snapshots, session.pickable, session.timeline, session.activeSegment, session.selection) { snap, pickable, timeline, seg, selection ->
             update {
                 val isNewlyStopped = (snap.state is PlayerState.Error || snap.state is PlayerState.Ended) && snap.state != it.playerState
                 it.copy(
-                    playerState = snap.state, position = snap.position, duration = snap.duration, buffered = snap.buffered, tracks = snap.tracks,
-                    pickable = pickable, selectedTracks = selection, extras = extras, activeSegment = seg, showControls = it.showControls || isNewlyStopped,
+                    playerState = snap.state, duration = snap.duration, tracks = snap.tracks,
+                    pickable = pickable, selectedTracks = selection, timeline = timeline, activeSegment = seg, showControls = it.showControls || isNewlyStopped,
                 )
             }
         }.collect()
     }
 
-    private data class Snapshot(val state: PlayerState, val position: Ticks, val duration: Ticks?, val buffered: Ticks, val tracks: PlayableTracks)
+    private data class Snapshot(val state: PlayerState, val duration: Ticks?, val tracks: PlayableTracks)
 
     override fun onIntent(intent: PlayerIntent) {
         val session = playback.current.value

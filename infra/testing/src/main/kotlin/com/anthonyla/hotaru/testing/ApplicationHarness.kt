@@ -46,7 +46,7 @@ class ApplicationHarness(scope: CoroutineScope) {
     val stage = Stage(settings, scope)
     val presence = ViewerPresence(scope).apply { windowShown(true) }
 
-    val sessions = SessionManager(connections, servers, accounts, secure, cache, clock, NoopLogger)
+    val sessions = SessionManager(connections, servers, accounts, settings, secure, cache, clock, NoopLogger)
     val userDataEvents = UserDataEvents(cache, sessions)
     val signIn = SignInWithPassword(sessions, connections)
     val quickConnect = SignInWithQuickConnect(sessions, connections)

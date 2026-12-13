@@ -20,7 +20,9 @@ import jakarta.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -65,13 +67,21 @@ class RealtimeCoordinator @Inject constructor(
         val realtime = active.connection.realtime
         var announcing: Job? = null
 
-        realtime.events.onCompletion { connectivity.disconnected(active) }.collect { event ->
+        val refreshes = Channel<Unit>(Channel.CONFLATED)
+        launch {
+            for (refresh in refreshes) {
+                libraryViews.libraryChanged(active)
+                _notices.emit(RealtimeNotice.LibraryChanged)
+                delay(1.seconds)
+            }
+        }
+
+        realtime.events.onCompletion { refreshes.close(); connectivity.disconnected(active) }.collect { event ->
             when (event) {
                 is ServerEvent.UserDataChanged -> userDataEvents.publish(active, event.changes)
                 is ServerEvent.LibraryChanged -> {
                     cache.invalidate(active.server.id, event.ids)
-                    libraryViews.libraryChanged(active)
-                    _notices.emit(RealtimeNotice.LibraryChanged)
+                    refreshes.trySend(Unit)
                 }
                 is ServerEvent.Play -> playback.play(event.itemIds, event.startIndex ?: 0) {
                     PlaybackRequest(item = it, startAt = event.startAt, audioStreamIndex = event.audioStreamIndex, subtitles = event.subtitles)

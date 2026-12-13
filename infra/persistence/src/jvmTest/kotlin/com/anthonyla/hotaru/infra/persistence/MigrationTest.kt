@@ -44,7 +44,7 @@ class MigrationTest {
                     ),
                     RoomAccountStore(db.accounts()).observeAll().first(),
                 )
-                val settings = RoomSettingsStore(db.preferences()).settings.value
+                val settings = RoomSettingsStore(db.preferences()).load()
                 assertTrue(settings.isAutoplayEnabled)
                 assertEquals(6.5f, settings.cinemaScreenWidthMeters)
             } finally {

@@ -13,7 +13,6 @@ import androidx.room3.RoomDatabase
 import androidx.room3.RoomDatabaseConstructor
 import androidx.room3.Upsert
 import androidx.room3.migration.AutoMigrationSpec
-import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "server")
@@ -80,8 +79,3 @@ abstract class HotaruDatabase : RoomDatabase() {
 expect object HotaruDatabaseConstructor : RoomDatabaseConstructor<HotaruDatabase> {
     override fun initialize(): HotaruDatabase
 }
-
-fun openDatabase(builder: RoomDatabase.Builder<HotaruDatabase>): HotaruDatabase =
-    builder
-        .setDriver(BundledSQLiteDriver())
-        .build()

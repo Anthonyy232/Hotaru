@@ -6,13 +6,16 @@ import com.anthonyla.hotaru.application.ports.PlaystateCommand
 import com.anthonyla.hotaru.application.ports.RealtimeGateway
 import com.anthonyla.hotaru.application.ports.ServerEvent
 import com.anthonyla.hotaru.application.ports.VolumeCommand
+import com.anthonyla.hotaru.domain.ItemId
 import com.anthonyla.hotaru.domain.Ticks
 import com.anthonyla.hotaru.infra.jellyfin.Mappers.itemId
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.merge
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.sessionApi
 import org.jellyfin.sdk.api.sockets.SocketApiState
@@ -21,12 +24,13 @@ import org.jellyfin.sdk.model.api.ClientCapabilitiesDto
 import org.jellyfin.sdk.model.api.GeneralCommandMessage
 import org.jellyfin.sdk.model.api.LibraryChangedMessage
 import org.jellyfin.sdk.model.api.MediaType
+import org.jellyfin.sdk.model.api.OutboundWebSocketMessage
 import org.jellyfin.sdk.model.api.PlayMessage
 import org.jellyfin.sdk.model.api.PlaystateMessage
 import org.jellyfin.sdk.model.api.ServerRestartingMessage
 import org.jellyfin.sdk.model.api.ServerShuttingDownMessage
 import org.jellyfin.sdk.model.api.UserDataChangedMessage
-import org.jellyfin.sdk.model.serializer.toUUIDOrNull
+import kotlin.uuid.Uuid
 import org.jellyfin.sdk.model.api.GeneralCommandType as SdkGeneralCommandType
 import org.jellyfin.sdk.model.api.PlayCommand as SdkPlayCommand
 import org.jellyfin.sdk.model.api.PlaystateCommand as SdkPlaystateCommand
@@ -44,50 +48,55 @@ internal val GENERAL_COMMANDS: Map<SdkGeneralCommandType, (Map<String, String>) 
 )
 
 // Jellyfin writes these ids without dashes; every other ItemId has them. One that doesn't parse is dropped alone.
-internal fun libraryChanged(m: LibraryChangedMessage): ServerEvent? {
+private fun libraryChanged(m: LibraryChangedMessage): ServerEvent? {
     val d = m.data ?: return null
-    return ServerEvent.LibraryChanged((d.itemsAdded + d.itemsRemoved + d.itemsUpdated + d.foldersAddedTo + d.foldersRemovedFrom).mapNotNullTo(HashSet()) { it.toUUIDOrNull()?.itemId() })
+    val ids = HashSet<ItemId>()
+    for (changes in listOf(d.itemsAdded, d.itemsRemoved, d.itemsUpdated, d.foldersAddedTo, d.foldersRemovedFrom)) {
+        changes.mapNotNullTo(ids) { id -> Uuid.parseOrNull(id)?.let { ItemId(it.toString()) } }
+    }
+    return ServerEvent.LibraryChanged(ids)
+}
+
+internal fun serverEvent(m: OutboundWebSocketMessage): ServerEvent? = when (m) {
+    is UserDataChangedMessage -> m.data?.let { data ->
+        ServerEvent.UserDataChanged(data.userDataList.associateBy({ it.itemId.itemId() }, Mappers::userData))
+    }
+    is LibraryChangedMessage -> libraryChanged(m)
+    is PlayMessage -> m.data?.takeIf { it.playCommand == SdkPlayCommand.PLAY_NOW }?.let { r ->
+        ServerEvent.Play(
+            itemIds = r.itemIds.orEmpty().map { it.itemId() },
+            startAt = r.startPositionTicks?.let(::Ticks), startIndex = r.startIndex,
+            audioStreamIndex = r.audioStreamIndex, subtitles = Mappers.subtitleChoice(r.subtitleStreamIndex),
+        )
+    }
+    is PlaystateMessage -> m.data?.let { r ->
+        ServerEvent.Playstate(
+            command = when (r.command) {
+                SdkPlaystateCommand.STOP -> PlaystateCommand.Stop
+                SdkPlaystateCommand.PAUSE -> PlaystateCommand.Pause
+                SdkPlaystateCommand.UNPAUSE -> PlaystateCommand.Unpause
+                SdkPlaystateCommand.NEXT_TRACK -> PlaystateCommand.NextTrack
+                SdkPlaystateCommand.PREVIOUS_TRACK -> PlaystateCommand.PreviousTrack
+                SdkPlaystateCommand.SEEK -> PlaystateCommand.Seek
+                SdkPlaystateCommand.REWIND -> PlaystateCommand.Rewind
+                SdkPlaystateCommand.FAST_FORWARD -> PlaystateCommand.FastForward
+                SdkPlaystateCommand.PLAY_PAUSE -> PlaystateCommand.PlayPause
+            },
+            seekTo = r.seekPositionTicks?.let(::Ticks),
+        )
+    }
+    is GeneralCommandMessage -> m.data?.let { GENERAL_COMMANDS[it.name]?.invoke(it.arguments) }
+    is ServerRestartingMessage, is ServerShuttingDownMessage -> ServerEvent.ServerStopping
+    else -> null
 }
 
 /** The SDK socket connects while subscriptions exist, answers ForceKeepAlive and reconnects on credential changes. */
 internal class JellyfinRealtimeGateway(private val api: ApiClient, private val logger: Logger) : RealtimeGateway {
 
     override val events: Flow<ServerEvent> = merge(
-        api.webSocket.subscribe<UserDataChangedMessage>().mapNotNull { m ->
-            val data = m.data ?: return@mapNotNull null
-            ServerEvent.UserDataChanged(data.userDataList.associate { it.itemId.itemId() to Mappers.userData(it) })
-        },
-        api.webSocket.subscribe<LibraryChangedMessage>().mapNotNull(::libraryChanged),
-        api.webSocket.subscribe<PlayMessage>().mapNotNull { m ->
-            val r = m.data?.takeIf { it.playCommand == SdkPlayCommand.PLAY_NOW } ?: return@mapNotNull null
-            ServerEvent.Play(
-                itemIds = r.itemIds.orEmpty().map { it.itemId() },
-                startAt = r.startPositionTicks?.let(::Ticks), startIndex = r.startIndex,
-                audioStreamIndex = r.audioStreamIndex, subtitles = Mappers.subtitleChoice(r.subtitleStreamIndex),
-            )
-        },
-        api.webSocket.subscribe<PlaystateMessage>().mapNotNull { m ->
-            val r = m.data ?: return@mapNotNull null
-            ServerEvent.Playstate(
-                command = when (r.command) {
-                    SdkPlaystateCommand.STOP -> PlaystateCommand.Stop
-                    SdkPlaystateCommand.PAUSE -> PlaystateCommand.Pause
-                    SdkPlaystateCommand.UNPAUSE -> PlaystateCommand.Unpause
-                    SdkPlaystateCommand.NEXT_TRACK -> PlaystateCommand.NextTrack
-                    SdkPlaystateCommand.PREVIOUS_TRACK -> PlaystateCommand.PreviousTrack
-                    SdkPlaystateCommand.SEEK -> PlaystateCommand.Seek
-                    SdkPlaystateCommand.REWIND -> PlaystateCommand.Rewind
-                    SdkPlaystateCommand.FAST_FORWARD -> PlaystateCommand.FastForward
-                    SdkPlaystateCommand.PLAY_PAUSE -> PlaystateCommand.PlayPause
-                },
-                seekTo = r.seekPositionTicks?.let(::Ticks),
-            )
-        },
-        api.webSocket.subscribe<GeneralCommandMessage>().mapNotNull { m -> m.data?.let { c -> GENERAL_COMMANDS[c.name]?.invoke(c.arguments) } },
-        api.webSocket.subscribe<ServerRestartingMessage>().map { ServerEvent.ServerStopping },
-        api.webSocket.subscribe<ServerShuttingDownMessage>().map { ServerEvent.ServerStopping },
+        api.webSocket.subscribe<OutboundWebSocketMessage>().mapNotNull(::serverEvent),
         api.webSocket.state.map { ServerEvent.Connection(it is SocketApiState.Connected) },
-    ).catch { e -> logger.warn(TAG, { "socket stream failed: ${e.message}" }, e) }
+    ).flowOn(Dispatchers.Default).catch { e -> logger.warn(TAG, { "socket stream failed: ${e.message}" }, e) }
 
     override suspend fun postCapabilities(): Outcome<Unit> = sdk {
         api.sessionApi.postFullCapabilities(

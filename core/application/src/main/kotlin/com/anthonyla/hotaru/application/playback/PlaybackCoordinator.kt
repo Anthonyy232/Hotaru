@@ -21,7 +21,6 @@ import com.anthonyla.hotaru.application.success
 import com.anthonyla.hotaru.application.userdata.UserDataEvents
 import com.anthonyla.hotaru.domain.Episode
 import com.anthonyla.hotaru.domain.ItemId
-import com.anthonyla.hotaru.domain.itemAfter
 import com.anthonyla.hotaru.domain.MediaItem
 import com.anthonyla.hotaru.domain.PlaybackPlan
 import com.anthonyla.hotaru.domain.SubtitleChoice
@@ -55,6 +54,7 @@ import kotlin.time.Duration.Companion.seconds
 private val UP_NEXT_COUNTDOWN = 10.seconds
 private val COUNTDOWN_STEP = 1.seconds
 private const val UNATTENDED_AUTOPLAYS_BEFORE_ASKING = 3
+private const val CAST_PAGE_SIZE = 20
 
 sealed interface UpNext {
     val item: MediaItem
@@ -109,6 +109,7 @@ class PlaybackCoordinator @Inject constructor(
     private var subtitleLift = 0f
 
     private val remaining = ArrayDeque<MediaItem>()
+    private var pendingCastIds = emptyList<ItemId>()
     private var endWatch: Job? = null
     private val jobs = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
 
@@ -139,9 +140,10 @@ class PlaybackCoordinator @Inject constructor(
         if (itemIds.isEmpty()) return
         val ids = itemIds.drop(startIndex.coerceIn(0, itemIds.lastIndex))
         launchNew(StartCause.Remote) { active ->
-            active.connection.library.itemsInOrder(ids).flatMap { queue ->
+            val page = ids.take(CAST_PAGE_SIZE)
+            active.connection.library.itemsInOrder(page).flatMap { queue ->
                 val first = queue.firstOrNull()?.takeIf { it.id == ids.first() } ?: return@flatMap AppError.NotFound.failure()
-                playNew(active, request(first), queue)
+                playNew(active, request(first), queue, ids.subList(page.size, ids.size))
             }
         }
     }
@@ -154,10 +156,16 @@ class PlaybackCoordinator @Inject constructor(
         sessions.withSession { start(it) }.onFailure { _failures.tryEmit(PlayFailure(cause, it)) }
     }
 
-    private suspend fun StartScope.playNew(active: ActiveSession, request: PlaybackRequest, queue: List<MediaItem>): Outcome<PlaySession> {
+    private suspend fun StartScope.playNew(
+        active: ActiveSession,
+        request: PlaybackRequest,
+        queue: List<MediaItem>,
+        castIds: List<ItemId> = emptyList(),
+    ): Outcome<PlaySession> {
         unattendedAutoplays = 0
         show(request.item)
         return prepare(active, request).flatMap { plan ->
+            pendingCastIds = castIds
             remaining.clear()
             remaining.addAll(queue.asSequence().dropWhile { it.id != request.item.id }.drop(1))
             stopCurrent()
@@ -309,7 +317,7 @@ class PlaybackCoordinator @Inject constructor(
     private suspend fun restart(
         session: PlaySession,
         selection: TrackSelection,
-        startAt: Ticks = session.player.position.value,
+        startAt: Ticks = session.player.currentPosition,
         isFlat: Boolean = session.plan.isFlat,
     ): Outcome<Unit> = whileStarting {
         val plan = session.plan
@@ -395,9 +403,17 @@ class PlaybackCoordinator @Inject constructor(
     }
 
     private suspend fun itemAfter(owner: ActiveSession, item: MediaItem): Outcome<MediaItem?> {
+        while (remaining.isEmpty() && pendingCastIds.isNotEmpty()) {
+            val page = pendingCastIds.take(CAST_PAGE_SIZE)
+            when (val result = owner.connection.library.itemsInOrder(page)) {
+                is Outcome.Failure -> return result
+                is Outcome.Success -> remaining.addAll(result.value)
+            }
+            pendingCastIds = pendingCastIds.subList(page.size, pendingCastIds.size)
+        }
         remaining.firstOrNull()?.let { return it.success() }
         val seriesId = (item as? Episode)?.seriesId ?: return null.success()
-        return owner.connection.library.episodes(seriesId).map { it.itemAfter(item.id) }
+        return owner.connection.library.nextEpisode(seriesId, item.id)
     }
 
     suspend fun setImmersive(immersive: Boolean): Outcome<Unit> = mutex.withLock {
@@ -420,6 +436,7 @@ class PlaybackCoordinator @Inject constructor(
     private fun close() {
         stopCurrent()
         remaining.clear()
+        pendingCastIds = emptyList()
         stage.close()
         isHeldAway = false
     }

@@ -9,6 +9,7 @@ import com.anthonyla.hotaru.domain.ServerVersion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +27,7 @@ abstract class ViewModel<State, Intent>(initial: State, private val scope: Corou
     val effects: SharedFlow<ScreenEffect> = _effects.asSharedFlow()
 
     protected val current: State get() = _state.value
+    protected val isShown: Flow<Boolean> get() = scope.coroutineContext[Shown]?.isShown ?: flowOf(true)
 
     protected fun update(transform: (State) -> State) = _state.update(transform)
     protected fun emit(effect: ScreenEffect) { _effects.tryEmit(effect) }
@@ -36,10 +38,11 @@ abstract class ViewModel<State, Intent>(initial: State, private val scope: Corou
     protected fun <T> loader(
         connectivity: Connectivity,
         reloadsStale: Boolean = true,
+        isShown: Flow<Boolean> = this.isShown,
         onStart: (isSilent: Boolean) -> Unit,
         onResult: (Outcome<T>) -> Unit,
         request: suspend () -> Outcome<T>,
-    ): Loader<T> = Loader(scope, connectivity, reloadsStale, scope.coroutineContext[Shown]?.isShown ?: flowOf(true), onStart, onResult, request)
+    ): Loader<T> = Loader(scope, connectivity, reloadsStale, isShown, onStart, onResult, request)
 
     abstract fun onIntent(intent: Intent)
 }

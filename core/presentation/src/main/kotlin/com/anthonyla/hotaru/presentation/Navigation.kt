@@ -124,8 +124,8 @@ class BackStack(private val scope: CoroutineScope, initial: Route) {
     private fun set(nav: NavState) {
         val left = state.value.entries - nav.entries
         _state.value = nav
-        val shown = nav.stack.toSet()
-        nav.entries.forEach { it.isShown.value = it in shown }
+        val shown = nav.stack.last()
+        nav.entries.forEach { it.isShown.value = it === shown }
         left.forEach { it.scope.cancel() }
     }
 }

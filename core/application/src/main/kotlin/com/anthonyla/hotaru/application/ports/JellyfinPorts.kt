@@ -67,6 +67,12 @@ data class ItemQuery(
 
 data class Page<T>(val items: List<T>, val totalCount: Int)
 
+sealed interface EpisodeListing {
+    data object Full : EpisodeListing
+    data class Index(val previewSize: Int = 0) : EpisodeListing
+    data class SeasonDetails(val seasonId: ItemId) : EpisodeListing
+}
+
 interface LibraryGateway {
     suspend fun views(): Outcome<List<LibraryView>>
     suspend fun items(query: ItemQuery): Outcome<Page<MediaItem>>
@@ -76,7 +82,8 @@ interface LibraryGateway {
     suspend fun nextUp(limit: Int): Outcome<List<MediaItem>>
     suspend fun latest(viewId: ItemId, limit: Int): Outcome<List<MediaItem>>
     suspend fun seasons(seriesId: ItemId): Outcome<List<MediaItem>>
-    suspend fun episodes(seriesId: ItemId): Outcome<List<Episode>>
+    suspend fun episodes(seriesId: ItemId, listing: EpisodeListing = EpisodeListing.Full): Outcome<List<Episode>>
+    suspend fun nextEpisode(seriesId: ItemId, currentId: ItemId): Outcome<Episode?>
     suspend fun similar(itemId: ItemId, limit: Int): Outcome<List<MediaItem>>
     suspend fun search(term: String, limit: Int): Outcome<List<MediaItem>>
 }
@@ -117,7 +124,7 @@ data class PlaybackReport(
     val method: PlayMethod,
 )
 
-data class ItemTimeline(val chapters: List<Chapter>, val trickplay: Trickplay?)
+data class ItemTimeline(val chapters: List<Chapter> = emptyList(), val trickplay: Trickplay? = null)
 
 interface PlaybackGateway {
     suspend fun playbackInfo(request: PlaybackInfoRequest): Outcome<PlaybackInfoResult>

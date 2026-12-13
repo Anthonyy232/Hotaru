@@ -8,6 +8,9 @@ import com.anthonyla.hotaru.domain.DeviceId
 import com.anthonyla.hotaru.domain.Server
 import com.anthonyla.hotaru.domain.ServerId
 import com.anthonyla.hotaru.domain.UserId
+import kotlinx.coroutines.async
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -61,10 +64,36 @@ class RoomStoresTest {
     }
 
     @Test
+    fun `settings load once after construction and the first edit waits for saved values`() = runTest {
+        var reads = 0
+        var writes = 0
+        lateinit var saved: CompletableDeferred<String>
+        val store = RoomSettingsStore(object : PreferenceDao {
+            override suspend fun get(key: String): String {
+                reads++
+                return saved.await()
+            }
+
+            override suspend fun put(entity: PreferenceEntity) { writes++ }
+        })
+        assertEquals(0, reads)
+        saved = CompletableDeferred()
+        val load = async(start = CoroutineStart.UNDISPATCHED) { store.load() }
+        val edit = async(start = CoroutineStart.UNDISPATCHED) { store.update { it.copy(cinemaScreenWidthMeters = 6.5f) } }
+        assertEquals(0, writes)
+        saved.complete("""{"isAutoplayEnabled":false}""")
+        assertEquals(Settings(isAutoplayEnabled = false), load.await())
+        edit.await()
+        assertEquals(Settings(isAutoplayEnabled = false, cinemaScreenWidthMeters = 6.5f), store.load())
+        assertEquals(1, reads)
+        assertEquals(1, writes)
+    }
+
+    @Test
     fun `settings persist across store instances`() = runTest {
         val db = inMemory()
         RoomSettingsStore(db.preferences()).update { it.copy(audioMode = AudioMode.ServerStereoAac, cinemaScreenWidthMeters = 6.5f) }
-        val settings = RoomSettingsStore(db.preferences()).settings.value
+        val settings = RoomSettingsStore(db.preferences()).load()
         assertEquals(AudioMode.ServerStereoAac, settings.audioMode)
         assertEquals(6.5f, settings.cinemaScreenWidthMeters)
         db.close()
@@ -75,7 +104,7 @@ class RoomStoresTest {
         val db = inMemory()
         db.preferences().put(PreferenceEntity("settings", """{"audioMode":"Removed","isAutoplayEnabled":false,"cinemaScreenWidthMeters":6.5,"removedField":1}"""))
 
-        val settings = RoomSettingsStore(db.preferences()).settings.value
+        val settings = RoomSettingsStore(db.preferences()).load()
 
         assertEquals(Settings(isAutoplayEnabled = false, cinemaScreenWidthMeters = 6.5f), settings)
         db.close()
@@ -87,10 +116,10 @@ class RoomStoresTest {
         for (row in listOf("""{"isAutoplayEnabled":fa""", """{"isAutoplayEnabled":"yes","cinemaScreenWidthMeters":6.5}""")) {
             db.preferences().put(PreferenceEntity("settings", row))
             val store = RoomSettingsStore(db.preferences())
-            assertEquals(Settings(), store.settings.value)
+            assertEquals(Settings(), store.load())
 
             store.update { it.copy(isAutoplayEnabled = false) }
-            assertEquals(Settings(isAutoplayEnabled = false), RoomSettingsStore(db.preferences()).settings.value)
+            assertEquals(Settings(isAutoplayEnabled = false), RoomSettingsStore(db.preferences()).load())
         }
         db.close()
     }

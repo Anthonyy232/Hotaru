@@ -53,14 +53,14 @@ class RealtimeTest {
         runCurrent()
         val aurora = Fixtures.auroraDrift
         h.cacheDetail(aurora.id)
-        var published: Pair<ItemId, UserData>? = null
+        var published: Map<ItemId, UserData>? = null
         launch { published = h.userDataEvents.changes.first() }
         runCurrent()
 
         h.fake.events.emit(ServerEvent.UserDataChanged(mapOf(aurora.id to UserData(isFavorite = true))))
         runCurrent()
 
-        assertEquals(aurora.id to UserData(isFavorite = true), published)
+        assertEquals(mapOf(aurora.id to UserData(isFavorite = true)), published)
         assertNull(h.cache.get(server.id, h.active.account.userId, aurora.id))
     }
 
@@ -75,6 +75,27 @@ class RealtimeTest {
         runCurrent()
 
         assertNull(h.cache.get(server.id, h.active.account.userId, Fixtures.auroraDrift.id))
+    }
+
+    @Test
+    fun `a burst refreshes immediately and once more with the latest library`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.signedIn()
+        runCurrent()
+        var fetches = 0
+        h.fake.views = { fetches++; Fixtures.views }
+        h.fake.events.emit(ServerEvent.LibraryChanged(emptySet()))
+        runCurrent()
+        assertEquals(1, fetches)
+        h.cacheDetail(Fixtures.season1.id)
+        repeat(99) {
+            h.fake.events.emit(ServerEvent.LibraryChanged(setOf(Fixtures.season1.id)))
+            advanceTimeBy(5)
+        }
+        assertNull(h.cache.get(server.id, h.active.account.userId, Fixtures.season1.id))
+        assertEquals(1, fetches)
+        advanceTimeBy(2000)
+        assertEquals(2, fetches)
     }
 
     @Test
@@ -170,6 +191,40 @@ class RealtimeTest {
                 assertEquals(expected, h.playing())
             }
         }
+    }
+
+    @Test
+    fun `a long cast resolves one page at a time and retries missing pages without losing its place`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        runCurrent()
+        val a = Fixtures.auroraDrift.id
+        val b = Fixtures.neonTide.id
+        val ids = listOf(a) + List(40) { ItemId("gone-$it") } + listOf(b, b) + List(200) { a }
+        h.fake.events.emit(ServerEvent.Play(ids, null, 0, null, SubtitleChoice.Default))
+        runCurrent()
+        assertEquals(a, h.playing())
+        assertEquals(listOf(ids.take(20)), h.fake.castRequests)
+
+        h.fake.isOffline = true
+        h.playback.next()
+        runCurrent()
+        assertEquals(a, h.playing())
+        h.fake.isOffline = false
+        h.playback.next()
+        runCurrent()
+        assertEquals(b, h.playing())
+        assertEquals(ids.take(60).chunked(20), h.fake.castRequests)
+        h.playback.next()
+        runCurrent()
+        assertEquals(b, h.playing())
+        assertEquals(3, h.fake.castRequests.size)
+
+        h.play(PlaybackRequest(Fixtures.glassOrbit3D))
+        h.playback.next()
+        runCurrent()
+        assertEquals(Fixtures.glassOrbit3D.id, h.playing())
+        assertEquals(3, h.fake.castRequests.size)
     }
 
     @Test

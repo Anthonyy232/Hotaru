@@ -34,6 +34,7 @@ class TokenStorageTest {
                 FakeServerConnectionFactory(),
                 RoomServerStore(db.servers()),
                 RoomAccountStore(db.accounts()),
+                RoomSettingsStore(db.preferences()),
                 secure,
                 ItemCache(clock),
                 clock,

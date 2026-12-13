@@ -48,11 +48,12 @@ import org.jellyfin.sdk.model.api.Video3dFormat
 import org.jellyfin.sdk.model.api.ImageType as SdkImageType
 import org.jellyfin.sdk.model.api.CollectionType as SdkCollectionType
 import org.jellyfin.sdk.model.api.MediaProtocol as SdkMediaProtocol
-import org.jellyfin.sdk.model.serializer.toUUID
+import kotlin.uuid.Uuid
+import kotlin.uuid.toJavaUuid
 
 internal object Mappers {
 
-    fun ItemId.uuid(): UUID = value.toUUID()
+    fun ItemId.uuid(): UUID = Uuid.parse(value).toJavaUuid()
     fun UUID.itemId(): ItemId = ItemId(toString())
     fun UUID.userId(): UserId = UserId(toString())
 
@@ -76,8 +77,7 @@ internal object Mappers {
 
     fun view(dto: BaseItemDto): LibraryView? = collectionType(dto.collectionType)?.let { LibraryView(dto.id.itemId(), checkNotNull(dto.name) { "view without Name" }, it) }
 
-    fun images(dto: BaseItemDto): ImageSet {
-        val id = dto.id.itemId()
+    fun images(dto: BaseItemDto, id: ItemId = dto.id.itemId()): ImageSet {
         fun ref(type: ImageType, tag: String?, itemId: ItemId = id): ImageRef? = tag?.let { ImageRef(itemId, type, it) }
         val tags = dto.imageTags.orEmpty()
         val primary = ref(ImageType.Primary, tags[SdkImageType.PRIMARY])
@@ -134,11 +134,11 @@ internal object Mappers {
     fun item(dto: BaseItemDto): MediaItem {
         val id = dto.id.itemId()
         val name = checkNotNull(dto.name) { "item without Name" }
-        val images = images(dto)
+        val images = images(dto, id)
         val userData = dto.userData?.let(::userData)
         // Jellyfin reports 0 for a series it has no runtime for.
         val runtime = dto.runTimeTicks?.takeIf { it > 0 }?.let(::Ticks)
-        val people = dto.people.orEmpty().map(::person)
+        val people = dto.people?.map(::person).orEmpty()
         val genres = dto.genres.orEmpty()
         return when (dto.type) {
             BaseItemKind.MOVIE -> Movie(
@@ -149,6 +149,7 @@ internal object Mappers {
             BaseItemKind.SERIES -> Series(
                 id, name, dto.overview, images, userData, runtime, dto.productionYear,
                 dto.communityRating, dto.officialRating, genres, people,
+                seasonCount = dto.childCount, episodeCount = dto.recursiveItemCount,
             )
             BaseItemKind.SEASON -> Season(
                 id, name, dto.overview, images, userData, runtime, dto.productionYear,
@@ -209,6 +210,7 @@ internal object Mappers {
         defaultSubtitleStreamIndex = info.defaultSubtitleStreamIndex?.let(::subtitleStream),
         video3DFormat = video3D(info.video3dFormat),
         hasSegments = info.hasSegments,
+        bitrate = info.bitrate,
     )
 
     // Jellyfin writes subtitle stream index -1 for none, and leaves the index out for its default.
