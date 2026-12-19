@@ -227,9 +227,7 @@ private class FakeServerConnection(
                 .sortedWith(compareBy({ it.parentIndexNumber }, { it.indexNumber }))
             when (listing) {
                 EpisodeListing.Full -> episodes
-                is EpisodeListing.Index -> episodes.mapIndexed { index, episode ->
-                    if (index < listing.previewSize) episode else episode.copy(overview = null, images = ImageSet())
-                }
+                EpisodeListing.Index -> episodes.map { it.copy(overview = null, images = ImageSet()) }
                 is EpisodeListing.SeasonDetails -> episodes.filter { it.seasonId == listing.seasonId }.map { it.copy(userData = null) }
             }
         }

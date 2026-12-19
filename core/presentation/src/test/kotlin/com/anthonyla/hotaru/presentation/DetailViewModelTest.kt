@@ -77,7 +77,7 @@ class DetailViewModelTest {
         advanceTimeBy(1.seconds); runCurrent()
         assertEquals(99, vm.state.value.episodes.size)
         assertEquals(Fixtures.episodes[1].id, vm.state.value.playTarget?.id)
-        assertEquals(listOf(EpisodeListing.Index(), EpisodeListing.SeasonDetails(seasons.first().id)), h.fake.episodeRequests)
+        assertEquals(listOf(EpisodeListing.Index, EpisodeListing.SeasonDetails(seasons.first().id)), h.fake.episodeRequests)
 
         vm.onIntent(DetailIntent.SelectSeason(seasons[1].id))
         runCurrent()
@@ -107,7 +107,7 @@ class DetailViewModelTest {
     }
 
     @Test
-    fun `a new series arrives with the first season complete and requests no extra details until needed`() = runTest {
+    fun `a new series loads the selected season once and defers the rest`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val series = Fixtures.signalLost.copy(seasonCount = 2, episodeCount = 63, userData = UserData(unplayedItemCount = 62))
         val season2 = Season(ItemId("s2"), "Season 2")
@@ -122,7 +122,7 @@ class DetailViewModelTest {
         h.signedIn()
         val vm = detailViewModel(h, series.id)
         runCurrent()
-        assertEquals(listOf<EpisodeListing>(EpisodeListing.Index(20)), h.fake.episodeRequests)
+        assertEquals(listOf(EpisodeListing.Index, EpisodeListing.SeasonDetails(Fixtures.season1.id)), h.fake.episodeRequests)
         assertEquals(Fixtures.episodes, vm.state.value.listedEpisodes)
         assertEquals(63, vm.state.value.episodes.size)
         assertNull(vm.state.value.episodes.last().overview)
@@ -132,6 +132,10 @@ class DetailViewModelTest {
         assertEquals(EpisodeListing.SeasonDetails(season2.id), h.fake.episodeRequests.last())
         assertEquals("Part 59", vm.state.value.listedEpisodes.last().overview)
         assertEquals(60, vm.state.value.listedEpisodes.size)
+        vm.onIntent(DetailIntent.SelectSeason(Fixtures.season1.id))
+        runCurrent()
+        assertEquals(Fixtures.episodes, vm.state.value.listedEpisodes)
+        assertEquals(3, h.fake.episodeRequests.size)
     }
 
     @Test

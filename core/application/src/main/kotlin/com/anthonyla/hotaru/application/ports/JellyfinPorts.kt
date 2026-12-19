@@ -64,7 +64,7 @@ data class Page<T>(val items: List<T>, val totalCount: Int)
 
 sealed interface EpisodeListing {
     data object Full : EpisodeListing
-    data class Index(val previewSize: Int = 0) : EpisodeListing
+    data object Index : EpisodeListing
     data class SeasonDetails(val seasonId: ItemId) : EpisodeListing
 }
 

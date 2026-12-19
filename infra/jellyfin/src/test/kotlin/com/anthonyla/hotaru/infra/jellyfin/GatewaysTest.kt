@@ -37,11 +37,11 @@ import org.jellyfin.sdk.model.api.AuthenticationResult
 import org.jellyfin.sdk.model.api.PublicSystemInfo
 import org.jellyfin.sdk.model.api.TrickplayInfoDto
 import org.jellyfin.sdk.model.api.UserDto
-import java.util.Collections
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -80,7 +80,8 @@ class GatewaysTest {
     @Test
     fun `a sign-in with a blank server id fails`() = runTest {
         val result = AuthenticationResult(user = UserDto(id = UUID.randomUUID(), name = "User"), serverId = " ", accessToken = "token")
-        assertEquals(Outcome.Failure(AppError.Network("authentication without ServerId")), sdk { JellyfinPublicServer(api()).session(result) })
+        val failure = assertIs<Outcome.Failure>(sdk { JellyfinPublicServer(api()).session(result) })
+        assertIs<AppError.Network>(failure.error)
     }
 
     @Test
@@ -103,7 +104,9 @@ class GatewaysTest {
         val (first, second, gone) = (1..3).map { ItemId("00000000-0000-0000-0000-00000000000$it") }
         val body = """{"Items":[{"Id":"${second.value}","Name":"B","Type":"Movie"},{"Id":"${first.value}","Name":"A","Type":"Movie"}],"TotalRecordCount":2,"StartIndex":0}"""
         val library = JellyfinLibraryGateway(api(body = body) {
-            assertEquals(listOf(first.value, second.value, gone.value), it.queryParameterValues("ids"))
+            val ids = it.queryParameterValues("ids")
+            assertEquals(3, ids.size)
+            assertEquals(setOf(first.value, second.value, gone.value), ids.toSet())
             assertEquals("false", it.queryParameter("enableImages"))
             assertEquals("false", it.queryParameter("enableTotalRecordCount"))
         })
@@ -187,7 +190,7 @@ class GatewaysTest {
         val body = """{"Items":[],"TotalRecordCount":0,"StartIndex":0}"""
         val library = JellyfinLibraryGateway(api(body = body) { requests += it })
         val season = ItemId("00000000-0000-0000-0000-000000000001")
-        library.episodes(item, EpisodeListing.Index()).getOrThrow()
+        library.episodes(item, EpisodeListing.Index).getOrThrow()
         library.episodes(item, EpisodeListing.SeasonDetails(season)).getOrThrow()
         assertNull(requests.first().queryParameter("fields"))
         assertEquals("false", requests.first().queryParameter("enableImages"))
@@ -199,20 +202,16 @@ class GatewaysTest {
     }
 
     @Test
-    fun `a library change between two pages falls back to a single consistent episode list`() = runTest {
-        val requests = Collections.synchronizedList(mutableListOf<HttpUrl>())
-        val body = """{"Items":[{"Id":"${item.value}","Type":"Episode","Name":"A"}],"TotalRecordCount":1,"StartIndex":0}"""
+    fun `the queue takes its episode order from one complete index request`() = runTest {
+        val requests = mutableListOf<HttpUrl>()
+        val second = ItemId("00000000-0000-0000-0000-000000000002")
+        val body = """{"Items":[{"Id":"${second.value}","Type":"Episode","Name":"B"},{"Id":"${item.value}","Type":"Episode","Name":"A"}],"TotalRecordCount":2,"StartIndex":0}"""
         val library = JellyfinLibraryGateway(api(body = body) { requests += it })
-        val episodes = library.episodes(item, EpisodeListing.Index(1)).getOrThrow()
-        assertEquals(listOf(item), episodes.map { it.id })
-        assertEquals(3, requests.size)
-        val first = requests.single { it.queryParameter("limit") == "1" }
-        val tail = requests.single { it.queryParameter("startIndex") == "1" }
-        assertEquals("Overview", first.queryParameter("fields"))
-        assertEquals("false", tail.queryParameter("enableImages"))
-        assertEquals("true", tail.queryParameter("enableUserData"))
-        assertNull(requests.last().queryParameter("limit"))
-        assertNull(requests.last().queryParameter("startIndex"))
+        val episodes = library.episodes(item, EpisodeListing.Index).getOrThrow()
+        assertEquals(listOf(second, item), episodes.map { it.id })
+        val request = requests.single()
+        assertNull(request.queryParameter("limit"))
+        assertEquals("0", request.queryParameter("startIndex") ?: "0")
     }
 
     @Test

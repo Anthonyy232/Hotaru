@@ -47,8 +47,6 @@ import com.anthonyla.hotaru.domain.Trickplay
 import com.anthonyla.hotaru.domain.UserData
 import com.anthonyla.hotaru.infra.jellyfin.Mappers.userId
 import com.anthonyla.hotaru.infra.jellyfin.Mappers.uuid
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.exception.ApiClientException
 import org.jellyfin.sdk.api.client.exception.InvalidContentException
@@ -239,31 +237,15 @@ internal class JellyfinLibraryGateway(private val api: ApiClient) : LibraryGatew
     }
 
     override suspend fun episodes(seriesId: ItemId, listing: EpisodeListing): Outcome<List<Episode>> = sdk {
-        suspend fun page(details: Boolean, start: Int? = null, limit: Int? = null) = api.showApi.getEpisodes(
+        val details = listing != EpisodeListing.Index
+        api.showApi.getEpisodes(
             GetEpisodesRequest(
                 seriesId = seriesId.uuid(), seasonId = (listing as? EpisodeListing.SeasonDetails)?.seasonId?.uuid(),
-                startIndex = start, limit = limit, isMissing = false, fields = if (details) listOf(ItemFields.OVERVIEW) else null,
+                isMissing = false, fields = if (details) listOf(ItemFields.OVERVIEW) else null,
                 enableUserData = listing !is EpisodeListing.SeasonDetails, enableImages = details,
                 imageTypeLimit = IMAGE_TYPE_LIMIT, enableImageTypes = CARD_IMAGES.takeIf { details },
             ),
-        ).content
-
-        if (listing !is EpisodeListing.Index || listing.previewSize == 0) {
-            page(details = listing !is EpisodeListing.Index).items.map(::episode)
-        } else coroutineScope {
-            val preview = async { page(details = true, limit = listing.previewSize) }
-            val rest = page(details = false, start = listing.previewSize)
-            val first = preview.await()
-            val ids = first.items.mapTo(hashSetOf()) { it.id }
-            val consistent = first.totalRecordCount == rest.totalRecordCount &&
-                first.items.size + rest.items.size == first.totalRecordCount && rest.items.none { it.id in ids }
-            if (!consistent) {
-                page(details = true).items.map(::episode)
-            } else buildList(first.totalRecordCount) {
-                first.items.mapTo(this, ::episode)
-                rest.items.mapTo(this, ::episode)
-            }
-        }
+        ).content.items.map(::episode)
     }
 
     override suspend fun nextEpisode(seriesId: ItemId, currentId: ItemId): Outcome<Episode?> = sdk {

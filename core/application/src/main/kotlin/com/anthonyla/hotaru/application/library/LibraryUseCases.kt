@@ -52,7 +52,7 @@ private const val SIMILAR_LIMIT = 12
 private const val SEARCH_LIMIT = 40
 private const val FOLDER_CHILDREN_LIMIT = 500
 private const val PAGE_SIZE = 60
-private const val EPISODE_PREVIEW_SIZE = 20
+private const val FULL_SERIES_LIMIT = 60
 private const val MIN_SEARCH_LENGTH = 2
 
 @Singleton
@@ -157,13 +157,8 @@ class LoadItemDetail @Inject constructor(private val sessions: SessionManager, p
         }
     }
 
-    private fun Series.listing(): EpisodeListing {
-        val count = episodeCount ?: return EpisodeListing.Full
-        if ((seasonCount ?: 0) <= 1 || count <= PAGE_SIZE) return EpisodeListing.Full
-        val remaining = userData?.unplayedItemCount
-        val nearStart = remaining != null && (remaining == 0 || count - remaining in 0 until EPISODE_PREVIEW_SIZE)
-        return EpisodeListing.Index(if (nearStart) EPISODE_PREVIEW_SIZE else 0)
-    }
+    private fun Series.listing(): EpisodeListing =
+        if ((seasonCount ?: 0) > 1 && (episodeCount ?: 0) > FULL_SERIES_LIMIT) EpisodeListing.Index else EpisodeListing.Full
 
     suspend fun seasonDetails(seriesId: ItemId, seasonId: ItemId): Outcome<List<Episode>> =
         sessions.withSession { it.connection.library.episodes(seriesId, EpisodeListing.SeasonDetails(seasonId)) }
@@ -192,9 +187,7 @@ class LoadItemDetail @Inject constructor(private val sessions: SessionManager, p
                     children = children.await(),
                     episodes = queue,
                     similar = similar.await(),
-                    unloadedSeasons = if (listing is EpisodeListing.Index) {
-                        queue.asSequence().drop(listing.previewSize).mapNotNull { it.seasonId }.toSet()
-                    } else emptySet(),
+                    unloadedSeasons = if (listing == EpisodeListing.Index) queue.mapNotNullTo(mutableSetOf()) { it.seasonId } else emptySet(),
                 ).success()
             }
         }
