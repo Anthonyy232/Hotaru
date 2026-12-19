@@ -11,6 +11,7 @@ import com.anthonyla.hotaru.presentation.connect.ServerPickerViewModel
 import com.anthonyla.hotaru.presentation.connect.SignInViewModel
 import com.anthonyla.hotaru.presentation.library.DetailViewModel
 import com.anthonyla.hotaru.presentation.library.HomeViewModel
+import com.anthonyla.hotaru.presentation.library.LibraryViewIntent
 import com.anthonyla.hotaru.presentation.library.LibraryViewViewModel
 import com.anthonyla.hotaru.presentation.library.SearchViewModel
 import com.anthonyla.hotaru.presentation.player.PlayerViewModel
@@ -20,6 +21,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 
@@ -51,3 +53,13 @@ internal fun TestScope.libraryViewViewModel(h: ApplicationHarness, view: Library
     LibraryViewViewModel(backgroundScope, view, BrowseView(h.sessions), h.settings, h.userDataEvents, h.connectivity)
 
 internal fun TestScope.searchViewModel(h: ApplicationHarness) = SearchViewModel(backgroundScope, Search(h.sessions), h.userDataEvents, h.connectivity)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun TestScope.scrollToEnd(vm: LibraryViewViewModel) {
+    while (vm.state.value.nextIndex != null) {
+        val page = vm.state.value
+        vm.onIntent(LibraryViewIntent.Scrolled(page.items.lastIndex))
+        runCurrent()
+        check(vm.state.value.items.size > page.items.size) { "No items appended at index ${page.nextIndex}" }
+    }
+}

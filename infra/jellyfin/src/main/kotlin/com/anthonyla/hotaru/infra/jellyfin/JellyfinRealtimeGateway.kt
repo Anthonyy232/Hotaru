@@ -35,7 +35,7 @@ import org.jellyfin.sdk.model.api.GeneralCommandType as SdkGeneralCommandType
 import org.jellyfin.sdk.model.api.PlayCommand as SdkPlayCommand
 import org.jellyfin.sdk.model.api.PlaystateCommand as SdkPlaystateCommand
 
-internal val GENERAL_COMMANDS: Map<SdkGeneralCommandType, (Map<String, String>) -> ServerEvent?> = mapOf(
+private val GENERAL_COMMANDS: Map<SdkGeneralCommandType, (Map<String, String>) -> ServerEvent?> = mapOf(
     SdkGeneralCommandType.DISPLAY_MESSAGE to { args -> args["Text"]?.let { ServerEvent.DisplayMessage(args["Header"], it) } },
     SdkGeneralCommandType.SET_AUDIO_STREAM_INDEX to { args -> args["Index"]?.toIntOrNull()?.let(ServerEvent::SelectAudio) },
     SdkGeneralCommandType.SET_SUBTITLE_STREAM_INDEX to { args -> args["Index"]?.toIntOrNull()?.let { ServerEvent.SelectSubtitle(Mappers.subtitleStream(it)) } },

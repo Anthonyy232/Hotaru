@@ -3,6 +3,8 @@ package com.anthonyla.hotaru.infra.jellyfin
 import com.anthonyla.hotaru.application.ports.PlaystateCommand
 import com.anthonyla.hotaru.application.ports.ServerEvent
 import com.anthonyla.hotaru.domain.ItemId
+import org.jellyfin.sdk.model.api.GeneralCommand
+import org.jellyfin.sdk.model.api.GeneralCommandMessage
 import org.jellyfin.sdk.model.api.GeneralCommandType
 import org.jellyfin.sdk.model.api.LibraryChangedMessage
 import org.jellyfin.sdk.model.api.LibraryUpdateInfo
@@ -57,9 +59,13 @@ class JellyfinRealtimeGatewayTest {
 
     @Test
     fun `subtitle commands read -1 as off and skip an unreadable index`() {
-        val select = GENERAL_COMMANDS.getValue(GeneralCommandType.SET_SUBTITLE_STREAM_INDEX)
-        assertEquals(ServerEvent.SelectSubtitle(null), select(mapOf("Index" to "-1")))
-        assertEquals(ServerEvent.SelectSubtitle(3), select(mapOf("Index" to "3")))
-        assertNull(select(mapOf("Index" to "three")))
+        val id = UUID.randomUUID()
+        fun select(index: String): ServerEvent? {
+            val command = GeneralCommand(GeneralCommandType.SET_SUBTITLE_STREAM_INDEX, id, mapOf("Index" to index))
+            return serverEvent(GeneralCommandMessage(command, id))
+        }
+        assertEquals(ServerEvent.SelectSubtitle(null), select("-1"))
+        assertEquals(ServerEvent.SelectSubtitle(3), select("3"))
+        assertNull(select("three"))
     }
 }

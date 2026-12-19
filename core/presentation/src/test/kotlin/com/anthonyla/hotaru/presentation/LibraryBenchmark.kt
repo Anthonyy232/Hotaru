@@ -4,7 +4,6 @@ import com.anthonyla.hotaru.application.ports.ServerEvent
 import com.anthonyla.hotaru.domain.ItemId
 import com.anthonyla.hotaru.domain.Movie
 import com.anthonyla.hotaru.domain.UserData
-import com.anthonyla.hotaru.presentation.library.LibraryViewIntent
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
 import java.lang.management.ManagementFactory
@@ -28,11 +27,8 @@ class LibraryBenchmark {
         h.signedIn()
         val vm = libraryViewViewModel(h, Fixtures.moviesView)
         runCurrent()
-        repeat(100) {
-            vm.onIntent(LibraryViewIntent.Scrolled(vm.state.value.items.lastIndex))
-            runCurrent()
-        }
-        assertEquals(6003, vm.state.value.items.size)
+        scrollToEnd(vm)
+        assertEquals(h.fake.parents.filterValues { it == Fixtures.moviesView.id }.keys, vm.state.value.items.map { it.id }.toSet())
         val bean = ManagementFactory.getThreadMXBean()
         val memory = (bean as? com.sun.management.ThreadMXBean)?.takeIf { it.isThreadAllocatedMemorySupported && it.isThreadAllocatedMemoryEnabled }
         val timer = bean.takeIf { it.isCurrentThreadCpuTimeSupported && it.isThreadCpuTimeEnabled }
@@ -58,8 +54,10 @@ class LibraryBenchmark {
             val cpuNs = cpu?.let { (timer.currentThreadCpuTime - it) / rounds }
             val bytes = allocated?.let { (memory.currentThreadAllocatedBytes - it) / rounds }
             val median = times.copyOf(rounds).sorted()[rounds / 2]
-            val last = events[(rounds - 1) % 2].changes
-            assertEquals(size, vm.state.value.items.count { it.id in last && it.userData == last[it.id] })
+            events.forEachIndexed { index, event ->
+                replayBatch(index)
+                assertEquals(size, vm.state.value.items.count { it.id in event.changes && it.userData == event.changes[it.id] })
+            }
             if (bytes != null) assertTrue(bytes in 1..512_000, "Allocated $bytes bytes per $size-item batch")
             println("$size median ns=$median mean CPU ns=$cpuNs allocated bytes=$bytes rounds=$rounds")
         }

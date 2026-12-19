@@ -64,26 +64,28 @@ class LibraryViewViewModelTest {
             h.fake.items[movie.id] = movie
             h.fake.parents[movie.id] = Fixtures.moviesView.id
         }
-        repeat(67) { addMovie("Movie %02d".format(it)) }
+        repeat(150) { addMovie("Movie %02d".format(it)) }
         h.signedIn()
         val vm = libraryViewViewModel(h, Fixtures.moviesView)
         runCurrent()
-        assertEquals(60, vm.state.value.items.size)
+        val firstPage = vm.state.value.items
+        val expected = h.fake.items.values.filter { h.fake.parents[it.id] == Fixtures.moviesView.id }.sortedBy { it.name }.map { it.id }
+        assertTrue(firstPage.size in 1 until expected.size)
 
         h.fake.isOffline = true
-        vm.onIntent(LibraryViewIntent.Scrolled(59))
+        vm.onIntent(LibraryViewIntent.Scrolled(firstPage.lastIndex))
         runCurrent()
         assertEquals(OFFLINE_MESSAGE, vm.state.value.nextPageError)
         h.fake.isOffline = false
-        vm.onIntent(LibraryViewIntent.Scrolled(60))
+        vm.onIntent(LibraryViewIntent.Scrolled(firstPage.lastIndex))
         assertFalse(vm.state.value.isLoadingMore)
 
         addMovie("A New Arrival")
         vm.onIntent(LibraryViewIntent.Retry)
         runCurrent()
+        scrollToEnd(vm)
         val ids = vm.state.value.items.map { it.id }
-        assertEquals(70, ids.size)
-        assertEquals(ids.distinct(), ids)
+        assertEquals(expected, ids)
         assertNull(vm.state.value.nextPageError)
 
         h.fake.isOffline = true
