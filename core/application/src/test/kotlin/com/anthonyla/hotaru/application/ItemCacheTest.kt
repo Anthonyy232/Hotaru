@@ -2,10 +2,15 @@ package com.anthonyla.hotaru.application
 
 import com.anthonyla.hotaru.application.library.ItemCache
 import com.anthonyla.hotaru.domain.ItemId
+import com.anthonyla.hotaru.domain.MediaItem
 import com.anthonyla.hotaru.domain.ServerId
 import com.anthonyla.hotaru.domain.UserId
 import com.anthonyla.hotaru.testing.FakeClock
 import com.anthonyla.hotaru.testing.Fixtures
+import kotlinx.coroutines.async
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -52,6 +57,19 @@ class ItemCacheTest {
         assertNull(cache.get(server, a, item.id))
         assertNull(cache.get(server, b, item.id))
         assertEquals(item, cache.get(otherServer, a, item.id))
+    }
+
+    @Test
+    fun `a late response cannot overwrite a newer load after reconnect`() = runTest {
+        val response = CompletableDeferred<Outcome<MediaItem>>()
+        val old = async(start = CoroutineStart.UNDISPATCHED) { cache.getOrLoad(server, a, item.id) { response.await() } }
+        cache.forget(server, a)
+        val newer = item.copy(name = "Renamed")
+        cache.getOrLoad(server, a, item.id) { newer.success() }
+        response.complete(item.success())
+        old.await()
+
+        assertEquals(newer, cache.get(server, a, item.id))
     }
 
     @Test

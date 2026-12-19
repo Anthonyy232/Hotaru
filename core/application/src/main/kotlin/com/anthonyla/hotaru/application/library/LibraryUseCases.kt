@@ -148,12 +148,10 @@ data class ItemDetail(
 class LoadItemDetail @Inject constructor(private val sessions: SessionManager, private val cache: ItemCache) {
     /** Only this full fetch fills the cache: list endpoints return partial items (no people, at most overview and genres). */
     private suspend fun fullItem(active: ActiveSession, id: ItemId): Outcome<MediaItem> {
-        val serverId = active.server.id
-        val userId = active.account.userId
-        cache.get(serverId, userId, id)?.let { return it.success() }
-        return active.connection.library.item(id).onSuccess { item ->
-            if (sessions.active.value !== active) return AppError.Unauthorized.failure()
-            cache.put(serverId, userId, item)
+        return cache.getOrLoad(active.server.id, active.account.userId, id) {
+            active.connection.library.item(id).onSuccess {
+                if (sessions.active.value !== active) return@getOrLoad AppError.Unauthorized.failure()
+            }
         }
     }
 
