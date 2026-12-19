@@ -175,12 +175,8 @@ class DetailViewModel(
         launch { change().onFailure { e -> update { it.copy(userDataError = e.userMessage()) } } }
     }
 
-    private fun play(item: MediaItem, fromStart: Boolean) = emit(ScreenEffect.Play(item, fromStart, playQueue(item)))
-
-    private fun playQueue(target: MediaItem): List<MediaItem> {
-        val episodes = current.episodes
-        if (episodes.any { it.id == target.id }) return episodes
-        val playable = current.children.filter { it.isPlayable }
-        return if (playable.any { it.id == target.id }) playable else emptyList()
+    private fun play(item: MediaItem, fromStart: Boolean) {
+        val queue = if (current.item is Series) current.episodes else current.children.filter { it.isPlayable }
+        emit(ScreenEffect.Play(item, fromStart, queue))
     }
 }

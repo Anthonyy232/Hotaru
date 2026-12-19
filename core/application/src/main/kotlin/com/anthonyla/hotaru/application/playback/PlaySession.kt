@@ -2,6 +2,8 @@ package com.anthonyla.hotaru.application.playback
 
 import com.anthonyla.hotaru.application.logFailure
 import com.anthonyla.hotaru.application.onSuccess
+import com.anthonyla.hotaru.application.Outcome
+import com.anthonyla.hotaru.application.success
 import com.anthonyla.hotaru.application.ports.ItemTimeline
 import com.anthonyla.hotaru.application.ports.Logger
 import com.anthonyla.hotaru.application.ports.MediaPlayer
@@ -88,11 +90,6 @@ class PlaySession(
 
     val tracks: Flow<SessionTracks> = player.tracks.map(plan::pair)
 
-    internal fun canPick(selection: TrackSelection) = plan.pair(player.tracks.value).pickable.let { p ->
-        (selection.audio == null || p.audio.any { it.index == selection.audio }) &&
-            (selection.subtitle == null || p.subtitles.any { it.index == selection.subtitle })
-    }
-
     private val skippedSegments = mutableSetOf<MediaSegment>()
     private var hasStarted = false
     private val job = scope.launch {
@@ -110,10 +107,15 @@ class PlaySession(
         if (!plan.isServerStream) _selection.value = TrackSelection(audio?.stream?.index, subtitle?.stream?.index)
     }
 
-    internal fun select(selection: TrackSelection) {
+    internal suspend fun select(selection: TrackSelection, restart: suspend () -> Outcome<Unit>): Outcome<Unit> {
         val tracks = plan.pair(player.tracks.value)
+        val options = tracks.pickable
+        if (selection.audio != null && options.audio.none { it.index == selection.audio }) return Unit.success()
+        if (selection.subtitle != null && options.subtitles.none { it.index == selection.subtitle }) return Unit.success()
+        if (plan.isServerStream) return restart()
         show(selection.audio?.let { a -> tracks.audio.first { it.stream.index == a } }, selection.subtitle?.let { s -> tracks.subtitles.first { it.stream.index == s } })
         _selection.value = selection
+        return Unit.success()
     }
 
     private fun show(audio: PlayableTrack<*>?, subtitle: PlayableTrack<*>?) {

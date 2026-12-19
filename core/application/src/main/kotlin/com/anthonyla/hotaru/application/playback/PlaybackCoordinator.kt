@@ -292,11 +292,8 @@ class PlaybackCoordinator @Inject constructor(
         val session = _current.value ?: return@withLock Unit.success()
         val selection = session.selection.value ?: return@withLock Unit.success()
         val wanted = change(selection)
-        when {
-            wanted == selection || !session.canPick(wanted) -> Unit.success()
-            session.plan.isServerStream -> restart(session, wanted)
-            else -> { session.select(wanted); Unit.success() }
-        }
+        if (wanted == selection) return@withLock Unit.success()
+        session.select(wanted) { restart(session, wanted) }
     }
 
     suspend fun replay(): Outcome<Unit> = mutex.withLock {
