@@ -2,6 +2,7 @@ package com.anthonyla.hotaru.presentation
 
 import com.anthonyla.hotaru.application.playback.PickableStreams
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
+import com.anthonyla.hotaru.application.playback.SessionTracks
 import com.anthonyla.hotaru.application.playback.TrackSelection
 import com.anthonyla.hotaru.application.ports.PlaybackFailure
 import com.anthonyla.hotaru.application.ports.PlaybackInfoResult
@@ -353,7 +354,7 @@ class PlayerViewModelTest {
             audio = listOf(AudioStream(1, "English"), AudioStream(3, null)),
             subtitles = listOf(SubtitleStream(4, language = "eng", displayTitle = null, delivery = SubtitleDelivery.Embed)),
         )
-        val state = PlayerUiState(plan = plan, pickable = pickable, selectedTracks = TrackSelection(3, null), stage = h.stage.state.value)
+        val state = PlayerUiState(plan = plan, tracks = SessionTracks(pickable = pickable), selectedTracks = TrackSelection(3, null), stage = h.stage.state.value)
         assertEquals(listOf("English", "Audio 2"), state.audioOptions.map { it.label })
         assertEquals(PlayerIntent.SelectAudio(3), state.audioOptions.single { it.isSelected }.intent)
         assertEquals(listOf("Off", "Subtitle 1"), state.subtitleOptions.map { it.label })

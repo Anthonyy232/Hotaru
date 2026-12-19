@@ -3,8 +3,7 @@ package com.anthonyla.hotaru.presentation.player
 import com.anthonyla.hotaru.application.AppError
 import com.anthonyla.hotaru.application.onFailure
 import com.anthonyla.hotaru.application.playback.PlaybackCoordinator
-import com.anthonyla.hotaru.application.playback.PickableStreams
-import com.anthonyla.hotaru.application.playback.PlayableTracks
+import com.anthonyla.hotaru.application.playback.SessionTracks
 import com.anthonyla.hotaru.application.playback.PlaySession
 import com.anthonyla.hotaru.application.playback.TrackSelection
 import com.anthonyla.hotaru.application.playback.UpNext
@@ -26,6 +25,7 @@ import com.anthonyla.hotaru.domain.PlayMethod
 import com.anthonyla.hotaru.domain.ScreenGeometry
 import com.anthonyla.hotaru.domain.StageState
 import com.anthonyla.hotaru.domain.Ticks
+import com.anthonyla.hotaru.domain.TrackStream
 import com.anthonyla.hotaru.domain.TrickplayThumbnail
 import com.anthonyla.hotaru.presentation.userMessage
 import com.anthonyla.hotaru.presentation.ViewModel
@@ -58,8 +58,7 @@ data class PlayerUiState(
     val position: Ticks = Ticks.ZERO,
     val duration: Ticks? = null,
     val buffered: Ticks = Ticks.ZERO,
-    val tracks: PlayableTracks = PlayableTracks(),
-    val pickable: PickableStreams = PickableStreams(),
+    val tracks: SessionTracks = SessionTracks(),
     val selectedTracks: TrackSelection? = null,
     val showControls: Boolean = true,
     val timeline: ItemTimeline = ItemTimeline(),
@@ -110,13 +109,13 @@ data class PlayerUiState(
 
     val audioOptions: List<TrackOption> get() {
         val selected = selectedTracks ?: return emptyList()
-        return trackOptions(pickable.audio.map { it.index to it.displayTitle }, "Audio", selected.audio, PlayerIntent::SelectAudio)
+        return trackOptions(tracks.pickable.audio, "Audio", selected.audio, PlayerIntent::SelectAudio)
     }
 
     val subtitleOptions: List<TrackOption> get() {
         val selected = selectedTracks ?: return emptyList()
         return listOf(TrackOption("Off", selected.subtitle == null, PlayerIntent.SelectSubtitle(null))) +
-            trackOptions(pickable.subtitles.map { it.index to it.displayTitle }, "Subtitle", selected.subtitle, PlayerIntent::SelectSubtitle)
+            trackOptions(tracks.pickable.subtitles, "Subtitle", selected.subtitle, PlayerIntent::SelectSubtitle)
     }
 
     val canWatchInImmersive: Boolean get() = stage.isInWindow
@@ -139,8 +138,8 @@ data class PlayerUiState(
 private const val SCREEN_WIDTH_SPAN = ScreenGeometry.MAX_WIDTH_METERS - ScreenGeometry.MIN_WIDTH_METERS
 private val CONTROLS_HIDE_DELAY = 5.seconds
 
-private fun trackOptions(streams: List<Pair<Int, String?>>, kind: String, selected: Int?, intent: (Int) -> PlayerIntent) =
-    streams.mapIndexed { i, (index, title) -> TrackOption(title ?: "$kind ${i + 1}", index == selected, intent(index)) }
+private fun trackOptions(streams: List<TrackStream>, kind: String, selected: Int?, intent: (Int) -> PlayerIntent) =
+    streams.mapIndexed { i, stream -> TrackOption(stream.displayTitle ?: "$kind ${i + 1}", stream.index == selected, intent(stream.index)) }
 
 private fun failureMessage(failure: PlaybackFailure): String = when (failure) {
     PlaybackFailure.Network -> "Lost the connection to the server."
@@ -251,18 +250,18 @@ class PlayerViewModel @Inject constructor(
             }
         }
         val snapshots = combine(p.state, p.duration, session.tracks, ::Snapshot)
-        combine(snapshots, session.pickable, session.timeline, session.activeSegment, session.selection) { snap, pickable, timeline, seg, selection ->
+        combine(snapshots, session.timeline, session.activeSegment, session.selection) { snap, timeline, seg, selection ->
             update {
                 val isNewlyStopped = (snap.state is PlayerState.Error || snap.state is PlayerState.Ended) && snap.state != it.playerState
                 it.copy(
                     playerState = snap.state, duration = snap.duration, tracks = snap.tracks,
-                    pickable = pickable, selectedTracks = selection, timeline = timeline, activeSegment = seg, showControls = it.showControls || isNewlyStopped,
+                    selectedTracks = selection, timeline = timeline, activeSegment = seg, showControls = it.showControls || isNewlyStopped,
                 )
             }
         }.collect()
     }
 
-    private data class Snapshot(val state: PlayerState, val duration: Ticks?, val tracks: PlayableTracks)
+    private data class Snapshot(val state: PlayerState, val duration: Ticks?, val tracks: SessionTracks)
 
     override fun onIntent(intent: PlayerIntent) {
         val session = playback.current.value

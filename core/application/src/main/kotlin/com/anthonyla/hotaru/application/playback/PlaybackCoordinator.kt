@@ -8,6 +8,7 @@ import com.anthonyla.hotaru.application.map
 import com.anthonyla.hotaru.application.onFailure
 import com.anthonyla.hotaru.application.onSuccess
 import com.anthonyla.hotaru.application.Outcome
+import com.anthonyla.hotaru.application.ports.LibraryGateway
 import com.anthonyla.hotaru.application.ports.Logger
 import com.anthonyla.hotaru.application.ports.MediaPlayer
 import com.anthonyla.hotaru.application.ports.PlayerFactory
@@ -108,8 +109,7 @@ class PlaybackCoordinator @Inject constructor(
 
     private var subtitleLift = 0f
 
-    private val remaining = ArrayDeque<MediaItem>()
-    private var pendingCastIds = emptyList<ItemId>()
+    private var queue = PlaybackQueue()
     private var endWatch: Job? = null
     private val jobs = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
 
@@ -133,17 +133,16 @@ class PlaybackCoordinator @Inject constructor(
     }
 
     fun play(request: PlaybackRequest, queue: List<MediaItem> = emptyList()) = launchNew(StartCause.Viewer) { active ->
-        playNew(active, request, queue)
+        playNew(active, request, PlaybackQueue(queue, request.item.id))
     }
 
     fun play(itemIds: List<ItemId>, startIndex: Int, request: (MediaItem) -> PlaybackRequest) {
         if (itemIds.isEmpty()) return
         val ids = itemIds.drop(startIndex.coerceIn(0, itemIds.lastIndex))
         launchNew(StartCause.Remote) { active ->
-            val page = ids.take(CAST_PAGE_SIZE)
-            active.connection.library.itemsInOrder(page).flatMap { queue ->
-                val first = queue.firstOrNull()?.takeIf { it.id == ids.first() } ?: return@flatMap AppError.NotFound.failure()
-                playNew(active, request(first), queue, ids.subList(page.size, ids.size))
+            val candidate = PlaybackQueue(pending = ids)
+            candidate.startCast(active.connection.library).flatMap { first ->
+                playNew(active, request(first), candidate)
             }
         }
     }
@@ -159,15 +158,12 @@ class PlaybackCoordinator @Inject constructor(
     private suspend fun StartScope.playNew(
         active: ActiveSession,
         request: PlaybackRequest,
-        queue: List<MediaItem>,
-        castIds: List<ItemId> = emptyList(),
+        candidate: PlaybackQueue,
     ): Outcome<PlaySession> {
-        unattendedAutoplays = 0
         show(request.item)
         return prepare(active, request).flatMap { plan ->
-            pendingCastIds = castIds
-            remaining.clear()
-            remaining.addAll(queue.asSequence().dropWhile { it.id != request.item.id }.drop(1))
+            unattendedAutoplays = 0
+            queue = candidate
             stopCurrent()
             _tuning.value = PlaybackTuning()
             startPlan(plan, active)
@@ -337,7 +333,7 @@ class PlaybackCoordinator @Inject constructor(
 
     fun next() = launchStart(StartCause.Next) {
         val current = _current.value ?: return@launchStart
-        val next = when (val following = itemAfter(current.owner, current.plan.item)) {
+        val next = when (val following = queue.peek(current)) {
             is Outcome.Success -> following.value
             is Outcome.Failure -> { following.logFailure(logger, TAG, "next item lookup"); null }
         }
@@ -348,7 +344,7 @@ class PlaybackCoordinator @Inject constructor(
         val next = mutex.withLock {
             if (_current.value !== ended) return
             if (!settings.settings.value.isAutoplayEnabled) return closeUnlessImmersive()
-            when (val following = whileStarting { itemAfter(ended.owner, ended.plan.item) }) {
+            when (val following = whileStarting { queue.peek(ended) }) {
                 is Outcome.Failure -> { close(); _failures.tryEmit(PlayFailure(StartCause.Next, following.error)); return }
                 is Outcome.Success -> following.value ?: return closeUnlessImmersive()
             }
@@ -389,31 +385,22 @@ class PlaybackCoordinator @Inject constructor(
     }
 
     private suspend fun StartScope.playNext(current: PlaySession, next: MediaItem) {
-        remaining.removeFirstOrNull()
         show(next)
         val choice = ViewingChoice(current.selection.value?.let { PlayedTracks(current.plan.source, it) }, isFlat = stage.state.value.isInWindow)
-        stopCurrent()
-        prepare(current.owner, PlaybackRequest(next, startAt = Ticks.ZERO, choice = choice))
-            .flatMap { startPlan(it, current.owner) }
-            .onFailure { close(); _failures.tryEmit(PlayFailure(cause, it)) }
+        val ended = current.player.state.value is PlayerState.Ended
+        if (ended) stopCurrent()
+        prepare(current.owner, PlaybackRequest(next, startAt = Ticks.ZERO, choice = choice)).flatMap { plan ->
+            if (!ended) stopCurrent()
+            queue.advance()
+            startPlan(plan, current.owner)
+        }.onFailure {
+            if (ended) close()
+            _failures.tryEmit(PlayFailure(cause, it))
+        }
     }
 
     private fun closeUnlessImmersive() {
         if (!stage.state.value.isImmersive) close()
-    }
-
-    private suspend fun itemAfter(owner: ActiveSession, item: MediaItem): Outcome<MediaItem?> {
-        while (remaining.isEmpty() && pendingCastIds.isNotEmpty()) {
-            val page = pendingCastIds.take(CAST_PAGE_SIZE)
-            when (val result = owner.connection.library.itemsInOrder(page)) {
-                is Outcome.Failure -> return result
-                is Outcome.Success -> remaining.addAll(result.value)
-            }
-            pendingCastIds = pendingCastIds.subList(page.size, pendingCastIds.size)
-        }
-        remaining.firstOrNull()?.let { return it.success() }
-        val seriesId = (item as? Episode)?.seriesId ?: return null.success()
-        return owner.connection.library.nextEpisode(seriesId, item.id)
     }
 
     suspend fun setImmersive(immersive: Boolean): Outcome<Unit> = mutex.withLock {
@@ -435,8 +422,7 @@ class PlaybackCoordinator @Inject constructor(
 
     private fun close() {
         stopCurrent()
-        remaining.clear()
-        pendingCastIds = emptyList()
+        queue = PlaybackQueue()
         stage.close()
         isHeldAway = false
     }
@@ -450,4 +436,43 @@ class PlaybackCoordinator @Inject constructor(
     }
 
     companion object { private const val TAG = "Playback" }
+}
+
+private class PlaybackQueue(private var pending: List<ItemId> = emptyList()) {
+    private val remaining = ArrayDeque<MediaItem>()
+
+    constructor(items: List<MediaItem>, current: ItemId) : this() {
+        remaining.addAll(items.asSequence().dropWhile { it.id != current }.drop(1))
+    }
+
+    suspend fun startCast(library: LibraryGateway): Outcome<MediaItem> {
+        val requested = pending.first()
+        return loadPage(library).flatMap {
+            remaining.removeFirstOrNull()?.takeIf { it.id == requested }?.success() ?: AppError.NotFound.failure()
+        }
+    }
+
+    suspend fun peek(session: PlaySession): Outcome<MediaItem?> {
+        val library = session.owner.connection.library
+        while (remaining.isEmpty() && pending.isNotEmpty()) {
+            val page = loadPage(library)
+            if (page is Outcome.Failure) return page
+        }
+        remaining.firstOrNull()?.let { return it.success() }
+        val item = session.plan.item
+        val seriesId = (item as? Episode)?.seriesId ?: return null.success()
+        return library.nextEpisode(seriesId, item.id)
+    }
+
+    fun advance() {
+        remaining.removeFirstOrNull()
+    }
+
+    private suspend fun loadPage(library: LibraryGateway): Outcome<Unit> {
+        val page = pending.take(CAST_PAGE_SIZE)
+        return library.itemsInOrder(page).map {
+            remaining.addAll(it)
+            pending = if (page.size == pending.size) emptyList() else pending.subList(page.size, pending.size)
+        }
+    }
 }

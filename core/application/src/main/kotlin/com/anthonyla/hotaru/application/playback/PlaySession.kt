@@ -42,9 +42,10 @@ internal val PlaybackPlan.selection get() = TrackSelection(audioStreamIndex, sub
 
 data class PlayableTrack<S : MediaStream>(val id: String, val stream: S)
 
-data class PlayableTracks(
+data class SessionTracks(
     val audio: List<PlayableTrack<AudioStream>> = emptyList(),
     val subtitles: List<PlayableTrack<SubtitleStream>> = emptyList(),
+    val pickable: PickableStreams = PickableStreams(audio.map { it.stream }, subtitles.map { it.stream }),
 )
 
 data class PickableStreams(
@@ -52,10 +53,17 @@ data class PickableStreams(
     val subtitles: List<SubtitleStream> = emptyList(),
 )
 
-internal fun PlaybackPlan.pair(tracks: PlayerTracks) = PlayableTracks(pair(tracks.audio, deliveredAudio), pair(tracks.subtitles, playerSubtitles))
+private fun PlaybackPlan.pair(tracks: PlayerTracks): SessionTracks {
+    val audio = pair(tracks.audio, deliveredAudio)
+    val subtitles = pair(tracks.subtitles, playerSubtitles)
+    return if (isServerStream) SessionTracks(audio, subtitles, PickableStreams(source.audioStreams, source.subtitleStreams))
+    else SessionTracks(audio, subtitles)
+}
 
 private fun <S : MediaStream> pair(tracks: List<PlayerTrack>, streams: List<S>) =
-    tracks.zip(streams).filter { (track, _) -> track.isSupported }.map { (track, stream) -> PlayableTrack(track.id, stream) }
+    tracks.mapIndexedNotNull { index, track ->
+        if (track.isSupported) streams.getOrNull(index)?.let { PlayableTrack(track.id, it) } else null
+    }
 
 class PlaySession(
     val plan: PlaybackPlan,
@@ -78,15 +86,9 @@ class PlaySession(
     private val _selection = MutableStateFlow(plan.selection.takeIf { plan.isServerStream })
     val selection: StateFlow<TrackSelection?> = _selection.asStateFlow()
 
-    val tracks: Flow<PlayableTracks> = player.tracks.map(plan::pair)
+    val tracks: Flow<SessionTracks> = player.tracks.map(plan::pair)
 
-    val pickable: Flow<PickableStreams> = player.tracks.map(::pickable)
-
-    private fun pickable(tracks: PlayerTracks) =
-        if (plan.isServerStream) PickableStreams(plan.source.audioStreams, plan.source.subtitleStreams)
-        else plan.pair(tracks).let { paired -> PickableStreams(paired.audio.map { it.stream }, paired.subtitles.map { it.stream }) }
-
-    internal fun canPick(selection: TrackSelection) = pickable(player.tracks.value).let { p ->
+    internal fun canPick(selection: TrackSelection) = plan.pair(player.tracks.value).pickable.let { p ->
         (selection.audio == null || p.audio.any { it.index == selection.audio }) &&
             (selection.subtitle == null || p.subtitles.any { it.index == selection.subtitle })
     }

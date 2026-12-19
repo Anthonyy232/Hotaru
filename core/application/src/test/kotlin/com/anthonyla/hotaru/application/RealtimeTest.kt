@@ -228,6 +228,30 @@ class RealtimeTest {
     }
 
     @Test
+    fun `a failed replacement or next request leaves the original cast queue intact`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        runCurrent()
+        val first = Fixtures.auroraDrift
+        val next = Fixtures.neonTide
+        h.fake.events.emit(ServerEvent.Play(listOf(first.id, next.id), null, 0, null, SubtitleChoice.Default))
+        runCurrent()
+
+        h.fake.isOffline = true
+        h.playback.play(PlaybackRequest(Fixtures.glassOrbit3D))
+        runCurrent()
+        h.playback.next()
+        runCurrent()
+        assertEquals(first.id, h.playing())
+        assertFalse(h.players.last.isReleased)
+
+        h.fake.isOffline = false
+        h.playback.next()
+        runCurrent()
+        assertEquals(next.id, h.playing())
+    }
+
+    @Test
     fun `a remote play that starts on an unknown item plays nothing and says so`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()

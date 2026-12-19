@@ -84,7 +84,7 @@ class PreparePlayback @Inject constructor(
                 is PlaybackInfoResult.Refused -> return@flatMap AppError.PlaybackUnsupported.Refused(result.reason).failure()
                 is PlaybackInfoResult.Playable -> result
             }
-            val source = info.sources.filter { it.isLocalFile }.ifEmpty { info.sources }.firstOrNull()
+            val source = info.sources.firstOrNull { it.isLocalFile } ?: info.sources.firstOrNull()
                 ?: return@flatMap AppError.PlaybackUnsupported.NoSource.failure()
 
             val transcodingUrl = source.transcodingUrl
