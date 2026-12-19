@@ -5,6 +5,7 @@ import com.anthonyla.hotaru.application.failure
 import com.anthonyla.hotaru.application.flatMap
 import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.ports.AccountGateway
+import com.anthonyla.hotaru.application.ports.EpisodeListing
 import com.anthonyla.hotaru.application.ports.ImageUrlResolver
 import com.anthonyla.hotaru.application.ports.ItemQuery
 import com.anthonyla.hotaru.application.ports.ItemTimeline
@@ -23,7 +24,6 @@ import com.anthonyla.hotaru.application.ports.QuickConnectState
 import com.anthonyla.hotaru.application.ports.UserDataGateway
 import com.anthonyla.hotaru.application.success
 import com.anthonyla.hotaru.domain.Account
-import com.anthonyla.hotaru.domain.DeviceId
 import com.anthonyla.hotaru.domain.Episode
 import com.anthonyla.hotaru.domain.ImageRef
 import com.anthonyla.hotaru.domain.ImageSpec
@@ -45,7 +45,6 @@ import com.anthonyla.hotaru.domain.Session
 import com.anthonyla.hotaru.domain.Ticks
 import com.anthonyla.hotaru.domain.Trickplay
 import com.anthonyla.hotaru.domain.UserData
-import com.anthonyla.hotaru.infra.jellyfin.Mappers.itemId
 import com.anthonyla.hotaru.infra.jellyfin.Mappers.userId
 import com.anthonyla.hotaru.infra.jellyfin.Mappers.uuid
 import org.jellyfin.sdk.api.client.ApiClient
@@ -68,6 +67,8 @@ import org.jellyfin.sdk.api.client.extensions.videoApi
 import org.jellyfin.sdk.api.client.util.AuthorizationHeaderBuilder
 import org.jellyfin.sdk.model.api.AuthenticateUserByName
 import org.jellyfin.sdk.model.api.AuthenticationResult
+import org.jellyfin.sdk.model.api.BaseItemDto
+import org.jellyfin.sdk.model.api.ImageFormat
 import org.jellyfin.sdk.model.api.ItemFields
 import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.PlaybackErrorCode
@@ -90,12 +91,18 @@ import org.jellyfin.sdk.model.api.request.GetSeasonsRequest
 import org.jellyfin.sdk.model.api.request.GetSimilarItemsRequest
 import org.jellyfin.sdk.model.api.ImageType as SdkImageType
 import org.jellyfin.sdk.model.api.PlayMethod as SdkPlayMethod
-import org.jellyfin.sdk.model.serializer.toUUID
+import kotlin.uuid.Uuid
+import kotlin.uuid.toJavaUuid
 
 private const val IMAGE_QUALITY = 88
 private const val IMAGE_TYPE_LIMIT = 1
+private const val PREVIEW_WIDTH = 320
 
 private val HOME_FIELDS = listOf(ItemFields.OVERVIEW, ItemFields.GENRES)
+private val DETAIL_FIELDS = HOME_FIELDS + listOf(ItemFields.PEOPLE, ItemFields.TAGLINES, ItemFields.CHILD_COUNT, ItemFields.RECURSIVE_ITEM_COUNT)
+private val TIMELINE_FIELDS = listOf(ItemFields.CHAPTERS, ItemFields.TRICKPLAY)
+private val POSTER = listOf(SdkImageType.PRIMARY)
+private val CARD_IMAGES = listOf(SdkImageType.PRIMARY, SdkImageType.THUMB, SdkImageType.BACKDROP)
 
 internal fun serverInfo(info: PublicSystemInfo): Outcome<ServerInfo> {
     val id = info.id?.ifBlank { null }
@@ -113,8 +120,11 @@ internal class JellyfinPublicServer(private val api: ApiClient) : PublicServer {
 
     internal fun session(result: AuthenticationResult): Session {
         val user = checkNotNull(result.user) { "authentication without User" }
-        val userId = user.id.userId()
-        val account = Account(ServerId(checkNotNull(result.serverId?.ifBlank { null }) { "authentication without ServerId" }), userId, checkNotNull(user.name) { "user without Name" }, DeviceId(api.deviceInfo.id).forUser(userId))
+        val account = Account(
+            serverId = ServerId(checkNotNull(result.serverId?.ifBlank { null }) { "authentication without ServerId" }),
+            userId = user.id.userId(),
+            name = checkNotNull(user.name) { "user without Name" },
+        )
         return Session(account, checkNotNull(result.accessToken) { "authentication without AccessToken" })
     }
 
@@ -151,6 +161,22 @@ internal class JellyfinAccountGateway(private val api: ApiClient, private val se
     override suspend fun logout(): Outcome<Unit> = sdk { api.sessionApi.reportSessionEnded() }
 }
 
+private suspend fun <T : Any> ApiClient.itemFields(
+    id: ItemId,
+    fields: List<ItemFields>,
+    includeArtworkAndUserData: Boolean,
+    transform: (BaseItemDto) -> T,
+): Outcome<T> = sdk {
+    val uuid = id.uuid()
+    libraryApi.getItems(
+        GetItemsRequest(
+            ids = listOf(uuid), fields = fields, enableTotalRecordCount = false,
+            enableUserData = includeArtworkAndUserData, enableImages = includeArtworkAndUserData,
+            enableImageTypes = CARD_IMAGES.takeIf { includeArtworkAndUserData }, imageTypeLimit = IMAGE_TYPE_LIMIT,
+        ),
+    ).content.items.firstOrNull { it.id == uuid }?.let(transform)
+}.flatMap { it?.success() ?: AppError.NotFound.failure() }
+
 internal class JellyfinLibraryGateway(private val api: ApiClient) : LibraryGateway {
     override suspend fun views(): Outcome<List<LibraryView>> = sdk {
         api.userViewApi.getUserViews().content.items.mapNotNull(Mappers::view)
@@ -173,6 +199,7 @@ internal class JellyfinLibraryGateway(private val api: ApiClient) : LibraryGatew
                 sortOrder = sortOrder,
                 startIndex = query.startIndex,
                 limit = query.limit,
+                enableImageTypes = if (query.kinds.isEmpty() || ItemKind.Episode in query.kinds) CARD_IMAGES else POSTER,
                 imageTypeLimit = IMAGE_TYPE_LIMIT,
             ),
         ).content
@@ -180,37 +207,57 @@ internal class JellyfinLibraryGateway(private val api: ApiClient) : LibraryGatew
     }
 
     override suspend fun itemsInOrder(ids: List<ItemId>): Outcome<List<MediaItem>> = sdk {
-        val found = api.libraryApi.getItems(GetItemsRequest(ids = ids.map { it.uuid() }, fields = listOf(ItemFields.OVERVIEW), imageTypeLimit = IMAGE_TYPE_LIMIT))
-            .content.items.map(Mappers::item).associateBy { it.id }
+        if (ids.isEmpty()) return@sdk emptyList()
+        val found = api.libraryApi.getItems(GetItemsRequest(ids = ids.distinct().map { it.uuid() }, enableImages = false, enableTotalRecordCount = false))
+            .content.items.asSequence().map(Mappers::item).associateBy { it.id }
         ids.mapNotNull(found::get)
     }
 
-    override suspend fun item(id: ItemId): Outcome<MediaItem> = sdk { Mappers.item(api.libraryApi.getItem(id.uuid()).content) }
+    override suspend fun item(id: ItemId): Outcome<MediaItem> =
+        api.itemFields(id, DETAIL_FIELDS, includeArtworkAndUserData = true, Mappers::item)
 
     override suspend fun resume(limit: Int): Outcome<List<MediaItem>> = sdk {
-        api.libraryApi.getResumeItems(GetResumeItemsRequest(limit = limit, fields = HOME_FIELDS, imageTypeLimit = IMAGE_TYPE_LIMIT, includeItemTypes = ItemKind.playableKinds.map(Mappers::sdkKind)))
+        api.libraryApi.getResumeItems(GetResumeItemsRequest(limit = limit, fields = HOME_FIELDS, imageTypeLimit = IMAGE_TYPE_LIMIT, enableImageTypes = CARD_IMAGES, enableTotalRecordCount = false, includeItemTypes = ItemKind.playableKinds.map(Mappers::sdkKind)))
             .content.items.map(Mappers::item)
     }
 
     override suspend fun nextUp(limit: Int): Outcome<List<MediaItem>> = sdk {
-        api.showApi.getNextUp(GetNextUpRequest(limit = limit, fields = HOME_FIELDS, imageTypeLimit = IMAGE_TYPE_LIMIT, enableResumable = false))
+        api.showApi.getNextUp(GetNextUpRequest(limit = limit, fields = HOME_FIELDS, imageTypeLimit = IMAGE_TYPE_LIMIT, enableImageTypes = CARD_IMAGES, enableTotalRecordCount = false, enableResumable = false))
             .content.items.map(Mappers::item)
     }
 
     override suspend fun latest(viewId: ItemId, limit: Int): Outcome<List<MediaItem>> = sdk {
-        api.libraryApi.getLatestMedia(GetLatestMediaRequest(parentId = viewId.uuid(), limit = limit, fields = HOME_FIELDS, imageTypeLimit = IMAGE_TYPE_LIMIT))
+        api.libraryApi.getLatestMedia(GetLatestMediaRequest(parentId = viewId.uuid(), limit = limit, fields = HOME_FIELDS, imageTypeLimit = IMAGE_TYPE_LIMIT, enableImageTypes = CARD_IMAGES))
             .content.map(Mappers::item)
     }
 
     override suspend fun seasons(seriesId: ItemId): Outcome<List<MediaItem>> = sdk {
-        api.showApi.getSeasons(GetSeasonsRequest(seriesId = seriesId.uuid(), imageTypeLimit = IMAGE_TYPE_LIMIT, isMissing = false))
+        api.showApi.getSeasons(GetSeasonsRequest(seriesId = seriesId.uuid(), enableImages = false, enableUserData = false, isMissing = false))
             .content.items.map(Mappers::item)
     }
 
-    override suspend fun episodes(seriesId: ItemId): Outcome<List<Episode>> = sdk {
-        api.showApi.getEpisodes(GetEpisodesRequest(seriesId = seriesId.uuid(), fields = listOf(ItemFields.OVERVIEW), imageTypeLimit = IMAGE_TYPE_LIMIT, isMissing = false))
-            .content.items.map { checkNotNull(Mappers.item(it) as? Episode) { "episode list with a ${it.type}" } }
+    override suspend fun episodes(seriesId: ItemId, listing: EpisodeListing): Outcome<List<Episode>> = sdk {
+        val details = listing != EpisodeListing.Index
+        api.showApi.getEpisodes(
+            GetEpisodesRequest(
+                seriesId = seriesId.uuid(), seasonId = (listing as? EpisodeListing.SeasonDetails)?.seasonId?.uuid(),
+                isMissing = false, fields = if (details) listOf(ItemFields.OVERVIEW) else null,
+                enableUserData = listing !is EpisodeListing.SeasonDetails, enableImages = details,
+                imageTypeLimit = IMAGE_TYPE_LIMIT, enableImageTypes = CARD_IMAGES.takeIf { details },
+            ),
+        ).content.items.map(::episode)
     }
+
+    override suspend fun nextEpisode(seriesId: ItemId, currentId: ItemId): Outcome<Episode?> = sdk {
+        api.showApi.getEpisodes(
+            GetEpisodesRequest(
+                seriesId = seriesId.uuid(), startItemId = currentId.uuid(), startIndex = 1, limit = 1,
+                isMissing = false, enableImages = false, enableUserData = false,
+            ),
+        ).content.items.singleOrNull()?.let(::episode)
+    }
+
+    private fun episode(dto: BaseItemDto) = checkNotNull(Mappers.item(dto) as? Episode) { "episode list with a ${dto.type}" }
 
     override suspend fun similar(itemId: ItemId, limit: Int): Outcome<List<MediaItem>> = sdk {
         api.libraryApi.getSimilarItems(GetSimilarItemsRequest(itemId = itemId.uuid(), limit = limit)).content.items.map(Mappers::item)
@@ -219,7 +266,8 @@ internal class JellyfinLibraryGateway(private val api: ApiClient) : LibraryGatew
     override suspend fun search(term: String, limit: Int): Outcome<List<MediaItem>> = sdk {
         api.libraryApi.getItems(
             GetItemsRequest(
-                searchTerm = term, recursive = true, limit = limit, imageTypeLimit = IMAGE_TYPE_LIMIT,
+                searchTerm = term, recursive = true, limit = limit, enableTotalRecordCount = false,
+                enableImageTypes = CARD_IMAGES, imageTypeLimit = IMAGE_TYPE_LIMIT,
                 includeItemTypes = ItemKind.searchKinds.map(Mappers::sdkKind),
             ),
         ).content.items.map(Mappers::item)
@@ -311,22 +359,25 @@ internal class JellyfinPlaybackGateway(private val api: ApiClient, private val s
     override fun mediaRequestHeaders(): Map<String, String> =
         mapOf("Authorization" to AuthorizationHeaderBuilder.buildHeader(api.clientInfo.name, api.clientInfo.version, api.deviceInfo.id, api.deviceInfo.name, session.accessToken))
 
-    override suspend fun timeline(itemId: ItemId, sourceId: MediaSourceId): Outcome<ItemTimeline> = sdk {
-        val item = api.libraryApi.getItem(itemId.uuid()).content
-        val trickplay = item.trickplay?.get(sourceId.value)?.values?.maxByOrNull { it.width }
-        ItemTimeline(item.chapters.orEmpty().map(Mappers::chapter), trickplay?.let { trickplay(itemId, sourceId, it) })
-    }
+    override suspend fun timeline(itemId: ItemId, sourceId: MediaSourceId): Outcome<ItemTimeline> =
+        api.itemFields(itemId, TIMELINE_FIELDS, includeArtworkAndUserData = false) { item ->
+            val previews = item.trickplay?.get(sourceId.value)?.values.orEmpty()
+            val best = previews.filter { it.width >= PREVIEW_WIDTH }.minByOrNull { it.width } ?: previews.maxByOrNull { it.width }
+            ItemTimeline(item.chapters.orEmpty().map(Mappers::chapter), best?.let { trickplay(itemId, sourceId, it) })
+        }
 
     internal fun trickplay(itemId: ItemId, sourceId: MediaSourceId, info: TrickplayInfoDto): Trickplay? {
         if (info.width <= 0 || info.height <= 0 || info.interval <= 0 || info.tileWidth <= 0 || info.tileHeight <= 0 || info.thumbnailCount <= 0) return null
-        val perSheet = info.tileWidth * info.tileHeight
+        val perSheet = info.tileWidth.toLong() * info.tileHeight
+        if (perSheet > Int.MAX_VALUE || info.tileWidth > Int.MAX_VALUE / info.width || info.tileHeight > Int.MAX_VALUE / info.height) return null
+        val id = itemId.uuid()
+        val media = Uuid.parseOrNull(sourceId.value)?.toJavaUuid() ?: return null
+        val tiles = api.trickPlayApi
         return Trickplay(
-            sheets = (0 until (info.thumbnailCount + perSheet - 1) / perSheet).map {
-                OpaqueUrl(api.trickPlayApi.getTrickplayTileImageUrl(itemId.uuid(), info.width, it, sourceId.value.toUUID()))
-            },
+            sheetUrl = { OpaqueUrl(tiles.getTrickplayTileImageUrl(id, info.width, it, media)) },
             headers = mediaRequestHeaders(),
             columns = info.tileWidth,
-            perSheet = perSheet,
+            perSheet = perSheet.toInt(),
             count = info.thumbnailCount,
             interval = Ticks.ofMillis(info.interval.toLong()),
             thumbnailWidth = info.width,
@@ -355,6 +406,7 @@ internal class JellyfinImageUrlResolver(private val api: ApiClient) : ImageUrlRe
         return api.imageApi.getItemImageUrl(
             itemId = ref.itemId.uuid(),
             imageType = type,
+            format = ImageFormat.WEBP,
             fillWidth = spec.fillWidth, fillHeight = spec.fillHeight,
             quality = IMAGE_QUALITY, tag = ref.tag,
         )

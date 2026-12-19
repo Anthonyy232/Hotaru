@@ -4,6 +4,7 @@ import com.anthonyla.hotaru.application.ports.LibrarySort
 import com.anthonyla.hotaru.application.ports.ServerEvent
 import com.anthonyla.hotaru.domain.ItemId
 import com.anthonyla.hotaru.domain.Movie
+import com.anthonyla.hotaru.domain.UserData
 import com.anthonyla.hotaru.presentation.library.LibraryViewIntent
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
@@ -18,6 +19,30 @@ import kotlin.test.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LibraryViewViewModelTest {
+    @Test
+    fun `a mixed batch updates the reloaded library without changing old snapshots`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val vm = libraryViewViewModel(h, Fixtures.moviesView)
+        runCurrent()
+        vm.onIntent(LibraryViewIntent.NextSort)
+        runCurrent()
+        val before = vm.state.value.items
+        val changes = mapOf(
+            ItemId("unrelated") to UserData(isPlayed = true),
+            before.first().id to UserData(isFavorite = true),
+            before.last().id to UserData(isPlayed = true),
+        )
+        h.fake.events.emit(ServerEvent.UserDataChanged(changes))
+        runCurrent()
+        val after = vm.state.value.items
+        assertEquals(before.map { it.id }, after.map { it.id })
+        assertFalse(before.first().isFavorite)
+        assertTrue(after.first().isFavorite)
+        assertTrue(after.last().isPlayed)
+        assertEquals(before[1], after[1])
+    }
+
     @Test
     fun `an empty filtered library suggests clearing the filters`() = runTest {
         val h = ApplicationHarness(backgroundScope)
@@ -39,26 +64,28 @@ class LibraryViewViewModelTest {
             h.fake.items[movie.id] = movie
             h.fake.parents[movie.id] = Fixtures.moviesView.id
         }
-        repeat(67) { addMovie("Movie %02d".format(it)) }
+        repeat(150) { addMovie("Movie %02d".format(it)) }
         h.signedIn()
         val vm = libraryViewViewModel(h, Fixtures.moviesView)
         runCurrent()
-        assertEquals(60, vm.state.value.items.size)
+        val firstPage = vm.state.value.items
+        val expected = h.fake.items.values.filter { h.fake.parents[it.id] == Fixtures.moviesView.id }.sortedBy { it.name }.map { it.id }
+        assertTrue(firstPage.size in 1 until expected.size)
 
         h.fake.isOffline = true
-        vm.onIntent(LibraryViewIntent.Scrolled(59))
+        vm.onIntent(LibraryViewIntent.Scrolled(firstPage.lastIndex))
         runCurrent()
         assertEquals(OFFLINE_MESSAGE, vm.state.value.nextPageError)
         h.fake.isOffline = false
-        vm.onIntent(LibraryViewIntent.Scrolled(60))
+        vm.onIntent(LibraryViewIntent.Scrolled(firstPage.lastIndex))
         assertFalse(vm.state.value.isLoadingMore)
 
         addMovie("A New Arrival")
         vm.onIntent(LibraryViewIntent.Retry)
         runCurrent()
+        scrollToEnd(vm)
         val ids = vm.state.value.items.map { it.id }
-        assertEquals(70, ids.size)
-        assertEquals(ids.distinct(), ids)
+        assertEquals(expected, ids)
         assertNull(vm.state.value.nextPageError)
 
         h.fake.isOffline = true

@@ -87,6 +87,8 @@ data class Series(
     override val officialRating: String? = null,
     override val genres: List<String> = emptyList(),
     override val people: List<Person> = emptyList(),
+    val seasonCount: Int? = null,
+    val episodeCount: Int? = null,
 ) : MediaItem {
     override val kind: ItemKind get() = ItemKind.Series
     override val isFolder: Boolean get() = true
@@ -156,9 +158,8 @@ fun MediaItem.withUserData(data: UserData): MediaItem = when (this) {
     is GenericItem -> copy(userData = data)
 }
 
-fun <T : MediaItem> List<T>.itemAfter(id: ItemId): T? = zipWithNext().firstOrNull { (prev, _) -> prev.id == id }?.second
-
-fun List<Episode>.nextUp(): Episode? {
-    val inOrder = sortedBy { it.parentIndexNumber == 0 }
-    return inOrder.firstOrNull { !it.isPlayed } ?: inOrder.firstOrNull()
-}
+fun List<Episode>.nextUp(): Episode? =
+    firstOrNull { it.parentIndexNumber != 0 && !it.isPlayed }
+        ?: firstOrNull { !it.isPlayed }
+        ?: firstOrNull { it.parentIndexNumber != 0 }
+        ?: firstOrNull()

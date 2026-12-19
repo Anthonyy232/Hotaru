@@ -36,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
@@ -177,10 +178,11 @@ fun CinemaControls(vm: PlayerViewModel, shell: AppShellModel, onRecenter: () -> 
 
 @Composable
 fun CinemaStatus(vm: PlayerViewModel) {
-    val state by vm.state.collectAsState()
+    val state = vm.state.collectAsState()
+    val buffering by remember(state) { derivedStateOf { state.value.isBuffering } }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         ToggleControlsArea(vm)
-        if (state.isBuffering) Box(Modifier.glass(HotaruShapes.pill).padding(HotaruDimens.lg)) { Spinner(size = BufferingSpinnerSize) }
+        if (buffering) Box(Modifier.glass(HotaruShapes.pill).padding(HotaruDimens.lg)) { Spinner(size = BufferingSpinnerSize) }
     }
 }
 
@@ -266,7 +268,7 @@ private fun ControlBar(state: PlayerUiState, vm: PlayerViewModel) {
                 Text(state.positionText, style = SpatialTheme.typography.body1Strong, modifier = Modifier.widthIn(min = ReadoutWidth))
                 SeekBar(
                     progress = state.progress, label = "Playback position", buffered = state.bufferedFraction,
-                    chapterFractions = state.chapterFractions,
+                    chapterFractions = remember(state.timeline.chapters, state.duration) { state.chapterFractions },
                     bubble = state.previewLabel,
                     bubbleAt = state.previewFraction ?: state.progress,
                     preview = state.previewThumbnail?.let { t ->

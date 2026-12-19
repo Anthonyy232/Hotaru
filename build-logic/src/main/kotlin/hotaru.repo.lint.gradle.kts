@@ -34,13 +34,15 @@ abstract class RepoLint : DefaultTask() {
             add("$path: the only docs are ${DOCS.joinToString()}; notes, plans, audits and reports stay out of the repo")
         }
         if (SIGNING_MATERIAL.containsMatchIn(path)) add("$path: signing material and credentials are never committed")
+        val file = root.get().file(path).asFile
+        if (!file.isFile) return@buildList
         if (path.endsWith(".kt")) {
-            val text = root.get().file(path).asFile.readText()
+            val text = file.readText()
             if (TEST_SOURCE.containsMatchIn(path) && "Thread.sleep(" in text) add("$path: tests wait on fake time or an event, never Thread.sleep")
             if (!path.startsWith("ui/kit/") && "Color(0x" in text) add("$path: colours are defined once, in ui/kit")
         }
         if (path.startsWith(".github/") && path.endsWith(".yml")) {
-            val lines = root.get().file(path).asFile.readLines()
+            val lines = file.readLines()
             lines.filter { USES.containsMatchIn(it) && !PINNED_USES.containsMatchIn(it) && !LOCAL_USES.containsMatchIn(it) }.forEach {
                 add("$path: '${it.trim()}' is pinned to a full commit SHA followed by its full version, like '@<sha> # v1.2.3'")
             }

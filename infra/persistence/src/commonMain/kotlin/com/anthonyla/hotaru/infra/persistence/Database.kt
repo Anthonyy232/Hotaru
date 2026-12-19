@@ -1,19 +1,14 @@
 package com.anthonyla.hotaru.infra.persistence
 
-import androidx.room3.AutoMigration
 import androidx.room3.ConstructedBy
 import androidx.room3.Dao
 import androidx.room3.Database
-import androidx.room3.DeleteColumn
-import androidx.room3.DeleteTable
 import androidx.room3.Entity
 import androidx.room3.PrimaryKey
 import androidx.room3.Query
 import androidx.room3.RoomDatabase
 import androidx.room3.RoomDatabaseConstructor
 import androidx.room3.Upsert
-import androidx.room3.migration.AutoMigrationSpec
-import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "server")
@@ -29,7 +24,6 @@ data class AccountEntity(
     val serverId: String,
     val userId: String,
     val name: String,
-    val deviceId: String,
     val lastUsedEpochMs: Long,
 )
 
@@ -59,29 +53,21 @@ interface PreferenceDao {
     @Upsert suspend fun put(entity: PreferenceEntity)
 }
 
-@DeleteTable(tableName = "item_cache")
-@DeleteColumn(tableName = "server", columnName = "version")
-class DropItemCacheAndServerVersion : AutoMigrationSpec
-
 @Database(
     entities = [ServerEntity::class, AccountEntity::class, PreferenceEntity::class],
-    version = 15,
+    version = 1,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 14, to = 15, spec = DropItemCacheAndServerVersion::class)],
 )
 @ConstructedBy(HotaruDatabaseConstructor::class)
 abstract class HotaruDatabase : RoomDatabase() {
     abstract fun servers(): ServerDao
     abstract fun accounts(): AccountDao
     abstract fun preferences(): PreferenceDao
+
+    companion object { internal const val FILE_NAME = "hotaru.sqlite" }
 }
 
 @Suppress("KotlinNoActualForExpect")
 expect object HotaruDatabaseConstructor : RoomDatabaseConstructor<HotaruDatabase> {
     override fun initialize(): HotaruDatabase
 }
-
-fun openDatabase(builder: RoomDatabase.Builder<HotaruDatabase>): HotaruDatabase =
-    builder
-        .setDriver(BundledSQLiteDriver())
-        .build()

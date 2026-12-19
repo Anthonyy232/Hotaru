@@ -24,6 +24,7 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.effect.OverlayEffect
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.ForwardingRenderer
@@ -38,6 +39,7 @@ import com.anthonyla.hotaru.application.ports.Logger
 import com.anthonyla.hotaru.application.ports.MediaPlayer
 import com.anthonyla.hotaru.application.ports.PlaybackFailure
 import com.anthonyla.hotaru.application.ports.PlayerFactory
+import com.anthonyla.hotaru.application.ports.PlayerProgress
 import com.anthonyla.hotaru.application.ports.PlayerState
 import com.anthonyla.hotaru.application.ports.PlayerTrack
 import com.anthonyla.hotaru.application.ports.PlayerTracks
@@ -51,10 +53,11 @@ import io.github.peerless2012.ass.media.kt.withAssMkvSupport
 import io.github.peerless2012.ass.media.kt.withAssSupport
 import io.github.peerless2012.ass.media.parser.AssSubtitleParserFactory
 import io.github.peerless2012.ass.media.type.AssRenderType
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -64,6 +67,10 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 private val POSITION_POLL_INTERVAL = 250.milliseconds
+private const val DIRECT_MIN_BUFFER_MS = 15_000
+private const val DIRECT_MAX_BUFFER_MS = 30_000
+private const val REWIND_BUFFER_MS = 10_000
+private const val MAX_REWIND_BITRATE = 16_000_000
 
 @OptIn(UnstableApi::class)
 internal class Media3Player(
@@ -75,9 +82,8 @@ internal class Media3Player(
     subtitleScale: Float,
 ) : MediaPlayer {
     override val state = MutableStateFlow<PlayerState>(PlayerState.Loading)
-    override val position = MutableStateFlow(plan.startAt)
+    override val currentPosition get() = Ticks.ofMillis(player.currentPosition.coerceAtLeast(0))
     override val duration = MutableStateFlow(plan.runtime)
-    override val buffered = MutableStateFlow(Ticks.ZERO)
     override val tracks = MutableStateFlow(PlayerTracks())
 
     // The token goes only to the stream's origin: a subtitle can be an external URL. Parsed by OkHttp, which sends the
@@ -92,13 +98,24 @@ internal class Media3Player(
     private val ass = AssHandler(AssRenderType.OVERLAY_CANVAS)
     private val assParsers = AssSubtitleParserFactory(ass)
     private val subtitleDelayUs = AtomicLong()
-    // The effect costs every frame a pass through Media3's GL pipeline.
-    private val subtitleOverlay = if (plan.playerSubtitles.isEmpty()) null else SubtitleOverlay(context, plan.stereo, plan.projection, plan.perEyeAspect, subtitleScale, ass, subtitleDelayUs)
-    private val scope = CoroutineScope(Dispatchers.Main.immediate)
+    private val startsWithSubtitles = plan.playerSubtitles.any { it.index == plan.subtitleStreamIndex }
+    private val subtitleOverlay = if (startsWithSubtitles || !plan.isServerStream && plan.playerSubtitles.isNotEmpty()) {
+        SubtitleOverlay(context, plan.stereo, plan.projection, plan.perEyeAspect, subtitleScale, ass, subtitleDelayUs)
+    } else null
+    private var deferSubtitleEffect = subtitleOverlay != null && !startsWithSubtitles && plan.source.audioStreams.isNotEmpty()
 
     private val player: ExoPlayer = ExoPlayer.Builder(context)
         .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         .setWakeMode(C.WAKE_MODE_NETWORK)
+        .setLoadControl(DefaultLoadControl.Builder().apply {
+            if (!plan.isServerStream) setBufferDurationsMsForStreaming(
+                DIRECT_MIN_BUFFER_MS, DIRECT_MAX_BUFFER_MS,
+                DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS, DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS,
+            )
+            // The video renderer rejoins at the preceding keyframe. Keep it so enabling subtitles can reuse buffered samples.
+            val keepRewind = !plan.isServerStream && (plan.source.bitrate ?: 0) in 1..MAX_REWIND_BITRATE
+            if (keepRewind || deferSubtitleEffect) setBackBuffer(if (keepRewind) REWIND_BUFFER_MS else 0, true)
+        }.build())
         .setHandleAudioBecomingNoisy(true)
         .setRenderersFactory(DelayedTextRenderers(context, subtitleDelayUs).withAssSupport(ass))
         .build()
@@ -115,7 +132,8 @@ internal class Media3Player(
         }
 
     init {
-        subtitleOverlay?.let { player.setVideoEffects(listOf(OverlayEffect(listOf(it)))) }
+        if (subtitleOverlay != null && !deferSubtitleEffect) player.setVideoEffects(subtitleEffects())
+        if (!startsWithSubtitles) updateTrackSelection { setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true) }
         val media = DefaultMediaSourceFactory(dataSource, DefaultExtractorsFactory().withAssMkvSupport(assParsers, ass)).setSubtitleParserFactory(assParsers)
             // Only HLS needs naming; Media3 finds a file's container itself.
             .createMediaSource(MediaItem.Builder().setUri(plan.streamUrl.value).setMimeType(MimeTypes.APPLICATION_M3U8.takeIf { plan.isHls }).build())
@@ -123,18 +141,57 @@ internal class Media3Player(
             val format = Format.Builder().setSampleMimeType(it.format.mimeType).setLanguage(it.stream.language).build()
             sideLoadedSubtitles(dataSource, assParsers, Uri.parse(it.url.value), format)
         }
-        player.setMediaSource(MergingMediaSource(media, *subtitles.toTypedArray()), plan.startAt.milliseconds)
+        val source = if (subtitles.isEmpty()) media else MergingMediaSource(media, *subtitles.toTypedArray())
+        player.setMediaSource(source, plan.startAt.milliseconds)
         player.prepare()
-        // Media3 has no position callback, so poll until release.
-        scope.launch {
-            while (true) {
-                position.value = Ticks.ofMillis(player.currentPosition.coerceAtLeast(0))
-                buffered.value = Ticks.ofMillis(player.bufferedPosition.coerceAtLeast(0))
-                delay(POSITION_POLL_INTERVAL)
-            }
-        }
         logger.info(TAG) { "load ${plan.method} hls=${plan.isHls} start=${plan.startAt.milliseconds}ms audio=${plan.audioStreamIndex} subtitle=${plan.subtitleStreamIndex}" }
     }
+
+    override val progress = callbackFlow {
+        var polling: Job? = null
+        fun sample() {
+            trySend(PlayerProgress(currentPosition, Ticks.ofMillis(player.bufferedPosition.coerceAtLeast(0))))
+        }
+        fun update() {
+            sample()
+            if (!player.isPlaying && !player.isLoading) polling?.cancel()
+            else if (polling?.isActive != true) polling = launch {
+                while (true) {
+                    delay(POSITION_POLL_INTERVAL)
+                    sample()
+                }
+            }
+        }
+        val listener = object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) {
+                if (events.containsAny(Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_IS_LOADING_CHANGED, Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_PLAYBACK_STATE_CHANGED)) update()
+            }
+        }
+        player.addListener(listener)
+        update()
+        awaitClose { player.removeListener(listener) }
+    }.conflate()
+
+    override fun positionsAt(boundaries: Set<Ticks>) = callbackFlow {
+        val listener = object : Player.Listener {
+            override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+                trySend(currentPosition)
+            }
+        }
+        val messages = boundaries.filter { it > Ticks.ZERO }.map { at ->
+            player.createMessage { _, _ -> trySend(currentPosition) }
+                .setPosition(at.ceilingMilliseconds)
+                .setLooper(player.applicationLooper)
+                .setDeleteAfterDelivery(false)
+                .send()
+        }
+        player.addListener(listener)
+        trySend(currentPosition)
+        awaitClose {
+            player.removeListener(listener)
+            messages.forEach { it.cancel() }
+        }
+    }.conflate()
 
     private fun publishState() {
         val error = player.playerError
@@ -158,6 +215,15 @@ internal class Media3Player(
     }
 
     private fun publishTracks(t: Tracks) {
+        // Media3 creates its effects pipeline only when enabling a fresh or reset video renderer.
+        if (C.TRACK_TYPE_VIDEO in player.trackSelectionParameters.disabledTrackTypes && !t.isTypeSelected(C.TRACK_TYPE_VIDEO)) {
+            for (index in 0 until player.rendererCount) {
+                if (player.getRendererType(index) == C.TRACK_TYPE_VIDEO) {
+                    player.createMessage(player.getRenderer(index)).setType(Renderer.MSG_SET_VIDEO_EFFECTS).setPayload(subtitleEffects()).send()
+                }
+            }
+            updateTrackSelection { setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false) }
+        }
         tracks.value = PlayerTracks(audio = playerTracks(t, C.TRACK_TYPE_AUDIO), subtitles = playerTracks(t, C.TRACK_TYPE_TEXT))
     }
 
@@ -169,14 +235,23 @@ internal class Media3Player(
     override fun renderTo(target: VideoRenderTarget?) { player.setVideoSurfaceHolder(target?.let { SizedSurface(it.surface as Surface, it.width, it.height) }) }
     override fun play() { player.playWhenReady = true }
     override fun pause() { player.playWhenReady = false }
-    override fun seekTo(position: Ticks) { player.seekTo(position.milliseconds); this.position.value = position }
+    override fun seekTo(position: Ticks) = player.seekTo(position.milliseconds)
 
     override fun selectAudio(trackId: String) = updateTrackSelection { trackOverride(C.TRACK_TYPE_AUDIO, trackId)?.let { setOverrideForType(it) } }
 
-    override fun selectSubtitle(trackId: String?) = updateTrackSelection {
-        setTrackTypeDisabled(C.TRACK_TYPE_TEXT, trackId == null)
-        if (trackId != null) trackOverride(C.TRACK_TYPE_TEXT, trackId)?.let { setOverrideForType(it) }
+    override fun selectSubtitle(trackId: String?) {
+        val track = trackId?.let { trackOverride(C.TRACK_TYPE_TEXT, it) ?: return }
+        updateTrackSelection {
+            if (track != null && deferSubtitleEffect) {
+                deferSubtitleEffect = false
+                setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
+            }
+            setTrackTypeDisabled(C.TRACK_TYPE_TEXT, track == null)
+            if (track != null) setOverrideForType(track)
+        }
     }
+
+    private fun subtitleEffects() = listOf(OverlayEffect(listOf(checkNotNull(subtitleOverlay))))
 
     private fun updateTrackSelection(change: TrackSelectionParameters.Builder.() -> Unit) {
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().apply(change).build()
@@ -197,7 +272,6 @@ internal class Media3Player(
     override fun setVolume(fraction: Float) { player.volume = fraction }
 
     override fun release() {
-        scope.cancel()
         player.release()
         ass.release()
         state.value = PlayerState.Idle

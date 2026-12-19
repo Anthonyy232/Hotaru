@@ -3,6 +3,7 @@ package com.anthonyla.hotaru.application.session
 import com.anthonyla.hotaru.application.AppError
 import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.ports.AccountGateway
+import com.anthonyla.hotaru.application.ports.EpisodeListing
 import com.anthonyla.hotaru.application.ports.ItemQuery
 import com.anthonyla.hotaru.application.ports.LibraryGateway
 import com.anthonyla.hotaru.application.ports.PlaybackGateway
@@ -35,7 +36,8 @@ internal class SessionConnection(
         override suspend fun nextUp(limit: Int) = request { connection.library.nextUp(limit) }
         override suspend fun latest(viewId: ItemId, limit: Int) = request { connection.library.latest(viewId, limit) }
         override suspend fun seasons(seriesId: ItemId) = request { connection.library.seasons(seriesId) }
-        override suspend fun episodes(seriesId: ItemId) = request { connection.library.episodes(seriesId) }
+        override suspend fun episodes(seriesId: ItemId, listing: EpisodeListing) = request { connection.library.episodes(seriesId, listing) }
+        override suspend fun nextEpisode(seriesId: ItemId, currentId: ItemId) = request { connection.library.nextEpisode(seriesId, currentId) }
         override suspend fun similar(itemId: ItemId, limit: Int) = request { connection.library.similar(itemId, limit) }
         override suspend fun search(term: String, limit: Int) = request { connection.library.search(term, limit) }
     }

@@ -5,6 +5,7 @@ import com.anthonyla.hotaru.application.ports.DeviceCapabilitiesProvider
 import com.anthonyla.hotaru.application.ports.Logger
 import com.anthonyla.hotaru.application.ports.MediaPlayer
 import com.anthonyla.hotaru.application.ports.PlayerFactory
+import com.anthonyla.hotaru.application.ports.PlayerProgress
 import com.anthonyla.hotaru.application.ports.PlayerState
 import com.anthonyla.hotaru.application.ports.PlayerTrack
 import com.anthonyla.hotaru.application.ports.PlayerTracks
@@ -27,6 +28,7 @@ import com.anthonyla.hotaru.domain.VideoCodecCapability
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlin.time.Clock
@@ -66,6 +68,11 @@ class InMemoryAccountStore : AccountStore {
 class InMemorySettingsStore : SettingsStore {
     private val state = MutableStateFlow(Settings())
     override val settings: StateFlow<Settings> = state
+    var beforeLoad: suspend () -> Unit = {}
+    override suspend fun load(): Settings {
+        beforeLoad()
+        return state.value
+    }
     override suspend fun update(transform: (Settings) -> Settings) { state.update(transform) }
 }
 
@@ -100,11 +107,15 @@ class FakeCapabilitiesProvider : DeviceCapabilitiesProvider {
 
 class FakeMediaPlayer(val plan: PlaybackPlan, val headers: Map<String, String>) : MediaPlayer {
     override val state = MutableStateFlow<PlayerState>(PlayerState.Loading)
-    override val position = MutableStateFlow(plan.startAt)
+    val position = MutableStateFlow(plan.startAt)
     override val duration = MutableStateFlow(plan.runtime)
-    override val buffered = MutableStateFlow(Ticks.ZERO)
+    val buffered = MutableStateFlow(Ticks.ZERO)
+    override val currentPosition get() = position.value
+    override val progress = combine(position, buffered, ::PlayerProgress)
     override val tracks = MutableStateFlow(PlayerTracks())
 
+    var boundaries = emptySet<Ticks>()
+        private set
     var target: VideoRenderTarget? = null
     var isReleased = false
     var selectedAudio: String? = null
@@ -117,6 +128,11 @@ class FakeMediaPlayer(val plan: PlaybackPlan, val headers: Map<String, String>) 
         private set
     var volume = 1f
         private set
+
+    override fun positionsAt(boundaries: Set<Ticks>): Flow<Ticks> {
+        this.boundaries = boundaries
+        return position
+    }
 
     override fun renderTo(target: VideoRenderTarget?) { this.target = target }
     override fun play() { if (!isReleased) state.value = PlayerState.Playing }

@@ -20,7 +20,9 @@ import com.anthonyla.hotaru.domain.ScreenGeometry
 import com.anthonyla.hotaru.domain.StageState
 import com.anthonyla.hotaru.domain.StereoLayout
 import com.anthonyla.hotaru.presentation.AppShellModel
+import com.anthonyla.hotaru.presentation.ShellState
 import com.anthonyla.hotaru.presentation.player.PlayerIntent
+import com.anthonyla.hotaru.presentation.player.PlayerUiState
 import com.anthonyla.hotaru.presentation.player.PlayerViewModel
 import com.meta.spatial.compose.ComposeFeature
 import com.meta.spatial.compose.ComposeViewPanelRegistration
@@ -96,6 +98,9 @@ private const val AMBIENT_LIGHT = 0.22f
 private const val DIMMED_LEVEL = 0.3f
 private const val FADE_MS = 250L
 private const val TAG = "QuestScene"
+
+internal fun PlayerUiState.hasVisiblePanels(shell: ShellState): Boolean =
+    showControls || isBuffering || activeSegment != null || upNext != null || shell.starting != null || shell.notices.isNotEmpty()
 
 abstract class QuestSceneHost : AppSystemActivity() {
 
@@ -322,6 +327,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
 
     private fun resizeCinema(screen: Cinema, geometry: ScreenGeometry) {
         screen.geometry = geometry
+        screen.panelsIdle = false
         screen.entity.setComponent(Scale(Vector3(geometry.widthMeters / screen.baseWidth)))
     }
 
@@ -347,6 +353,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
         var handleScale = 1f
         var isResizing = false
         var isHeld = false
+        var panelsIdle = false
     }
 
     /** ISDK sizes its handles for a window about a meter away; a screen [scale] meters away gets handles that much bigger, so they stay as easy to hit. */
@@ -361,12 +368,14 @@ abstract class QuestSceneHost : AppSystemActivity() {
         override fun execute() {
             val screen = cinema ?: return
             val ui = player.state.value
-            val geometry = screen.geometry
-            val pose = screen.entity.getComponent<Transform>().transform
-            val width = screen.baseWidth * screen.entity.getComponent<Scale>().scale.x
-            val (face, halfHeight) =
-                if (screen.plan.isFlat) pose to geometry.copy(widthMeters = width).heightMeters / 2
-                else ahead(VIRTUAL_SCREEN_DISTANCE_M, rise = 0f) to VIRTUAL_SCREEN_HALF_HEIGHT_M
+            val visible = ui.hasVisiblePanels(shell.state.value)
+            if (!visible && screen.panelsIdle && !screen.isHeld && !needsPanelPlacement) return
+            screen.panelsIdle = !visible
+
+            val flat = screen.plan.isFlat
+            val face = if (flat) screen.entity.getComponent<Transform>().transform else ahead(VIRTUAL_SCREEN_DISTANCE_M, rise = 0f)
+            val width = if (flat) screen.baseWidth * screen.entity.getComponent<Scale>().scale.x else 0f
+            val halfHeight = if (flat) width / screen.geometry.aspectRatio / 2 else VIRTUAL_SCREEN_HALF_HEIGHT_M
             val distance = face.t.distanceTo(scene.getViewerPose().t)
             if (!ui.showCinemaSettings || needsPanelPlacement) {
                 val size = distance / PANEL_DESIGN_DISTANCE_M
@@ -375,7 +384,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
             }
             needsPanelPlacement = false
 
-            if (!screen.plan.isFlat) return
+            if (!flat) return
             val grab = screen.entity.getComponent<IsdkGrabbable>()
             val resize = screen.entity.getComponent<IsdkPanelResize>()
             val grabbed = grab.grabState != IsdkGrabState.NotGrabbed

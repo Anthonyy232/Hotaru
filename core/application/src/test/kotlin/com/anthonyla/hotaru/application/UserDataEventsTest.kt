@@ -23,15 +23,15 @@ class UserDataEventsTest {
     fun `every change of a large update reaches a screen`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        val received = mutableListOf<ItemId>()
-        backgroundScope.launch { h.userDataEvents.changes.collect { (id, _) -> received += id } }
+        val received = mutableListOf<Map<ItemId, UserData>>()
+        backgroundScope.launch { h.userDataEvents.changes.collect { received += it } }
         runCurrent()
         val changes = (1..200).associate { ItemId("episode-$it") to UserData(isPlayed = true) }
 
         h.userDataEvents.publish(h.active, changes)
         runCurrent()
 
-        assertEquals(changes.keys.toList(), received)
+        assertEquals(changes, received.single())
     }
 
     @Test
@@ -58,8 +58,8 @@ class UserDataEventsTest {
         val owner = h.active
         val movie = Movie(ItemId("movie"), "Movie")
         h.cache.put(h.fake.id, owner.account.userId, movie)
-        val received = mutableListOf<ItemId>()
-        backgroundScope.launch { h.userDataEvents.changes.collect { (id, _) -> received += id } }
+        val received = mutableListOf<Map<ItemId, UserData>>()
+        backgroundScope.launch { h.userDataEvents.changes.collect { received += it } }
         h.signIn(server, "Guest", "guest").getOrThrow()
         runCurrent()
 

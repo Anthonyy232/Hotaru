@@ -66,10 +66,11 @@ data class MediaSource(
     val defaultSubtitleStreamIndex: Int?,
     val video3DFormat: Video3DFormat?,
     val hasSegments: Boolean,
+    val bitrate: Int? = null,
 ) {
-    val videoStream: VideoStream? get() = streams.filterIsInstance<VideoStream>().firstOrNull()
-    val audioStreams: List<AudioStream> get() = streams.filterIsInstance<AudioStream>()
-    val subtitleStreams: List<SubtitleStream> get() = streams.filterIsInstance<SubtitleStream>()
+    val videoStream: VideoStream? = streams.firstNotNullOfOrNull { it as? VideoStream }
+    val audioStreams: List<AudioStream> = streams.filterIsInstance<AudioStream>()
+    val subtitleStreams: List<SubtitleStream> = streams.filterIsInstance<SubtitleStream>()
 }
 
 enum class PlayMethod { DirectPlay, DirectStream, Transcode }
@@ -98,8 +99,8 @@ data class PlaybackPlan(
     /** Remux and transcode both run a server-side stream: track changes need a new PlaybackInfo and HLS jobs need pings. */
     val isServerStream: Boolean get() = method != PlayMethod.DirectPlay
     val isHls: Boolean get() = isServerStream && source.transcodingProtocol == TranscodingProtocol.Hls
-    val deliveredAudio: List<AudioStream> get() = if (isServerStream) source.audioStreams.filter { it.index == audioStreamIndex } else source.audioStreams
-    val playerSubtitles: List<SubtitleStream> get() =
+    val deliveredAudio: List<AudioStream> = if (isServerStream) source.audioStreams.filter { it.index == audioStreamIndex } else source.audioStreams
+    val playerSubtitles: List<SubtitleStream> =
         source.subtitleStreams.filter { it.delivery == SubtitleDelivery.Embed || it.delivery == SubtitleDelivery.Hls } + externalSubtitles.map { it.stream }
     val isFlat: Boolean get() = projection == Projection.Rectilinear
     val needsImmersive: Boolean get() = !canPlayInWindow || !isFlat
@@ -107,8 +108,8 @@ data class PlaybackPlan(
 
 data class Chapter(val name: String?, val start: Ticks)
 
-data class Trickplay(
-    val sheets: List<OpaqueUrl>,
+class Trickplay(
+    private val sheetUrl: (Int) -> OpaqueUrl,
     val headers: Map<String, String>,
     val columns: Int,
     val perSheet: Int,
@@ -117,10 +118,14 @@ data class Trickplay(
     val thumbnailWidth: Int,
     val thumbnailHeight: Int,
 ) {
+    private var lastSheet: Pair<Int, OpaqueUrl>? = null
+
     fun thumbnailAt(position: Ticks): TrickplayThumbnail {
-        val index = (position.value / interval.value).toInt().coerceAtMost(count - 1)
+        val index = (position.value / interval.value).coerceIn(0, count - 1L).toInt()
+        val sheet = index / perSheet
+        val url = lastSheet?.takeIf { it.first == sheet }?.second ?: sheetUrl(sheet).also { lastSheet = sheet to it }
         val cell = index % perSheet
-        return TrickplayThumbnail(sheets[index / perSheet], headers, cell % columns * thumbnailWidth, cell / columns * thumbnailHeight, thumbnailWidth, thumbnailHeight)
+        return TrickplayThumbnail(url, headers, cell % columns * thumbnailWidth, cell / columns * thumbnailHeight, thumbnailWidth, thumbnailHeight)
     }
 }
 

@@ -2,6 +2,7 @@ package com.anthonyla.hotaru.presentation
 
 import com.anthonyla.hotaru.application.playback.PickableStreams
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
+import com.anthonyla.hotaru.application.playback.SessionTracks
 import com.anthonyla.hotaru.application.playback.TrackSelection
 import com.anthonyla.hotaru.application.ports.PlaybackFailure
 import com.anthonyla.hotaru.application.ports.PlaybackInfoResult
@@ -190,6 +191,61 @@ class PlayerViewModelTest {
     }
 
     @Test
+    fun `hidden controls stop observing progress while reports and reopening use the live position`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val vm = playerViewModel(h)
+        h.play(PlaybackRequest(Fixtures.auroraDrift))
+        val player = h.players.last
+        runCurrent()
+        vm.onIntent(PlayerIntent.ToggleControls)
+        runCurrent()
+        val hidden = vm.state.value
+        assertEquals(0, player.position.subscriptionCount.value)
+        repeat(12) {
+            player.advance(250.milliseconds)
+            player.buffered.value = player.currentPosition + 30.seconds
+            advanceTimeBy(250.milliseconds)
+        }
+        runCurrent()
+        assertEquals(hidden, vm.state.value)
+        assertEquals(player.currentPosition, h.fake.reports.last().second.position)
+
+        vm.onIntent(PlayerIntent.ToggleControls)
+        runCurrent()
+        assertEquals(player.currentPosition, vm.state.value.position)
+        assertEquals(player.buffered.value, vm.state.value.buffered)
+        h.play(PlaybackRequest(Fixtures.neonTide))
+        runCurrent()
+        assertEquals(0, player.position.subscriptionCount.value)
+        assertEquals(h.players.last.currentPosition, vm.state.value.position)
+    }
+
+    @Test
+    fun `hidden controls keep skip prompts active and reveal a stopped position`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val vm = playerViewModel(h)
+        h.play(PlaybackRequest(Fixtures.episodes.first()))
+        val player = h.players.last
+        runCurrent()
+        vm.onIntent(PlayerIntent.ToggleControls)
+        runCurrent()
+        player.seekTo(45.seconds.ticks)
+        runCurrent()
+        assertFalse(vm.state.value.showControls)
+        assertEquals("Skip intro", vm.state.value.skipSegmentLabel)
+        vm.onIntent(PlayerIntent.SkipSegment)
+        runCurrent()
+        assertEquals(90.seconds.ticks, player.currentPosition)
+        assertNull(vm.state.value.skipSegmentLabel)
+        player.state.value = PlayerState.Error(PlaybackFailure.Network)
+        runCurrent()
+        assertTrue(vm.state.value.showControls)
+        assertEquals(player.currentPosition, vm.state.value.position)
+    }
+
+    @Test
     fun `back with the controls hidden brings them up, and only then closes the player`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
@@ -298,7 +354,7 @@ class PlayerViewModelTest {
             audio = listOf(AudioStream(1, "English"), AudioStream(3, null)),
             subtitles = listOf(SubtitleStream(4, language = "eng", displayTitle = null, delivery = SubtitleDelivery.Embed)),
         )
-        val state = PlayerUiState(plan = plan, pickable = pickable, selectedTracks = TrackSelection(3, null), stage = h.stage.state.value)
+        val state = PlayerUiState(plan = plan, tracks = SessionTracks(pickable = pickable), selectedTracks = TrackSelection(3, null), stage = h.stage.state.value)
         assertEquals(listOf("English", "Audio 2"), state.audioOptions.map { it.label })
         assertEquals(PlayerIntent.SelectAudio(3), state.audioOptions.single { it.isSelected }.intent)
         assertEquals(listOf("Off", "Subtitle 1"), state.subtitleOptions.map { it.label })

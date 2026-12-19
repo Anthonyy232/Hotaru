@@ -87,6 +87,33 @@ class PreparePlaybackTest {
     }
 
     @Test
+    fun `following an available external subtitle reuses the direct play response`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val was = Fixtures.source(Fixtures.auroraDrift, directPlay = true)
+        val choice = ViewingChoice(PlayedTracks(was, TrackSelection(1, 3)))
+        val plan = h.prepare(h.active, PlaybackRequest(Fixtures.neonTide, choice = choice)).getOrThrow()
+        assertEquals(3, plan.subtitleStreamIndex)
+        assertEquals(1, h.fake.playbackInfoRequests.size)
+        assertEquals(3, plan.externalSubtitles.single().stream.index)
+    }
+
+    @Test
+    fun `a server stream only attaches its selected external subtitle and keeps every option for later`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.fake.supportsDirectPlay = false
+        val off = h.prepare(h.active, PlaybackRequest(Fixtures.neonTide, subtitles = SubtitleChoice.Off)).getOrThrow()
+        assertTrue(off.externalSubtitles.isEmpty())
+        assertEquals(listOf(3, 4), off.source.subtitleStreams.map { it.index })
+        val was = Fixtures.source(Fixtures.auroraDrift, directPlay = true)
+        val choice = ViewingChoice(PlayedTracks(was, TrackSelection(1, 3)))
+        val on = h.prepare(h.active, PlaybackRequest(Fixtures.neonTide, choice = choice)).getOrThrow()
+        assertEquals(SubtitleChoice.Stream(3), h.fake.lastPlaybackInfo?.subtitles)
+        assertEquals(3, on.externalSubtitles.single().stream.index)
+    }
+
+    @Test
     fun `direct play plan resumes, maps 3d and side-loads external subtitles`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()

@@ -106,7 +106,7 @@ class PlaybackTest {
     fun `a stop tells screens where it stopped, and an item played to the end is played`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        val changes = mutableListOf<Pair<ItemId, UserData>>()
+        val changes = mutableListOf<Map<ItemId, UserData>>()
         backgroundScope.launch { h.userDataEvents.changes.toList(changes) }
         h.play(PlaybackRequest(Fixtures.auroraDrift))
         runCurrent()
@@ -114,7 +114,7 @@ class PlaybackTest {
         h.players.last.seekTo(52.minutes.ticks)
         h.playback.stop()
         runCurrent()
-        assertEquals(Fixtures.auroraDrift.id to UserData(resumePosition = 52.minutes.ticks), changes.single())
+        assertEquals(mapOf(Fixtures.auroraDrift.id to UserData(resumePosition = 52.minutes.ticks)), changes.single())
 
         val episode = Fixtures.episodes[1]
         h.settings.update { it.copy(isAutoplayEnabled = false) }
@@ -123,14 +123,14 @@ class PlaybackTest {
         h.players.last.seekTo(assertNotNull(episode.runtime))
         h.players.last.state.value = PlayerState.Ended
         runCurrent()
-        assertEquals(episode.id to UserData(isPlayed = true), changes.last())
+        assertEquals(mapOf(episode.id to UserData(isPlayed = true)), changes.last())
     }
 
     @Test
     fun `a stop near the end tells screens what the server made of it, not a resume point`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        val changes = mutableListOf<Pair<ItemId, UserData>>()
+        val changes = mutableListOf<Map<ItemId, UserData>>()
         backgroundScope.launch { h.userDataEvents.changes.toList(changes) }
         h.play(PlaybackRequest(Fixtures.auroraDrift))
         runCurrent()
@@ -138,14 +138,14 @@ class PlaybackTest {
         h.players.last.seekTo(107.minutes.ticks)
         h.playback.stop()
         runCurrent()
-        assertEquals(Fixtures.auroraDrift.id to UserData(isPlayed = true), changes.single())
+        assertEquals(mapOf(Fixtures.auroraDrift.id to UserData(isPlayed = true)), changes.single())
     }
 
     @Test
     fun `a stop the server can't hear about tells screens nothing, leaving them what the server knows`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        val changes = mutableListOf<Pair<ItemId, UserData>>()
+        val changes = mutableListOf<Map<ItemId, UserData>>()
         backgroundScope.launch { h.userDataEvents.changes.toList(changes) }
         h.play(PlaybackRequest(Fixtures.auroraDrift))
         runCurrent()
@@ -206,7 +206,7 @@ class PlaybackTest {
     fun `a playback closed by switching accounts tells the new account's screens nothing`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val server = h.signedIn()
-        val changes = mutableListOf<Pair<ItemId, UserData>>()
+        val changes = mutableListOf<Map<ItemId, UserData>>()
         backgroundScope.launch { h.userDataEvents.changes.toList(changes) }
         h.play(PlaybackRequest(Fixtures.auroraDrift))
         val player = h.players.last
@@ -410,6 +410,9 @@ class PlaybackTest {
         var session = h.play(PlaybackRequest(episode))
         var player = h.players.last
         runCurrent()
+        assertEquals(1, player.position.subscriptionCount.value)
+        assertEquals(0, player.buffered.subscriptionCount.value)
+        assertEquals(setOf(30.seconds.ticks, 90.seconds.ticks), player.boundaries)
         assertNull(session.activeSegment.value)
         player.position.value = 45.seconds.ticks; runCurrent()
         assertEquals(90.seconds.ticks, assertNotNull(session.activeSegment.value).end)
@@ -418,6 +421,7 @@ class PlaybackTest {
         assertNull(session.activeSegment.value)
         player.position.value = 50.seconds.ticks; runCurrent()
         assertNull(session.activeSegment.value, "seeking back into a skipped intro doesn't prompt again")
+        assertEquals(0, player.position.subscriptionCount.value)
         h.playback.stop()
 
         h.settings.update { it.copy(introAction = SegmentAction.Skip) }
@@ -429,6 +433,7 @@ class PlaybackTest {
         assertEquals(90.seconds.ticks, player.position.value)
         player.position.value = 50.seconds.ticks; runCurrent()
         assertEquals(50.seconds.ticks, player.position.value, "seeking back into a skipped intro doesn't skip it again")
+        assertEquals(0, player.position.subscriptionCount.value)
         h.playback.stop()
 
         h.settings.update { it.copy(introAction = SegmentAction.Ignore) }

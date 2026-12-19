@@ -4,8 +4,10 @@ import com.anthonyla.hotaru.application.AppError
 import com.anthonyla.hotaru.application.failure
 import com.anthonyla.hotaru.application.flatMap
 import com.anthonyla.hotaru.application.map
+import com.anthonyla.hotaru.application.onFailure
 import com.anthonyla.hotaru.application.onSuccess
 import com.anthonyla.hotaru.application.Outcome
+import com.anthonyla.hotaru.application.ports.EpisodeListing
 import com.anthonyla.hotaru.application.ports.ItemQuery
 import com.anthonyla.hotaru.application.ports.LibrarySort
 import com.anthonyla.hotaru.application.ports.Page
@@ -50,6 +52,7 @@ private const val SIMILAR_LIMIT = 12
 private const val SEARCH_LIMIT = 40
 private const val FOLDER_CHILDREN_LIMIT = 500
 private const val PAGE_SIZE = 60
+private const val FULL_SERIES_LIMIT = 60
 private const val MIN_SEARCH_LENGTH = 2
 
 @Singleton
@@ -89,7 +92,9 @@ class LibraryViews @Inject constructor(private val sessions: SessionManager, con
     suspend fun get(active: ActiveSession): Outcome<List<LibraryView>> {
         val (_, state) = binding.first { (session, state) -> session !== active || state?.session === active }
         if (sessions.active.value !== active) return AppError.Unauthorized.failure()
-        return checkNotNull(state).loader.fresh()
+        return checkNotNull(state).loader.awaitFresh().flatMap {
+            current.value?.takeIf { sessions.active.value === active && it.session === active }?.views?.success() ?: AppError.Unauthorized.failure()
+        }
     }
 
     internal fun libraryChanged(active: ActiveSession) {
@@ -100,10 +105,13 @@ class LibraryViews @Inject constructor(private val sessions: SessionManager, con
 class LoadHome @Inject constructor(private val sessions: SessionManager, private val libraryViews: LibraryViews) {
     suspend operator fun invoke(): Outcome<List<HomeRow>> = sessions.withSession { active ->
         val library = active.connection.library
-        libraryViews.get(active).flatMap { views ->
-            coroutineScope {
-                val resume = async { library.resume(HOME_ROW_LIMIT).map(HomeRow::Resume) }
-                val nextUp = async { library.nextUp(HOME_ROW_LIMIT).map(HomeRow::NextUp) }
+        coroutineScope {
+            val resume = async { library.resume(HOME_ROW_LIMIT).map(HomeRow::Resume) }
+            val nextUp = async { library.nextUp(HOME_ROW_LIMIT).map(HomeRow::NextUp) }
+            libraryViews.get(active).onFailure {
+                resume.cancel()
+                nextUp.cancel()
+            }.flatMap { views ->
                 val latest = views.filter { it.collectionType.isVideo }
                     .map { view -> async { library.latest(view.id, LATEST_ROW_LIMIT).map { HomeRow.Latest(view, it) } } }
 
@@ -134,19 +142,24 @@ data class ItemDetail(
     val children: List<MediaItem>,
     val episodes: List<Episode>,
     val similar: List<MediaItem>,
+    val unloadedSeasons: Set<ItemId>,
 )
 
 class LoadItemDetail @Inject constructor(private val sessions: SessionManager, private val cache: ItemCache) {
     /** Only this full fetch fills the cache: list endpoints return partial items (no people, at most overview and genres). */
     private suspend fun fullItem(active: ActiveSession, id: ItemId): Outcome<MediaItem> {
-        val serverId = active.server.id
-        val userId = active.account.userId
-        cache.get(serverId, userId, id)?.let { return it.success() }
-        return active.connection.library.item(id).onSuccess { item ->
-            if (sessions.active.value !== active) return AppError.Unauthorized.failure()
-            cache.put(serverId, userId, item)
+        return cache.getOrLoad(active.server.id, active.account.userId, id) {
+            active.connection.library.item(id).onSuccess {
+                if (sessions.active.value !== active) return@getOrLoad AppError.Unauthorized.failure()
+            }
         }
     }
+
+    private fun Series.listing(): EpisodeListing =
+        if ((seasonCount ?: 0) > 1 && (episodeCount ?: 0) > FULL_SERIES_LIMIT) EpisodeListing.Index else EpisodeListing.Full
+
+    suspend fun seasonDetails(seriesId: ItemId, seasonId: ItemId): Outcome<List<Episode>> =
+        sessions.withSession { it.connection.library.episodes(seriesId, EpisodeListing.SeasonDetails(seasonId)) }
 
     suspend operator fun invoke(id: ItemId): Outcome<ItemDetail> = sessions.withSession { active ->
         fullItem(active, id).flatMap { item ->
@@ -159,15 +172,20 @@ class LoadItemDetail @Inject constructor(private val sessions: SessionManager, p
                         else -> library.items(ItemQuery(parentId = item.id, isRecursive = false, limit = FOLDER_CHILDREN_LIMIT)).getOrNull()?.items.orEmpty()
                     }
                 }
-                val episodes = async { if (item is Series) library.episodes(item.id).getOrNull().orEmpty() else emptyList() }
+                val listing = (item as? Series)?.listing()
+                val episodes = async {
+                    if (listing == null) emptyList() else library.episodes(item.id, listing).getOrNull().orEmpty()
+                }
                 val similar = async {
                     if (item.kind == ItemKind.Movie || item.kind == ItemKind.Series) library.similar(item.id, SIMILAR_LIMIT).getOrNull().orEmpty() else emptyList()
                 }
+                val queue = episodes.await()
                 ItemDetail(
                     item = item,
                     children = children.await(),
-                    episodes = episodes.await(),
+                    episodes = queue,
                     similar = similar.await(),
+                    unloadedSeasons = if (listing == EpisodeListing.Index) queue.mapNotNullTo(mutableSetOf()) { it.seasonId } else emptySet(),
                 ).success()
             }
         }

@@ -13,6 +13,7 @@ value class Ticks(val value: Long) : Comparable<Ticks> {
     fun toDuration(): Duration = (value * NANOS_PER_TICK).nanoseconds
 
     val milliseconds: Long get() = value / TICKS_PER_MILLISECOND
+    val ceilingMilliseconds: Long get() = milliseconds + if (value % TICKS_PER_MILLISECOND > 0) 1 else 0
 
     operator fun plus(other: Ticks): Ticks = Ticks(value + other.value)
     operator fun minus(other: Ticks): Ticks = Ticks(value - other.value)

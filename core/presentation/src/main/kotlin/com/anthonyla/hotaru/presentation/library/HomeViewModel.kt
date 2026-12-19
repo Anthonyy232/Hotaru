@@ -17,9 +17,13 @@ import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlin.time.Duration.Companion.seconds
 
 private val REFRESH_DEBOUNCE = 1.seconds
@@ -56,7 +60,6 @@ sealed interface HomeIntent {
     data object Retry : HomeIntent
 }
 
-@OptIn(FlowPreview::class)
 @AssistedInject
 class HomeViewModel(
     @Assisted scope: CoroutineScope,
@@ -74,6 +77,7 @@ class HomeViewModel(
 
     private val home = loader(
         connectivity,
+        isShown = combine(isShown, playback.current) { shown, playing -> shown && playing == null },
         onStart = { isSilent -> if (!isSilent) update { it.copy(isLoading = true, error = null) } },
         onResult = { r ->
             when (r) {
@@ -86,9 +90,15 @@ class HomeViewModel(
     init {
         home.load()
         launch {
-            userDataEvents.changes.filter { playback.current.value == null }.debounce(REFRESH_DEBOUNCE).collect { home.refresh() }
+            val libraryChanges = realtime.notices.filterIsInstance<RealtimeNotice.LibraryChanged>()
+            merge(libraryChanges.map { true }, userDataEvents.changes.map { false }).collectLatest { libraryChanged ->
+                if (!libraryChanged || playback.current.value != null) {
+                    playback.current.first { it == null }
+                    delay(REFRESH_DEBOUNCE)
+                }
+                home.invalidate()
+            }
         }
-        launch { realtime.notices.collect { if (it is RealtimeNotice.LibraryChanged) home.refresh() } }
     }
 
     override fun onIntent(intent: HomeIntent) {

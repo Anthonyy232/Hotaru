@@ -24,10 +24,6 @@ private val Tint = Brush.verticalGradient(listOf(Color(0xD6585450), Color(0xD642
 
 private val Rim = Brush.linearGradient(0f to Color.White.copy(alpha = 0.4f), 0.35f to Color.White.copy(alpha = 0.06f), 0.75f to Color.White.copy(alpha = 0.06f), 1f to Color.White.copy(alpha = 0.18f))
 
-/**
- * visionOS's glass without its blur, which Horizon OS gives neither a window over the room nor a panel over video: a grey
- * the surroundings show through, lit along its rim.
- */
 fun Modifier.glass(shape: Shape = HotaruShapes.pane): Modifier = background(Tint, shape).border(HotaruDimens.hairline, Rim, shape)
 
 @Composable
