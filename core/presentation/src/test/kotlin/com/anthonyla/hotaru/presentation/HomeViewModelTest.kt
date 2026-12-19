@@ -24,6 +24,25 @@ class HomeViewModelTest {
     private fun nextUp(vm: HomeViewModel) = vm.state.value.rows.firstOrNull { it.title == "Next Up" }?.items?.map { it.id }
 
     @Test
+    fun `home recovers early offline rows when the socket returns before views finish`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.fake.views = {
+            h.fake.isOffline = true
+            delay(1.seconds)
+            Fixtures.views
+        }
+        val vm = homeViewModel(h)
+        runCurrent()
+        h.fake.isOffline = false
+        h.fake.events.emit(ServerEvent.Connection(isConnected = true))
+        advanceTimeBy(1.seconds); runCurrent()
+
+        assertEquals(listOf("resume", "nextup", "latest:${Fixtures.moviesView.id}", "latest:${Fixtures.showsView.id}"), vm.state.value.rows.map { it.id })
+        assertEquals(Fixtures.auroraDrift.id, vm.state.value.hero?.item?.id)
+    }
+
+    @Test
     fun `a library change replaces the library fetch the initial home load waits on`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         var cancelled = false

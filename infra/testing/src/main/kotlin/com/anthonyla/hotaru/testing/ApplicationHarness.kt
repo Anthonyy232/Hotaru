@@ -59,7 +59,7 @@ class ApplicationHarness(scope: CoroutineScope) {
     val addServer = AddServer(connections, probe, servers, openServer, clock)
     val connectivity = Connectivity()
     val libraryViews = LibraryViews(sessions, connectivity, scope)
-    val loadHome = LoadHome(sessions, libraryViews)
+    val loadHome = LoadHome(sessions, libraryViews, connectivity)
     val loadItemDetail = LoadItemDetail(sessions, cache)
     val setFavorite = SetFavorite(sessions, userDataEvents)
     val setPlayed = SetPlayed(sessions, userDataEvents)

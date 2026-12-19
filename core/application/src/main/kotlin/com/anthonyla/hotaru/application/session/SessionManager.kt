@@ -30,7 +30,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.time.Clock
 
-private fun tokenKey(serverId: ServerId, userId: UserId) = "token:${serverId.value}:${userId.value}"
+private fun tokenKey(serverId: ServerId, userId: UserId) = "v1:token:${serverId.value}:${userId.value}"
 
 class ActiveSession internal constructor(
     val server: Server,

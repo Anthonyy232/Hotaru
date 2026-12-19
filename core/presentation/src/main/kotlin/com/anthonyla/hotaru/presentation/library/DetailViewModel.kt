@@ -86,7 +86,7 @@ class DetailViewModel(
     private val setFavorite: SetFavorite,
     private val setPlayed: SetPlayed,
     userDataEvents: UserDataEvents,
-    connectivity: Connectivity,
+    private val connectivity: Connectivity,
 ) : ViewModel<DetailState, DetailIntent>(DetailState(itemId), scope) {
 
     @AssistedFactory
@@ -157,7 +157,7 @@ class DetailViewModel(
         val id = current.selectedSeasonId ?: return
         if (id !in unloadedSeasons) return
         seasonLoad = launch {
-            loadDetail.seasonDetails(current.itemId, id).onSuccess { episodes ->
+            connectivity.retrying { loadDetail.seasonDetails(current.itemId, id) }.onSuccess { episodes ->
                 val details = episodes.associateBy { it.id }
                 unloadedSeasons.remove(id)
                 update { state ->

@@ -36,6 +36,19 @@ import kotlin.time.Duration.Companion.seconds
 class AuthAndServersTest {
 
     @Test
+    fun `interrupted activation after the database reset cannot restore a legacy token`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.server()
+        val session = h.connections.publicServer(server.baseUrl).authenticateByName("Quest", "quest").getOrThrow()
+        val account = session.account
+        h.secure.write("token:${server.id.value}:${account.userId.value}", session.accessToken)
+        h.accounts.upsert(account, h.clock.now())
+
+        assertEquals(Outcome.Failure(AppError.Unauthorized), h.restoreSession(server.id, account.userId))
+        assertNull(h.sessions.active.value)
+    }
+
+    @Test
     fun `a sign-in becomes active only after settings are ready`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val ready = CompletableDeferred<Unit>()

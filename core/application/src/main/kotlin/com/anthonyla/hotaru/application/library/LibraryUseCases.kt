@@ -102,17 +102,31 @@ class LibraryViews @Inject constructor(private val sessions: SessionManager, con
     }
 }
 
-class LoadHome @Inject constructor(private val sessions: SessionManager, private val libraryViews: LibraryViews) {
+class LoadHome @Inject constructor(
+    private val sessions: SessionManager,
+    private val libraryViews: LibraryViews,
+    private val connectivity: Connectivity,
+) {
     suspend operator fun invoke(): Outcome<List<HomeRow>> = sessions.withSession { active ->
         val library = active.connection.library
         coroutineScope {
-            val resume = async { library.resume(HOME_ROW_LIMIT).map(HomeRow::Resume) }
-            val nextUp = async { library.nextUp(HOME_ROW_LIMIT).map(HomeRow::NextUp) }
-            libraryViews.get(active).onFailure {
+            val reconnects = connectivity.reconnects.value
+            val wasOnline = connectivity.isOnline.value
+            val views = async { libraryViews.get(active) }
+            fun earlyRow(request: suspend () -> Outcome<HomeRow>) = async {
+                val row = request()
+                if (row !is Outcome.Failure || row.error !is AppError.Network) return@async row
+                if (views.await() is Outcome.Failure) return@async row
+                if (connectivity.isOnline.value && (!wasOnline || reconnects != connectivity.reconnects.value)) request() else row
+            }
+
+            val resume = earlyRow { library.resume(HOME_ROW_LIMIT).map(HomeRow::Resume) }
+            val nextUp = earlyRow { library.nextUp(HOME_ROW_LIMIT).map(HomeRow::NextUp) }
+            views.await().onFailure {
                 resume.cancel()
                 nextUp.cancel()
-            }.flatMap { views ->
-                val latest = views.filter { it.collectionType.isVideo }
+            }.flatMap { libraries ->
+                val latest = libraries.filter { it.collectionType.isVideo }
                     .map { view -> async { library.latest(view.id, LATEST_ROW_LIMIT).map { HomeRow.Latest(view, it) } } }
 
                 val rows = (listOf(resume, nextUp) + latest).awaitAll()

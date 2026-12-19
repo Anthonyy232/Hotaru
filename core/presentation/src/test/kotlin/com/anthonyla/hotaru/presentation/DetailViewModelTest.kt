@@ -33,6 +33,54 @@ import kotlin.time.Duration.Companion.seconds
 @OptIn(ExperimentalCoroutinesApi::class)
 class DetailViewModelTest {
     @Test
+    fun `switching seasons cancels a pending artwork retry`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val series = Fixtures.signalLost.copy(seasonCount = 2, episodeCount = 99)
+        val season = Season(ItemId("s2"), "Season 2")
+        val episode = Fixtures.episodes.last().copy(id = ItemId("s2e1"), seasonId = season.id, parentIndexNumber = 2)
+        h.fake.items[series.id] = series
+        h.fake.items[season.id] = season
+        h.fake.parents[season.id] = series.id
+        h.fake.items[episode.id] = episode
+        h.fake.seasonDetailsFailing = true
+        h.signedIn()
+        runCurrent()
+        h.fake.events.emit(ServerEvent.Connection(isConnected = true))
+        runCurrent()
+        val vm = detailViewModel(h, series.id)
+        runCurrent()
+        h.fake.seasonDetailsFailing = false
+        vm.onIntent(DetailIntent.SelectSeason(season.id))
+        advanceTimeBy(8.seconds); runCurrent()
+
+        assertEquals(episode.images, vm.state.value.listedEpisodes.single().images)
+        assertEquals(listOf(EpisodeListing.Index, EpisodeListing.SeasonDetails(Fixtures.season1.id), EpisodeListing.SeasonDetails(season.id)), h.fake.episodeRequests)
+    }
+
+    @Test
+    fun `season artwork retries without replacing a watch update`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val series = Fixtures.signalLost.copy(seasonCount = 2, episodeCount = 99)
+        h.fake.items[series.id] = series
+        h.fake.seasonDetailsFailing = true
+        h.signedIn()
+        runCurrent()
+        h.fake.events.emit(ServerEvent.Connection(isConnected = true))
+        runCurrent()
+        val vm = detailViewModel(h, series.id)
+        runCurrent()
+        val episode = Fixtures.episodes[1]
+        assertEquals(2, h.fake.episodeRequests.size)
+        h.setPlayed(episode.id, true)
+        h.fake.seasonDetailsFailing = false
+        advanceTimeBy(1.seconds); runCurrent()
+
+        assertEquals(episode.images, vm.state.value.episodes[1].images)
+        assertTrue(vm.state.value.episodes[1].isPlayed)
+        assertEquals(3, h.fake.episodeRequests.size)
+    }
+
+    @Test
     fun `series detail plays the first unwatched episode and queues the rest`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
