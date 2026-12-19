@@ -5,7 +5,6 @@ import com.anthonyla.hotaru.application.ports.ServerStore
 import com.anthonyla.hotaru.application.ports.Settings
 import com.anthonyla.hotaru.application.ports.SettingsStore
 import com.anthonyla.hotaru.domain.Account
-import com.anthonyla.hotaru.domain.DeviceId
 import com.anthonyla.hotaru.domain.Server
 import com.anthonyla.hotaru.domain.ServerId
 import com.anthonyla.hotaru.domain.UserId
@@ -42,15 +41,12 @@ class RoomAccountStore(private val dao: AccountDao) : AccountStore {
     override fun observeAll(): Flow<List<Account>> = dao.observeAll().map { it.map(::toDomain) }
     override suspend fun get(serverId: ServerId, userId: UserId): Account? = dao.get(serverId.value, userId.value)?.let(::toDomain)
     override suspend fun upsert(account: Account, lastUsed: Instant) = dao.upsert(
-        AccountEntity(account.serverId.value, account.userId.value, account.name, account.deviceId.value, lastUsed.toEpochMilliseconds()),
+        AccountEntity(account.serverId.value, account.userId.value, account.name, lastUsed.toEpochMilliseconds()),
     )
     override suspend fun remove(serverId: ServerId, userId: UserId) = dao.delete(serverId.value, userId.value)
     override suspend fun lastUsed(): Account? = dao.lastUsed()?.let(::toDomain)
 
-    private fun toDomain(e: AccountEntity) = Account(
-        serverId = ServerId(e.serverId), userId = UserId(e.userId), name = e.name,
-        deviceId = DeviceId(e.deviceId),
-    )
+    private fun toDomain(e: AccountEntity) = Account(ServerId(e.serverId), UserId(e.userId), e.name)
 }
 
 private const val KEY = "settings"

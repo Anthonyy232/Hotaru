@@ -4,7 +4,6 @@ import com.anthonyla.hotaru.application.ports.QuickConnectState
 import com.anthonyla.hotaru.application.servers.Opened
 import com.anthonyla.hotaru.application.session.SessionEvent
 import com.anthonyla.hotaru.domain.Account
-import com.anthonyla.hotaru.domain.DeviceId
 import com.anthonyla.hotaru.domain.ServerId
 import com.anthonyla.hotaru.domain.ServerVersion
 import com.anthonyla.hotaru.domain.Session
@@ -380,7 +379,7 @@ class AuthAndServersTest {
         val gone = checkNotNull(h.sessions.active.value).account
         h.signIn(server, "Guest", "guest").getOrThrow()
         val other = server.copy(id = ServerId("other"))
-        val kept = Account(other.id, UserId("user-quest"), "Quest", DeviceId("device"))
+        val kept = Account(other.id, UserId("user-quest"), "Quest")
         h.fake.validTokens += "kept-token"
         h.sessions.activate(other, Session(kept, "kept-token"))
         val item = Fixtures.auroraDrift
@@ -443,7 +442,7 @@ class AuthAndServersTest {
     @Test
     fun `an account stored without its server leaves nothing to restore`() = runTest {
         val h = ApplicationHarness(backgroundScope)
-        h.accounts.upsert(Account(ServerId("gone"), UserId("user-quest"), "Quest", DeviceId("device")), h.clock.now())
+        h.accounts.upsert(Account(ServerId("gone"), UserId("user-quest"), "Quest"), h.clock.now())
 
         assertNull(h.openServer.lastUsed())
     }

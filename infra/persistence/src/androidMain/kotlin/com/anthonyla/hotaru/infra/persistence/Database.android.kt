@@ -15,7 +15,7 @@ object DatabaseBindings {
     @Provides
     @Singleton
     fun database(context: Context): HotaruDatabase =
-        Room.databaseBuilder<HotaruDatabase>(context, "hotaru.db")
+        Room.databaseBuilder<HotaruDatabase>(context, HotaruDatabase.FILE_NAME)
             .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
             .build()
 

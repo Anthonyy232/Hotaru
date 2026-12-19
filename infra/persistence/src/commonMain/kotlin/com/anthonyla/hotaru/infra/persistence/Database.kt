@@ -24,7 +24,6 @@ data class AccountEntity(
     val serverId: String,
     val userId: String,
     val name: String,
-    val deviceId: String,
     val lastUsedEpochMs: Long,
 )
 
@@ -64,6 +63,8 @@ abstract class HotaruDatabase : RoomDatabase() {
     abstract fun servers(): ServerDao
     abstract fun accounts(): AccountDao
     abstract fun preferences(): PreferenceDao
+
+    companion object { internal const val FILE_NAME = "hotaru.sqlite" }
 }
 
 @Suppress("KotlinNoActualForExpect")

@@ -2,6 +2,7 @@ package com.anthonyla.hotaru.infra.jellyfin
 
 import com.anthonyla.hotaru.application.AppError
 import com.anthonyla.hotaru.application.Outcome
+import com.anthonyla.hotaru.application.ports.DeviceIdentity
 import com.anthonyla.hotaru.application.ports.EpisodeListing
 import com.anthonyla.hotaru.application.ports.ItemQuery
 import com.anthonyla.hotaru.application.ports.QuickConnectState
@@ -18,6 +19,7 @@ import com.anthonyla.hotaru.domain.ServerId
 import com.anthonyla.hotaru.domain.Session
 import com.anthonyla.hotaru.domain.Ticks
 import com.anthonyla.hotaru.domain.UserId
+import com.anthonyla.hotaru.testing.NoopLogger
 import com.anthonyla.hotaru.testing.getOrThrow
 import kotlinx.coroutines.test.runTest
 import okhttp3.HttpUrl
@@ -38,10 +40,12 @@ import org.jellyfin.sdk.model.api.UserDto
 import java.util.Collections
 import java.util.UUID
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import com.anthonyla.hotaru.application.ports.ClientInfo as AppClientInfo
 
 private const val BASE_URL = "https://jellyfin.test"
 
@@ -57,7 +61,7 @@ private fun api(status: Int = 200, body: String = "", inspect: (HttpUrl) -> Unit
     return jellyfin.createApi(baseUrl = BASE_URL, deviceInfo = DeviceInfo("device", "Quest"))
 }
 
-private val session = Session(Account(ServerId("server"), UserId("user"), "User", DeviceId("device")), "token")
+private val session = Session(Account(ServerId("server"), UserId("user"), "User"), "token")
 
 class GatewaysTest {
     private val playback = JellyfinPlaybackGateway(api(), session)
@@ -77,6 +81,21 @@ class GatewaysTest {
     fun `a sign-in with a blank server id fails`() = runTest {
         val result = AuthenticationResult(user = UserDto(id = UUID.randomUUID(), name = "User"), serverId = " ", accessToken = "token")
         assertEquals(Outcome.Failure(AppError.Network("authentication without ServerId")), sdk { JellyfinPublicServer(api()).session(result) })
+    }
+
+    @Test
+    fun `connections use the headset's device id for the signed-in user`() {
+        val identity = object : DeviceIdentity {
+            override val baseDeviceId = DeviceId("headset")
+            override val deviceName = "Quest"
+        }
+        val factory = JellyfinConnectionFactory(identity, AppClientInfo("Hotaru", "test"), NoopLogger, OkHttpClient())
+        for (user in listOf(UserId("first"), UserId("second"), UserId("first"))) {
+            val account = session.account.copy(userId = user)
+            val connection = factory.connect(BASE_URL, session.copy(account = account))
+            val header = connection.playback.mediaRequestHeaders().getValue("Authorization")
+            assertContains(header, identity.baseDeviceId.forUser(user).value)
+        }
     }
 
     @Test

@@ -24,7 +24,6 @@ import com.anthonyla.hotaru.application.ports.QuickConnectState
 import com.anthonyla.hotaru.application.ports.UserDataGateway
 import com.anthonyla.hotaru.application.success
 import com.anthonyla.hotaru.domain.Account
-import com.anthonyla.hotaru.domain.DeviceId
 import com.anthonyla.hotaru.domain.Episode
 import com.anthonyla.hotaru.domain.ImageRef
 import com.anthonyla.hotaru.domain.ImageSpec
@@ -123,8 +122,11 @@ internal class JellyfinPublicServer(private val api: ApiClient) : PublicServer {
 
     internal fun session(result: AuthenticationResult): Session {
         val user = checkNotNull(result.user) { "authentication without User" }
-        val userId = user.id.userId()
-        val account = Account(ServerId(checkNotNull(result.serverId?.ifBlank { null }) { "authentication without ServerId" }), userId, checkNotNull(user.name) { "user without Name" }, DeviceId(api.deviceInfo.id).forUser(userId))
+        val account = Account(
+            serverId = ServerId(checkNotNull(result.serverId?.ifBlank { null }) { "authentication without ServerId" }),
+            userId = user.id.userId(),
+            name = checkNotNull(user.name) { "user without Name" },
+        )
         return Session(account, checkNotNull(result.accessToken) { "authentication without AccessToken" })
     }
 

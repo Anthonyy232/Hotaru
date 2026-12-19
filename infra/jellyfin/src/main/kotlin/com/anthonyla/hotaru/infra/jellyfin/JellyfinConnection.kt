@@ -16,6 +16,7 @@ import com.anthonyla.hotaru.application.ports.RealtimeGateway
 import com.anthonyla.hotaru.application.ports.ServerConnection
 import com.anthonyla.hotaru.application.ports.ServerConnectionFactory
 import com.anthonyla.hotaru.application.ports.UserDataGateway
+import com.anthonyla.hotaru.domain.DeviceId
 import com.anthonyla.hotaru.domain.Session
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
@@ -77,10 +78,11 @@ class JellyfinConnectionFactory(
     override fun publicServer(baseUrl: String): PublicServer = JellyfinPublicServer(jellyfin.createApi(baseUrl = baseUrl, deviceInfo = baseDevice))
 
     override fun connect(baseUrl: String, session: Session): ServerConnection {
+        val deviceId = DeviceId(baseDevice.id).forUser(session.account.userId)
         val api = jellyfin.createApi(
             baseUrl = baseUrl,
             accessToken = session.accessToken,
-            deviceInfo = baseDevice.copy(id = session.account.deviceId.value),
+            deviceInfo = baseDevice.copy(id = deviceId.value),
             httpClientOptions = HttpClientOptions(socketReconnectPolicy = SocketReconnectPolicy.ExponentialDelayReconnect(maxDelay = MAX_RECONNECT_DELAY)),
         )
         return JellyfinServerConnection(api, session, logger)

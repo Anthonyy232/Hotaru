@@ -29,7 +29,6 @@ import com.anthonyla.hotaru.application.ports.UserDataGateway
 import com.anthonyla.hotaru.application.success
 import com.anthonyla.hotaru.domain.Account
 import com.anthonyla.hotaru.domain.Chapter
-import com.anthonyla.hotaru.domain.DeviceId
 import com.anthonyla.hotaru.domain.Episode
 import com.anthonyla.hotaru.domain.ImageSet
 import com.anthonyla.hotaru.domain.ItemId
@@ -146,7 +145,7 @@ private inline fun <T> FakeServer.call(block: () -> T): Outcome<T> {
 }
 
 private class FakePublicServer(private val fake: FakeServer, private val baseUrl: String) : PublicServer {
-    private fun session(user: PublicUser) = Session(Account(fake.id, user.id, user.name, DeviceId("fake-device").forUser(user.id)), fake.token(user))
+    private fun session(user: PublicUser) = Session(Account(fake.id, user.id, user.name), fake.token(user))
 
     override suspend fun info(): Outcome<ServerInfo> {
         delay(fake.probeDelay(baseUrl))

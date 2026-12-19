@@ -5,7 +5,6 @@ import com.anthonyla.hotaru.application.ports.AudioMode
 import com.anthonyla.hotaru.application.ports.LibrarySort
 import com.anthonyla.hotaru.application.ports.Settings
 import com.anthonyla.hotaru.domain.Account
-import com.anthonyla.hotaru.domain.DeviceId
 import com.anthonyla.hotaru.domain.Server
 import com.anthonyla.hotaru.domain.ServerId
 import com.anthonyla.hotaru.domain.UserId
@@ -28,8 +27,8 @@ class RoomStoresTest {
     fun `accounts come most recently used first, and using one again moves it up`() = runTest {
         val db = inMemory()
         val accounts = RoomAccountStore(db.accounts())
-        val older = Account(ServerId("s1"), UserId("u1"), "Quest", DeviceId("dev-1"))
-        val newer = Account(ServerId("s2"), UserId("u2"), "Guest", DeviceId("dev-2"))
+        val older = Account(ServerId("s1"), UserId("u1"), "Quest")
+        val newer = Account(ServerId("s2"), UserId("u2"), "Guest")
         accounts.upsert(newer, now + 1.minutes)
         accounts.upsert(older, now)
         assertEquals(newer, accounts.lastUsed())
