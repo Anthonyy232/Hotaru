@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
@@ -94,11 +95,12 @@ interface ScreenViewModels {
 
 @Composable
 fun WindowContent(shell: AppShellModel, viewModels: ScreenViewModels, player: PlayerViewModel, video: @Composable (Modifier) -> Unit) {
-    val state by player.state.collectAsState()
+    val state = player.state.collectAsState()
+    val showPlayer by remember(state) { derivedStateOf { state.value.stage.isInWindow } }
     val shellState by shell.state.collectAsState()
     ProvideWindowLayout {
-        BrowseContent(shell, shellState.views, viewModels)
-        if (state.stage.isInWindow) WindowPlayer(player, video)
+        if (showPlayer) WindowPlayer(player, video)
+        else BrowseContent(shell, shellState.views, viewModels)
         NoticeStack(shellState.notices) { shellState.starting?.let { StartingCard(it, shell::cancelStart) } }
     }
 }

@@ -188,7 +188,7 @@ class AppShellModelTest {
     }
 
     @Test
-    fun `a failed play shows a notice`() = runTest {
+    fun `offline playback and casting show the same failure notice`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val shell = shell(h)
         shell.start()
@@ -197,20 +197,12 @@ class AppShellModelTest {
         h.fake.isOffline = true
         shell.handle(ScreenEffect.Play(Fixtures.auroraDrift))
         runCurrent()
-        assertEquals(ServerEvent.DisplayMessage("Can't play", OFFLINE_MESSAGE), shell.messages().single())
-    }
+        val offline = ServerEvent.DisplayMessage("Can't play", OFFLINE_MESSAGE)
+        assertEquals(offline, shell.messages().single())
 
-    @Test
-    fun `a cast that can't start shows the same notice`() = runTest {
-        val h = ApplicationHarness(backgroundScope)
-        val shell = shell(h)
-        shell.start()
-        h.signedIn()
-        runCurrent()
-        h.fake.isOffline = true
         h.fake.events.emit(ServerEvent.Play(listOf(Fixtures.auroraDrift.id), null, null, null, SubtitleChoice.Default))
         runCurrent()
-        assertEquals(ServerEvent.DisplayMessage("Can't play", OFFLINE_MESSAGE), shell.messages().single())
+        assertEquals(listOf(offline, offline), shell.messages())
     }
 
     @Test

@@ -11,6 +11,7 @@ import com.anthonyla.hotaru.application.ports.SecureStore
 import com.anthonyla.hotaru.application.ports.ServerConnection
 import com.anthonyla.hotaru.application.ports.ServerConnectionFactory
 import com.anthonyla.hotaru.application.ports.ServerStore
+import com.anthonyla.hotaru.application.ports.SettingsStore
 import com.anthonyla.hotaru.application.success
 import com.anthonyla.hotaru.domain.Account
 import com.anthonyla.hotaru.domain.Server
@@ -29,7 +30,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.time.Clock
 
-private fun tokenKey(serverId: ServerId, userId: UserId) = "token:${serverId.value}:${userId.value}"
+private fun tokenKey(serverId: ServerId, userId: UserId) = "v1:token:${serverId.value}:${userId.value}"
 
 class ActiveSession internal constructor(
     val server: Server,
@@ -51,6 +52,7 @@ class SessionManager @Inject constructor(
     private val connections: ServerConnectionFactory,
     private val servers: ServerStore,
     private val accounts: AccountStore,
+    private val settings: SettingsStore,
     private val secureStore: SecureStore,
     private val cache: ItemCache,
     private val clock: Clock,
@@ -81,11 +83,13 @@ class SessionManager @Inject constructor(
         signIn(server, Session(account, token)).success()
     }
 
-    private fun signIn(server: Server, session: Session): ActiveSession =
-        ActiveSession(server, session.account, connections.connect(server.baseUrl, session), ::onUnauthorized).also {
-            _active.value = it
-            _events.value = SessionEvent.SignedIn(it)
-        }
+    private suspend fun signIn(server: Server, session: Session): ActiveSession {
+        settings.load()
+        val active = ActiveSession(server, session.account, connections.connect(server.baseUrl, session), ::onUnauthorized)
+        _active.value = active
+        _events.value = SessionEvent.SignedIn(active)
+        return active
+    }
 
     suspend fun signOut(session: ActiveSession, forgetAccount: Boolean): Unit = withContext(NonCancellable) {
         val toRevoke = mutex.withLock {

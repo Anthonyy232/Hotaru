@@ -5,7 +5,6 @@ import com.anthonyla.hotaru.application.ports.ServerStore
 import com.anthonyla.hotaru.application.ports.Settings
 import com.anthonyla.hotaru.application.ports.SettingsStore
 import com.anthonyla.hotaru.domain.Account
-import com.anthonyla.hotaru.domain.DeviceId
 import com.anthonyla.hotaru.domain.Server
 import com.anthonyla.hotaru.domain.ServerId
 import com.anthonyla.hotaru.domain.UserId
@@ -18,11 +17,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlin.concurrent.Volatile
 import kotlin.time.Instant
 
 @ContributesBinding(AppScope::class)
@@ -42,15 +41,12 @@ class RoomAccountStore(private val dao: AccountDao) : AccountStore {
     override fun observeAll(): Flow<List<Account>> = dao.observeAll().map { it.map(::toDomain) }
     override suspend fun get(serverId: ServerId, userId: UserId): Account? = dao.get(serverId.value, userId.value)?.let(::toDomain)
     override suspend fun upsert(account: Account, lastUsed: Instant) = dao.upsert(
-        AccountEntity(account.serverId.value, account.userId.value, account.name, account.deviceId.value, lastUsed.toEpochMilliseconds()),
+        AccountEntity(account.serverId.value, account.userId.value, account.name, lastUsed.toEpochMilliseconds()),
     )
     override suspend fun remove(serverId: ServerId, userId: UserId) = dao.delete(serverId.value, userId.value)
     override suspend fun lastUsed(): Account? = dao.lastUsed()?.let(::toDomain)
 
-    private fun toDomain(e: AccountEntity) = Account(
-        serverId = ServerId(e.serverId), userId = UserId(e.userId), name = e.name,
-        deviceId = DeviceId(e.deviceId),
-    )
+    private fun toDomain(e: AccountEntity) = Account(ServerId(e.serverId), UserId(e.userId), e.name)
 }
 
 private const val KEY = "settings"
@@ -60,10 +56,20 @@ private const val KEY = "settings"
 class RoomSettingsStore(private val dao: PreferenceDao) : SettingsStore {
     private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true; coerceInputValues = true }
     private val mutex = Mutex()
-    private val state = MutableStateFlow(runBlocking { load() })
+    private val state = MutableStateFlow(Settings())
     override val settings: StateFlow<Settings> = state.asStateFlow()
+    @Volatile private var stored: Settings? = null
 
-    private suspend fun load(): Settings {
+    override suspend fun load(): Settings = mutex.withLock {
+        if (stored == null) {
+            val initial = read()
+            state.value = initial
+            stored = initial
+        }
+        state.value
+    }
+
+    private suspend fun read(): Settings {
         val row = dao.get(KEY) ?: return Settings()
         return try {
             json.decodeFromString(Settings.serializer(), row)
@@ -72,9 +78,8 @@ class RoomSettingsStore(private val dao: PreferenceDao) : SettingsStore {
         }
     }
 
-    private var stored = state.value
-
     override suspend fun update(transform: (Settings) -> Settings) {
+        if (stored == null) load()
         state.update(transform)
         mutex.withLock {
             val latest = state.value

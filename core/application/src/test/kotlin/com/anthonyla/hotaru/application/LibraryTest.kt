@@ -1,6 +1,7 @@
 package com.anthonyla.hotaru.application
 
 import com.anthonyla.hotaru.application.library.HomeRow
+import com.anthonyla.hotaru.domain.UserData
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
 import com.anthonyla.hotaru.testing.getOrThrow
@@ -27,6 +28,23 @@ class LibraryTest {
         val first = h.loadItemDetail(aurora).getOrThrow().item
         h.fake.isOffline = true
         assertEquals(first, h.loadItemDetail(aurora).getOrThrow().item)
+    }
+
+    @Test
+    fun `a watch update during a detail request prevents caching its old response`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val movie = Fixtures.auroraDrift
+        h.fake.itemDelay = 1.seconds
+        val detail = async(start = CoroutineStart.UNDISPATCHED) { h.loadItemDetail(movie.id) }
+
+        val data = UserData(isPlayed = true)
+        val updated = movie.copy(userData = data)
+        h.userDataEvents.publish(h.active, mapOf(movie.id to data))
+        assertEquals(movie, detail.await().getOrThrow().item)
+        h.fake.items[movie.id] = updated
+
+        assertEquals(updated, h.loadItemDetail(movie.id).getOrThrow().item)
     }
 
     @Test

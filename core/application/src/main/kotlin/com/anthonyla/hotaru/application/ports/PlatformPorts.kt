@@ -32,6 +32,7 @@ interface AccountStore {
 
 interface SettingsStore {
     val settings: StateFlow<Settings>
+    suspend fun load(): Settings
     suspend fun update(transform: (Settings) -> Settings)
 }
 
@@ -99,13 +100,16 @@ data class PlayerTracks(val audio: List<PlayerTrack> = emptyList(), val subtitle
 
 data class VideoRenderTarget(val surface: Any, val width: Int, val height: Int)
 
+data class PlayerProgress(val position: Ticks, val buffered: Ticks)
+
 interface MediaPlayer {
     val state: StateFlow<PlayerState>
-    val position: StateFlow<Ticks>
+    val currentPosition: Ticks
+    val progress: Flow<PlayerProgress>
     val duration: StateFlow<Ticks?>
-    val buffered: StateFlow<Ticks>
     val tracks: StateFlow<PlayerTracks>
 
+    fun positionsAt(boundaries: Set<Ticks>): Flow<Ticks>
     fun renderTo(target: VideoRenderTarget?)
     fun play()
     fun pause()

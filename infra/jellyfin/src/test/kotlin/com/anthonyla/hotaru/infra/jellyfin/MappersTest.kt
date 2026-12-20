@@ -105,6 +105,7 @@ class MappersTest {
             transcodingSubProtocol = MediaStreamProtocol.HTTP,
         )
         assertTrue(Mappers.source(file).isLocalFile)
+        assertEquals(8_000_000, Mappers.source(file.copy(bitrate = 8_000_000)).bitrate)
         assertFalse(Mappers.source(file.copy(isRemote = true)).isLocalFile)
         assertFalse(Mappers.source(file.copy(protocol = MediaProtocol.HTTP)).isLocalFile)
     }

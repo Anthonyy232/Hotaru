@@ -12,8 +12,8 @@ object DisplayTitles {
         val season = episode.parentIndexNumber ?: return null
         val index = episode.indexNumber ?: return null
         val end = episode.indexNumberEnd
-        val ep = if (end != null && end > index) "E${pad2(index)}-${pad2(end)}" else "E${pad2(index)}"
-        return "S${pad2(season)}$ep"
+        val code = "S${pad2(season)}E${pad2(index)}"
+        return if (end != null && end > index) "$code-${pad2(end)}" else code
     }
 
     fun episodeTitle(episode: Episode): String {

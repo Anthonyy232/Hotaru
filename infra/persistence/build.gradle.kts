@@ -10,11 +10,10 @@ kotlin {
         commonMain.dependencies {
             implementation(projects.core.application)
             api(libs.room.runtime)
-            implementation(libs.sqlite.bundled)
             implementation(libs.kotlinx.serialization.json)
         }
         jvmTest.dependencies {
-            implementation(libs.room.testing)
+            implementation(libs.sqlite.bundled)
             implementation(projects.infra.testing)
         }
     }

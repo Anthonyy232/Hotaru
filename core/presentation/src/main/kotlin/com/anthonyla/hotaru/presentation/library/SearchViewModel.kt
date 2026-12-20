@@ -70,8 +70,8 @@ class SearchViewModel(@Assisted scope: CoroutineScope, search: Search, userDataE
     init {
         launch { state.map { Search.term(it.query) }.distinctUntilChanged().debounce(SEARCH_DEBOUNCE).collect { runSearch(it) } }
         launch {
-            userDataEvents.changes.collect { (id, data) ->
-                update { st -> st.copy(results = st.results.withUserData(id, data)) }
+            userDataEvents.changes.collect { changes ->
+                update { st -> st.copy(results = st.results.withUserData(changes)) }
             }
         }
     }

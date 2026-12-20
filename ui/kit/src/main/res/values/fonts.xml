@@ -1,0 +1,16 @@
+<resources>
+    <item name="inter_black" type="font">@font/inter_bold</item>
+    <item name="inter_blackitalic" type="font">@font/inter_bold</item>
+    <item name="inter_extrabold" type="font">@font/inter_bold</item>
+    <item name="inter_extrabolditalic" type="font">@font/inter_bold</item>
+    <item name="inter_bolditalic" type="font">@font/inter_bold</item>
+    <item name="inter_semibold" type="font">@font/inter_bold</item>
+    <item name="inter_semibolditalic" type="font">@font/inter_bold</item>
+    <item name="inter_mediumitalic" type="font">@font/inter_medium</item>
+    <item name="inter_italic" type="font">@font/inter_regular</item>
+    <item name="inter_lightitalic" type="font">@font/inter_light</item>
+    <item name="inter_extralight" type="font">@font/inter_light</item>
+    <item name="inter_extralightitalic" type="font">@font/inter_light</item>
+    <item name="inter_thin" type="font">@font/inter_light</item>
+    <item name="inter_thinitalic" type="font">@font/inter_light</item>
+</resources>

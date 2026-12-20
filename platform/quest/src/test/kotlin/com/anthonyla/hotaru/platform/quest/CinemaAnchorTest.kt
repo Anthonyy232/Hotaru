@@ -16,11 +16,13 @@ class CinemaAnchorTest {
 
     @Test
     fun `an upright head gets a level cinema at its own height and yaw`() {
-        val viewer = head(pitch = 12f, yaw = 40f, roll = -8f)
-        val anchor = cinemaAnchor(viewer)
-        assertSame(eyes, anchor.t)
-        assertSame(Vector3.Up, anchor.up())
-        assertSame(viewer.removePitchAndRoll().forward(), anchor.forward())
+        val level = head(pitch = 0f, yaw = 40f, roll = 0f)
+        for (viewer in listOf(head(pitch = 12f, yaw = 40f, roll = 0f), head(pitch = 0f, yaw = 40f, roll = -8f))) {
+            val anchor = cinemaAnchor(viewer)
+            assertSame(eyes, anchor.t)
+            assertSame(Vector3.Up, anchor.up())
+            assertSame(level.forward(), anchor.forward())
+        }
     }
 
     @Test

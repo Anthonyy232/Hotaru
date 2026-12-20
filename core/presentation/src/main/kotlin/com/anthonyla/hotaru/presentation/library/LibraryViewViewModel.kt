@@ -9,6 +9,7 @@ import com.anthonyla.hotaru.application.session.Connectivity
 import com.anthonyla.hotaru.application.userdata.UserDataEvents
 import com.anthonyla.hotaru.domain.LibraryView
 import com.anthonyla.hotaru.domain.MediaItem
+import com.anthonyla.hotaru.domain.withUserData
 import com.anthonyla.hotaru.presentation.ScreenEffect
 import com.anthonyla.hotaru.presentation.userMessage
 import com.anthonyla.hotaru.presentation.ViewModel
@@ -43,15 +44,6 @@ data class LibraryViewState(
     }
 }
 
-private fun LibraryViewState.append(page: Page<MediaItem>, startIndex: Int): LibraryViewState {
-    val end = startIndex + page.items.size
-    return copy(
-        items = (items + page.items).distinctBy { it.id },
-        nextIndex = end.takeIf { page.items.isNotEmpty() && it < page.totalCount },
-        isLoading = false,
-    )
-}
-
 sealed interface LibraryViewIntent {
     data class Scrolled(val lastVisibleIndex: Int) : LibraryViewIntent
     data object NextSort : LibraryViewIntent
@@ -76,6 +68,7 @@ class LibraryViewViewModel(
         fun create(scope: CoroutineScope, view: LibraryView): LibraryViewViewModel
     }
 
+    private val positions = HashMap<String, Int>()
     private val nextPage = task { st, isRunning -> st.copy(isLoadingMore = isRunning) }
 
     private val firstPage = loader(
@@ -83,11 +76,12 @@ class LibraryViewViewModel(
         reloadsStale = false,
         onStart = {
             nextPage.cancel()
+            positions.clear()
             update { it.copy(isLoading = true, items = emptyList(), nextIndex = null, error = null, nextPageError = null) }
         },
         onResult = { r ->
             when (r) {
-                is Outcome.Success -> update { it.append(r.value, startIndex = 0) }
+                is Outcome.Success -> append(r.value, startIndex = 0)
                 is Outcome.Failure -> update { it.copy(isLoading = false, error = r.error.userMessage()) }
             }
         },
@@ -101,8 +95,17 @@ class LibraryViewViewModel(
             }
         }
         launch {
-            userDataEvents.changes.collect { (id, data) ->
-                update { st -> st.copy(items = st.items.withUserData(id, data)) }
+            userDataEvents.changes.collect { changes ->
+                val items = current.items
+                var updated: MutableList<MediaItem>? = null
+                for ((id, data) in changes) {
+                    val index = positions[id.value] ?: continue
+                    val item = items[index]
+                    if (item.userData == data) continue
+                    if (updated == null) updated = items.toMutableList()
+                    updated[index] = item.withUserData(data)
+                }
+                if (updated != null) update { it.copy(items = updated) }
             }
         }
     }
@@ -122,12 +125,24 @@ class LibraryViewViewModel(
         }
     }
 
+    private fun append(page: Page<MediaItem>, startIndex: Int) {
+        val end = startIndex + page.items.size
+        val added = page.items.filter { positions.putIfAbsent(it.id.value, positions.size) == null }
+        update { st ->
+            st.copy(
+                items = st.items + added,
+                nextIndex = end.takeIf { page.items.isNotEmpty() && it < page.totalCount },
+                isLoading = false,
+            )
+        }
+    }
+
     private fun loadNextPage() {
         val startIndex = current.nextIndex ?: return
         nextPage.launch {
             update { it.copy(nextPageError = null) }
             when (val r = page(startIndex)) {
-                is Outcome.Success -> update { it.append(r.value, startIndex) }
+                is Outcome.Success -> append(r.value, startIndex)
                 is Outcome.Failure -> update { it.copy(nextPageError = r.error.userMessage()) }
             }
         }

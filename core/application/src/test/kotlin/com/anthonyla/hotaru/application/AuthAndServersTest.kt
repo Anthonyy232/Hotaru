@@ -4,7 +4,6 @@ import com.anthonyla.hotaru.application.ports.QuickConnectState
 import com.anthonyla.hotaru.application.servers.Opened
 import com.anthonyla.hotaru.application.session.SessionEvent
 import com.anthonyla.hotaru.domain.Account
-import com.anthonyla.hotaru.domain.DeviceId
 import com.anthonyla.hotaru.domain.ServerId
 import com.anthonyla.hotaru.domain.ServerVersion
 import com.anthonyla.hotaru.domain.Session
@@ -12,6 +11,7 @@ import com.anthonyla.hotaru.domain.UserId
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
 import com.anthonyla.hotaru.testing.getOrThrow
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -34,6 +34,34 @@ import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AuthAndServersTest {
+
+    @Test
+    fun `interrupted activation after the database reset cannot restore a legacy token`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.server()
+        val session = h.connections.publicServer(server.baseUrl).authenticateByName("Quest", "quest").getOrThrow()
+        val account = session.account
+        h.secure.write("token:${server.id.value}:${account.userId.value}", session.accessToken)
+        h.accounts.upsert(account, h.clock.now())
+
+        assertEquals(Outcome.Failure(AppError.Unauthorized), h.restoreSession(server.id, account.userId))
+        assertNull(h.sessions.active.value)
+    }
+
+    @Test
+    fun `a sign-in becomes active only after settings are ready`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val ready = CompletableDeferred<Unit>()
+        h.settings.beforeLoad = { ready.await() }
+        val signIn = launch { h.signedIn() }
+        runCurrent()
+        assertNull(h.sessions.active.value)
+        assertNull(h.sessions.events.value)
+        ready.complete(Unit)
+        signIn.join()
+        assertNotNull(h.sessions.active.value)
+        assertIs<SessionEvent.SignedIn>(h.sessions.events.value)
+    }
 
     @Test
     fun `adding rejects servers older than 12`() = runTest {
@@ -364,7 +392,7 @@ class AuthAndServersTest {
         val gone = checkNotNull(h.sessions.active.value).account
         h.signIn(server, "Guest", "guest").getOrThrow()
         val other = server.copy(id = ServerId("other"))
-        val kept = Account(other.id, UserId("user-quest"), "Quest", DeviceId("device"))
+        val kept = Account(other.id, UserId("user-quest"), "Quest")
         h.fake.validTokens += "kept-token"
         h.sessions.activate(other, Session(kept, "kept-token"))
         val item = Fixtures.auroraDrift
@@ -427,7 +455,7 @@ class AuthAndServersTest {
     @Test
     fun `an account stored without its server leaves nothing to restore`() = runTest {
         val h = ApplicationHarness(backgroundScope)
-        h.accounts.upsert(Account(ServerId("gone"), UserId("user-quest"), "Quest", DeviceId("device")), h.clock.now())
+        h.accounts.upsert(Account(ServerId("gone"), UserId("user-quest"), "Quest"), h.clock.now())
 
         assertNull(h.openServer.lastUsed())
     }

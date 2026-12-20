@@ -45,8 +45,12 @@ class PreparePlayback @Inject constructor(
         val asked = if (played != null && played.selection.subtitle == null) request.copy(subtitles = SubtitleChoice.Off) else request
         return prepare(session, asked).flatMap { plan ->
             val wanted = played?.let { plan.selectionLike(it) } ?: plan.selection
-            if (wanted == plan.selection) plan.success()
-            else prepare(session, request.copy(audioStreamIndex = wanted.audio, subtitles = wanted.subtitle?.let(SubtitleChoice::Stream) ?: SubtitleChoice.Off))
+            when {
+                wanted == plan.selection -> plan.success()
+                !plan.isServerStream && wanted.audio == plan.audioStreamIndex && plan.externalSubtitles.any { it.stream.index == wanted.subtitle } ->
+                    plan.copy(subtitleStreamIndex = wanted.subtitle).success()
+                else -> prepare(session, request.copy(audioStreamIndex = wanted.audio, subtitles = wanted.subtitle?.let(SubtitleChoice::Stream) ?: SubtitleChoice.Off))
+            }
         }
     }
 
@@ -80,7 +84,7 @@ class PreparePlayback @Inject constructor(
                 is PlaybackInfoResult.Refused -> return@flatMap AppError.PlaybackUnsupported.Refused(result.reason).failure()
                 is PlaybackInfoResult.Playable -> result
             }
-            val source = info.sources.filter { it.isLocalFile }.ifEmpty { info.sources }.firstOrNull()
+            val source = info.sources.firstOrNull { it.isLocalFile } ?: info.sources.firstOrNull()
                 ?: return@flatMap AppError.PlaybackUnsupported.NoSource.failure()
 
             val transcodingUrl = source.transcodingUrl
@@ -96,7 +100,8 @@ class PreparePlayback @Inject constructor(
                 SubtitleChoice.Off -> null
                 is SubtitleChoice.Stream -> subtitles.index
             }
-            val external = source.subtitleStreams.filter { it.delivery == SubtitleDelivery.External }.mapNotNull { stream ->
+            val external = source.subtitleStreams.mapNotNull { stream ->
+                if (stream.delivery != SubtitleDelivery.External || method != PlayMethod.DirectPlay && stream.index != subtitleIndex) return@mapNotNull null
                 ExternalSubtitle(stream, gateway.resolveServerUrl(stream.deliveryUrl ?: return@mapNotNull null), stream.deliveryFormat ?: return@mapNotNull null)
             }
             PlaybackPlan(

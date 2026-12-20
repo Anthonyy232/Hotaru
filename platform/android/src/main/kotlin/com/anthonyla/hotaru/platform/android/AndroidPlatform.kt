@@ -12,7 +12,9 @@ import com.anthonyla.hotaru.domain.DeviceId
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import jakarta.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.security.GeneralSecurityException
 import java.security.KeyStore
@@ -43,14 +45,29 @@ class AndroidDeviceIdentity(context: Context) : DeviceIdentity {
     override val deviceName: String = "${Build.MANUFACTURER} ${Build.MODEL}"
 }
 
-private const val ALIAS = "hotaru-tokens"
+private const val ALIAS = "hotaru-tokens-v1"
 private const val TRANSFORMATION = "AES/GCM/NoPadding"
 private const val IV_SIZE = 12
 
 @Singleton
 @ContributesBinding(AppScope::class)
-class KeystoreSecureStore(context: Context) : SecureStore {
-    private val prefs = context.getSharedPreferences("hotaru-secure", Context.MODE_PRIVATE)
+class KeystoreSecureStore(context: Context, scope: CoroutineScope) : SecureStore {
+    init {
+        scope.launch(Dispatchers.IO) {
+            try {
+                if (!context.deleteSharedPreferences("hotaru-secure")) Log.w(TAG_PREFIX + "SecureStore", "Could not remove obsolete preferences")
+            } catch (e: SecurityException) {
+                Log.w(TAG_PREFIX + "SecureStore", "Could not remove obsolete preferences", e)
+            }
+            try {
+                KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry("hotaru-tokens")
+            } catch (e: Exception) {
+                Log.w(TAG_PREFIX + "SecureStore", "Could not remove obsolete key", e)
+            }
+        }
+    }
+
+    private val prefs = context.getSharedPreferences("hotaru-secure-v1", Context.MODE_PRIVATE)
     private val key: SecretKey by lazy {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         ks.getKey(ALIAS, null) as SecretKey? ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
