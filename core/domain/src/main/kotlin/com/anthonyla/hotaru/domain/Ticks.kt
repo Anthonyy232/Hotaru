@@ -6,7 +6,6 @@ import kotlin.time.Duration.Companion.nanoseconds
 private const val NANOS_PER_TICK: Long = 100L
 private const val TICKS_PER_MILLISECOND: Long = 1_000_000L / NANOS_PER_TICK
 
-/** Jellyfin time unit: 1 tick = 100 ns. All tick conversions live here. */
 @JvmInline
 value class Ticks(val value: Long) : Comparable<Ticks> {
 
