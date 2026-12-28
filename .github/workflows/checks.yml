@@ -22,6 +22,8 @@ jobs:
         with:
           fetch-depth: 0
           filter: blob:none
+      - name: Check GitHub workflows
+        run: ruby .github/check-workflows.rb
       - uses: ./.github/actions/setup
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
