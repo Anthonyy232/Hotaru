@@ -1,3 +1,10 @@
+@font-face {
+  font-family: Figtree;
+  font-weight: 300 900;
+  src: url(fonts/figtree-latin.woff2) format('woff2');
+  font-display: swap;
+}
+
 :root {
   color-scheme: dark light;
   --bg: #17110E;
@@ -9,8 +16,6 @@
   --surface: rgb(255 246 232 / 0.06);
   --primary-bg: #FFBE7A;
   --primary-ink: #17110E;
-  --serif: "Instrument Serif", "Iowan Old Style", Georgia, serif;
-  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
 }
 
@@ -37,7 +42,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font: 1.0625rem/1.6 var(--sans);
+  font: 1.0625rem/1.6 Figtree, system-ui, sans-serif;
 }
 
 img { display: block; max-width: 100%; height: auto; }
@@ -59,15 +64,15 @@ a:hover { text-decoration-color: var(--accent); }
 .top nav a { padding-block: 0.5rem; color: var(--muted); text-decoration: none; }
 .top nav a:hover { color: var(--ink); }
 
-h1, h2 { margin: 0; font-family: var(--serif); font-weight: 400; line-height: 1; letter-spacing: -0.01em; text-wrap: balance; }
-h1 em, h2 em { color: var(--accent); }
-h1 { font-size: clamp(3.25rem, 10vw, 7.5rem); }
-h2 { font-size: clamp(2.5rem, 5.5vw, 4rem); }
+h1, h2 { margin: 0; font-weight: 600; line-height: 1.06; letter-spacing: -0.035em; text-wrap: balance; }
+h1 em, h2 em { font-style: normal; color: var(--accent); }
+h1 { font-size: clamp(2.25rem, 9.25vw, 6.25rem); }
+h2 { font-size: clamp(2rem, 4.5vw, 3.375rem); }
 
 .hero { padding-top: clamp(2rem, 6vw, 4.5rem); text-align: center; }
 .lede { max-width: 34rem; margin: 1.5rem auto 0; color: var(--muted); font-size: 1.25rem; text-wrap: balance; line-height: 1.45; }
 .note { margin: 1rem 0 0; color: var(--muted); font-size: 0.9375rem; }
-.hero-shot { width: 100%; margin-top: clamp(2.5rem, 6vw, 4rem); }
+.hero-shot { width: 100%; margin-top: clamp(2rem, 4.5vw, 3.375rem); }
 
 .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 2rem; }
 .hero .actions { justify-content: center; }
@@ -109,5 +114,6 @@ footer p { margin: 0 0 0.5rem; max-width: 46rem; }
 .policy .updated { color: var(--muted); font-size: 0.9375rem; }
 
 @media (max-width: 35rem) {
+  .top nav a[href^="#"] { display: none; }
   .button { width: 100%; }
 }
