@@ -27,11 +27,7 @@ private const val CUE_DEGREES_ACROSS = 90f
 private const val CUE_DEGREES_UP = 30f
 private const val CUE_DEGREES_DOWN = 25f
 
-/**
- * It is a [TextOverlay] because Media3 composites those as SDR content, over HDR video too, where it takes any other bitmap
- * overlay for an Ultra HDR image; it draws its own bitmap, so [getText] is never asked for. A styled (ASS) track is drawn
- * by libass for every frame, so that it animates; any other track arrives as [cues].
- */
+/** Media3 composites [TextOverlay] as SDR over HDR video and treats other bitmap overlays as Ultra HDR. */
 @OptIn(UnstableApi::class)
 internal class SubtitleOverlay(
     context: Context,
@@ -89,8 +85,7 @@ internal class SubtitleOverlay(
             }
         } else {
             val frames = assFrames ?: AssFrames(ass, view.width, view.height, textScale).also { assFrames = it }
-            // Media3 counts an effect's frame times from where playback started, so the position is the one the
-            // library's renderer reports.
+            // Effect timestamps are relative to playback start. libass needs the position in the video.
             val images = frames.at(track, ass.videoTime - delayUs.get())
             if (images !== drawn) {
                 paint { canvas ->

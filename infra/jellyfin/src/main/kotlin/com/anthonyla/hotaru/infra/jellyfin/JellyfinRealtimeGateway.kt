@@ -47,7 +47,7 @@ private val GENERAL_COMMANDS: Map<SdkGeneralCommandType, (Map<String, String>) -
     SdkGeneralCommandType.VOLUME_DOWN to { ServerEvent.Volume(VolumeCommand.Down) },
 )
 
-// Jellyfin writes these ids without dashes; every other ItemId has them. One that doesn't parse is dropped alone.
+// LibraryChanged can omit the dashes in UUIDs used as cache keys.
 private fun libraryChanged(m: LibraryChangedMessage): ServerEvent? {
     val d = m.data ?: return null
     val ids = HashSet<ItemId>()

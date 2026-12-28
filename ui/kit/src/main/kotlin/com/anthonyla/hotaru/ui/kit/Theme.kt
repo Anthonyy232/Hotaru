@@ -107,10 +107,7 @@ private val Colors = darkSpatialColorScheme().copy(
     progressOnMedia = HotaruColors.Glow,
 )
 
-/**
- * The UI set's components in visionOS's colors and type, with Material text defaulting to them. Material goes outside: it
- * provides a ripple indication, and the UI set's hover highlight must win.
- */
+/** Keep SpatialTheme inside MaterialTheme so hover highlights take precedence over Material ripples. */
 @Composable
 fun HotaruTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = darkColorScheme(primary = HotaruColors.Text)) {

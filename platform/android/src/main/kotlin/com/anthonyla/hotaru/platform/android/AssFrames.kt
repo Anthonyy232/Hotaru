@@ -6,10 +6,7 @@ import io.github.peerless2012.ass.AssTrack
 import io.github.peerless2012.ass.media.AssHandler
 import io.github.peerless2012.ass.media.executor.AssExecutor
 
-/**
- * libass rendering a styled subtitle track frame by frame, [width] by [height] pixels. It has its own renderer because
- * the handler sizes its one to the surface.
- */
+/** The handler sizes its renderer to the surface. The overlay needs one sized to its cue region. */
 internal class AssFrames(handler: AssHandler, width: Int, height: Int, fontScale: Float) {
     private val render = handler.ass.createRender().apply { setFontScale(fontScale); setFrameSize(width, height) }
     private val executor = AssExecutor(render)

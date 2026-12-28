@@ -356,7 +356,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
         var panelsIdle = false
     }
 
-    /** ISDK sizes its handles for a window about a meter away; a screen [scale] meters away gets handles that much bigger, so they stay as easy to hit. */
+    /** ISDK assumes a one-meter viewing distance. Scale handles to preserve their angular size. */
     private fun grabHandles(scale: Float) = IsdkPanelGrabHandle().apply {
         grabHandleCollisionWidths = grabHandleCollisionWidths * scale
         resizeCornerCollisionSizes = resizeCornerCollisionSizes * scale
@@ -415,10 +415,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
         }
     }
 
-    /**
-     * Passthrough stays on under a lookup table, black for Dark: the system keeps its boundary out of the cinema only while a
-     * passthrough layer is up, and a viewer sitting up in bed would otherwise leave it.
-     */
+    /** Sideloaded builds need active passthrough for boundaryless mode, even when Dark maps every color to black. */
     private fun showEnvironment(target: Environment) {
         environment = target
         environmentFade?.cancel()
@@ -437,10 +434,7 @@ abstract class QuestSceneHost : AppSystemActivity() {
         presenceFade = fade(presence, to, { presence = it; applyAlpha() }, then)
     }
 
-    /**
-     * Android's own animator: Spatial SDK has no tween facility, and it steps on the main thread with the scene.
-     * [then] runs only when the fade completes; cancel() also calls onAnimationEnd.
-     */
+    /** Cancellation also calls onAnimationEnd, but only a completed fade should run [then]. */
     private fun fade(from: Float, to: Float, step: (Float) -> Unit, then: () -> Unit = {}): Animator =
         ValueAnimator.ofFloat(from, to).apply {
             setDuration(FADE_MS)

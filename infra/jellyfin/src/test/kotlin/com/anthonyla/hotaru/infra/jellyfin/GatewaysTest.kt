@@ -221,7 +221,7 @@ class GatewaysTest {
         val library = JellyfinLibraryGateway(api(body = body) { requests += it })
         val series = ItemId("00000000-0000-0000-0000-000000000001")
         assertEquals(Outcome.Success(null), library.nextEpisode(series, item))
-        assertEquals(emptyList(), library.episodes(series).getOrNull())
+        assertEquals(emptyList(), library.episodes(series, EpisodeListing.Full).getOrNull())
         assertEquals(item.value.replace("-", ""), requests.first().queryParameter("startItemId")?.replace("-", ""))
         assertEquals("1", requests.first().queryParameter("startIndex"))
         assertEquals("1", requests.first().queryParameter("limit"))

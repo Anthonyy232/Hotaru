@@ -275,10 +275,7 @@ fun SettingRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     }
 }
 
-/**
- * Meta asks for bigger hit targets on primary controls than the UI set draws, so the minimum touch target around [content]
- * grows to [HotaruDimens.hitTargetPrimary].
- */
+/** Meta recommends larger touch targets for primary controls than the UI set provides. */
 @Composable
 fun PrimaryTarget(content: @Composable () -> Unit) {
     val base = LocalViewConfiguration.current

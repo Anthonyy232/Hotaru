@@ -93,8 +93,7 @@ internal class Media3Player(
         val url = spec.uri.toString().toHttpUrlOrNull()
         if (url != null && streamUrl != null && url.scheme == streamUrl.scheme && url.host == streamUrl.host && url.port == streamUrl.port) spec.withAdditionalHeaders(headers) else spec
     }
-    // In this mode the library only loads a styled track and its fonts into libass, for the overlay to draw from; its cue
-    // mode draws each line once, so nothing animates.
+    // Cue mode draws each line once. The overlay needs libass to render animated subtitles per frame.
     private val ass = AssHandler(AssRenderType.OVERLAY_CANVAS)
     private val assParsers = AssSubtitleParserFactory(ass)
     private val subtitleDelayUs = AtomicLong()
@@ -300,11 +299,7 @@ private class DelayedTextRenderers(context: Context, private val delayUs: Atomic
     }
 }
 
-/**
- * Media3 learns a surface's size only from a [SurfaceHolder]. Given a bare [Surface] it first reports the size as unknown,
- * and the subtitle effect fails on any frame presented before the size arrives, as happens when playback moves between the
- * window and the cinema. Both hosts know their surface's size, so it goes in with the surface.
- */
+/** Media3 needs the surface size on the first frame after a window switch or the subtitle effect fails. */
 private class SizedSurface(private val surface: Surface, width: Int, height: Int) : SurfaceHolder {
     private val frame = Rect(0, 0, width, height)
     override fun getSurface() = surface

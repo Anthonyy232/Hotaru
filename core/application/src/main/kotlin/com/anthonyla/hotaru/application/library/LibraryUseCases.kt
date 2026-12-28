@@ -160,7 +160,7 @@ data class ItemDetail(
 )
 
 class LoadItemDetail @Inject constructor(private val sessions: SessionManager, private val cache: ItemCache) {
-    /** Only this full fetch fills the cache: list endpoints return partial items (no people, at most overview and genres). */
+    // List responses omit detail fields such as people and must stay out of the cache.
     private suspend fun fullItem(active: ActiveSession, id: ItemId): Outcome<MediaItem> {
         return cache.getOrLoad(active.server.id, active.account.userId, id) {
             active.connection.library.item(id).onSuccess {

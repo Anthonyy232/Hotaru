@@ -77,7 +77,7 @@ interface LibraryGateway {
     suspend fun nextUp(limit: Int): Outcome<List<MediaItem>>
     suspend fun latest(viewId: ItemId, limit: Int): Outcome<List<MediaItem>>
     suspend fun seasons(seriesId: ItemId): Outcome<List<MediaItem>>
-    suspend fun episodes(seriesId: ItemId, listing: EpisodeListing = EpisodeListing.Full): Outcome<List<Episode>>
+    suspend fun episodes(seriesId: ItemId, listing: EpisodeListing): Outcome<List<Episode>>
     suspend fun nextEpisode(seriesId: ItemId, currentId: ItemId): Outcome<Episode?>
     suspend fun similar(itemId: ItemId, limit: Int): Outcome<List<MediaItem>>
     suspend fun search(term: String, limit: Int): Outcome<List<MediaItem>>

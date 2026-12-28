@@ -110,7 +110,6 @@ internal class JellyfinServerConnection(
     override val images: ImageUrlResolver = JellyfinImageUrlResolver(api)
 }
 
-/** The SDK client wraps every transport failure (IO, TLS, timeout, bad payload) in an [ApiClientException] with a readable message. */
 internal fun mapSdkError(e: ApiClientException): AppError = when {
     e is InvalidStatusException -> when (e.status) {
         401 -> AppError.Unauthorized
@@ -122,7 +121,7 @@ internal fun mapSdkError(e: ApiClientException): AppError = when {
     else -> AppError.Network(e.message)
 }
 
-// A TLS failure is also what a plain-http port gives an https request; only a rejected certificate says a server is there.
+// A plain HTTP port can also fail a TLS handshake.
 private val SecureConnectionException.isCertificateRejected: Boolean
     get() = generateSequence(cause, Throwable::cause).any { it is CertificateException || it is SSLPeerUnverifiedException }
 

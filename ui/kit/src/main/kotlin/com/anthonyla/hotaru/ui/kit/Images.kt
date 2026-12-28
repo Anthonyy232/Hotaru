@@ -38,10 +38,7 @@ import com.meta.spatial.uiset.theme.icons.regular.Television
 import com.meta.spatial.uiset.theme.icons.regular.VolumeOn
 import com.meta.spatial.uiset.theme.icons.SpatialIcons
 
-/**
- * Coil resolves the layout size before mapping, so each image is requested at its rendered pixel size:
- * the server never upscales and the headset never decodes 4K posters. Null (signed out) leaves the request unhandled.
- */
+/** Coil resolves layout dimensions before mapping, so Jellyfin can resize posters before download. */
 class ServerImageMapper(private val urls: ImageUrls) : Mapper<ImageRef, String> {
     override fun map(data: ImageRef, options: Options): String? =
         urls.url(data, ImageSpec(fillWidth = options.size.width.pixels(), fillHeight = options.size.height.pixels()))

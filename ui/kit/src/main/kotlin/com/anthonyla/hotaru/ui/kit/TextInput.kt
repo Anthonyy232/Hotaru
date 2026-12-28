@@ -32,10 +32,7 @@ import com.meta.spatial.uiset.theme.icons.SpatialIcons
 import com.meta.spatial.uiset.theme.interFontFamily
 import com.meta.spatial.uiset.theme.SpatialTheme
 
-/**
- * visionOS's text field, recessed into the glass. It is Material's because the UI set's cannot mask a password, which
- * [KeyboardType.Password] does here. The keyboard's [imeAction] key calls [onSubmit].
- */
+/** Material provides password masking that the Spatial text field lacks. */
 @Composable
 fun TextInput(
     value: String,

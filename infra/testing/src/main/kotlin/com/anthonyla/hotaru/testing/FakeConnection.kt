@@ -233,7 +233,7 @@ private class FakeServerConnection(
                 is EpisodeListing.SeasonDetails -> episodes.filter { it.seasonId == listing.seasonId }.map { it.copy(userData = null) }
             }
         }
-        override suspend fun nextEpisode(seriesId: ItemId, currentId: ItemId) = episodes(seriesId).map { episodes ->
+        override suspend fun nextEpisode(seriesId: ItemId, currentId: ItemId) = episodes(seriesId, EpisodeListing.Full).map { episodes ->
             val index = episodes.indexOfFirst { it.id == currentId }
             if (index < 0) null else episodes.getOrNull(index + 1)
         }
