@@ -1,6 +1,4 @@
-// node readme/build.cjs <checkout> : README panels, site images and the social preview, written into a Hotaru checkout.
-// No headset screenshots: each scene redraws the app in HTML from ui/kit's tokens (Theme.kt, Glass.kt) and the screens'
-// layout, in dp, scaled into its stage. Titles and artwork are invented.
+// The scenes reproduce the app's dp layout from ui/kit with invented media.
 const fs = require('fs');
 const path = require('path');
 const { logo, launch } = require('../lib.cjs');
@@ -10,7 +8,6 @@ if (!checkout) throw new Error('usage: node readme/build.cjs <checkout>');
 const wordmark = dark => logo(checkout, dark ? 'wordmark.svg' : 'wordmark-light.svg')
   .replace('viewBox="0 0 698 256"', 'viewBox="20 62 658 148"'); // cropped to the letters, as ui/kit's Wordmark is
 
-// Page tokens, from site/style.css.
 const page = dark => dark
   ? { bg: '#17110E', ink: '#FFF6E8', muted: '#B8AA9A', accent: '#FFBE7A',
     wash: 'radial-gradient(60% 70% at 12% 0%, #7A4418 0%, transparent 75%), radial-gradient(45% 55% at 100% 8%, #5A3418 0%, transparent 70%), radial-gradient(40% 40% at 50% 100%, #8A521F 0%, transparent 75%), #2A1C14' }
@@ -105,7 +102,6 @@ const app = `<style>
   .choice .on { background: #FFFFFF3D; color: #FFF; font-weight: 700; }
 </style>`;
 
-// AppContent.kt's tab bar: 48 dp tabs in a capsule, beside the window.
 const tabBar = selected => `<div class="glass lift" style="padding: 8px; border-radius: 32px; display: grid; gap: 4px">
   ${['home', 'search', 'movies', 'shows', 'folder', 'settings'].map(t =>
     `<div class="circle" style="background: ${t === selected ? '#FFFFFF3D' : 'transparent'}">${I[t]}</div>`).join('')}
@@ -114,13 +110,11 @@ const tabBar = selected => `<div class="glass lift" style="padding: 8px; border-
 // A product drawn in dp at `w` x `h`, scaled by `zoom` and centred in its stage.
 const product = (w, h, zoom, body) => ({ w, h, zoom, html: `<div class="product" style="zoom: ${zoom}"><div class="app" style="position: relative; width: ${w}px; height: ${h}px">${body}</div></div>` });
 
-// The window, at its real 16:10 shape, beside its tab bar.
 const shell = (width, height, selected, body) => `<div class="row" style="height: ${height}px">
   <div style="width: 96px; padding-right: 16px">${tabBar(selected)}</div>
   <div class="glass window lift" style="position: relative; width: ${width}px; height: ${height}px">${body}</div>
 </div>`;
 
-// HomeScreen.kt at 1024 x 640 dp: the hero (60% of the height), then the rows.
 const card = ([name, sub, image]) => `<div style="display: grid; gap: 8px; width: 314px">
   <div style="position: relative; height: 176px; border-radius: 16px; overflow: hidden">${art[image]}</div>
   <div><div>${name}</div><div class="t-b2 dim">${sub}</div></div>
@@ -200,13 +194,11 @@ const trackPicker = `<div class="glass pane" style="padding: 12px">
     <span class="btn">Earlier</span><div class="t-b1s dim" style="width: 88px; text-align: center">+0.25 s</div><span class="btn">Later</span></div>
 </div>`;
 
-// The lower part of the window player, cropped: the track picker over the bar, 24 dp in from the video's edges.
 const player = product(760, 620, 0.68, `<div class="window lift" style="position: absolute; inset: 0; border-radius: 32px; background: #000">
   ${art.sea}
   <div style="position: absolute; left: 24px; right: 24px; bottom: 24px; display: grid; gap: 12px">${trackPicker}${controlBar}</div>
 </div>`);
 
-// The immersive cinema, Dimmed: the screen, and the Cinema popover of the controls panel under it.
 const cinemaSettings = `<div class="glass pane" style="width: 560px; padding: 12px; display: grid; gap: 8px">
   <div class="row" style="padding: 4px 0 0 16px"><div class="t-h3" style="flex: 1">Cinema</div><span class="btn">${I.recenter}Recenter</span></div>
   <div class="row" style="padding: 0 16px; gap: 16px; height: 48px"><div style="width: 140px">Screen size</div>
@@ -229,28 +221,27 @@ const base = dark => {
   return `<style>
   * { box-sizing: border-box; }
   html, body { margin: 0; background: transparent; }
-  body { width: 1280px; overflow: hidden; color: ${t.ink}; font-family: system-ui, sans-serif; }
+  body { width: 1280px; overflow: hidden; color: ${t.ink}; font-family: Figtree, system-ui, sans-serif; }
   .card { position: relative; width: 1280px; overflow: hidden; border-radius: 28px; background: ${t.bg}; }
-  .serif { font-family: 'Instrument Serif', Georgia, serif; font-weight: 400; letter-spacing: -0.01em; }
-  .serif i { color: ${t.accent}; }
+  .headline { font-weight: 600; letter-spacing: -0.035em; }
+  .headline i { font-style: normal; color: ${t.accent}; }
   .copy p { color: ${t.muted}; }
   .stage { position: relative; overflow: hidden; display: grid; place-items: center; background: ${t.wash}; }
 </style>${app}`;
 };
 
-// The stage is 28 in from the card on the left, right and bottom.
 const heroPad = 40;
 const hero = dark => `${base(dark)}<style>
   .card { padding-bottom: 28px; text-align: center; }
   .brand { margin-top: 48px; line-height: 0; }
   .brand svg { height: 30px; width: auto; }
-  h1 { margin: 30px 0 0; font-size: 116px; line-height: 0.98; }
+  h1 { margin: 30px 0 0; font-size: 100px; line-height: 1.06; }
   p { margin: 22px auto 0; max-width: 560px; text-wrap: balance; font-size: 20px; line-height: 1.45; }
   .stage { margin: 56px 28px 0; height: ${home.h * home.zoom + 2 * heroPad}px; border-radius: 20px; }
 </style>
 <div class="card copy">
   <div class="brand">${wordmark(dark)}</div>
-  <h1 class="serif">your library,<br>on a <i>giant</i> screen</h1>
+  <h1 class="headline">Your library,<br>on a <i>giant</i> screen</h1>
   <p>A Jellyfin app for Meta Quest 3 and 3S. Browse in a window, then watch in an immersive cinema.</p>
   <div class="stage">${home.html}</div>
 </div>`;
@@ -260,12 +251,12 @@ const feature = (dark, label, title, text, stage, { height = 560, radius = 28 } 
   .copy { padding: 0 56px 0 72px; display: flex; flex-direction: column; justify-content: center; }
   .num { font: 500 15px ui-monospace, 'Cascadia Code', monospace; color: ${page(dark).muted}; line-height: 0; }
   .num svg { height: 26px; width: auto; }
-  h2 { margin: 14px 0 0; font-size: 64px; line-height: 1.02; }
+  h2 { margin: 14px 0 0; font-size: 54px; line-height: 1.06; }
   p { margin: 20px 0 0; font-size: 19px; line-height: 1.5; }
   .stage { margin: 28px 28px 28px 0; border-radius: 20px; }
 </style>
 <div class="card">
-  <div class="copy"><div class="num">${label}</div><h2 class="serif">${title}</h2><p>${text}</p></div>
+  <div class="copy"><div class="num">${label}</div><h2 class="headline">${title}</h2><p>${text}</p></div>
   <div class="stage">${stage.html}</div>
 </div>`;
 
@@ -275,7 +266,6 @@ const features = [
   ['cinema', '03', 'A <i>cinema</i> to yourself', 'Go immersive and the video becomes a screen from 1 to 12 metres wide. Keep your room in passthrough, dim it, or turn it off.', cinema],
 ];
 
-// Every product inside its stage with at least 40 px clear, every stage 28 px from the card on each side it faces.
 async function checkLayout(page, name) {
   const r = await page.evaluate(() => {
     const box = el => el.getBoundingClientRect().toJSON();
@@ -291,27 +281,22 @@ const siteDir = path.join(checkout, 'site', 'img');
 const scale = 1.6;
 
 (async () => {
-  const { shoot, webp, close } = await launch();
-  for (const p of [home, browse, player, cinema]) console.log(`body text ${(14 * p.zoom).toFixed(1)} px`);
-  // The site shows each stage on its own.
-  const site = async (html, height, out) => {
-    const png = await shoot(html, { width: 1280, height, scale, check: checkLayout, clip: '.stage' });
-    await webp(png.bytes, `${siteDir}/${out}.webp`, { width: png.width, height: png.height, quality: 0.9 });
-  };
+  const { shoot, close } = await launch();
   for (const dark of [false, true]) {
     const theme = dark ? 'dark' : 'light';
-    const top = hero(dark);
-    await shoot(top, { width: 1280, scale, check: checkLayout, out: `${readme}/hero-${theme}.png` });
-    await site(top, undefined, `hero-${theme}`);
+    await shoot(hero(dark), {
+      width: 1280, scale, check: checkLayout,
+      out: `${readme}/hero-${theme}.png`, stage: `${siteDir}/hero-${theme}.webp`,
+    });
     for (const [name, n, title, text, stage] of features) {
-      const html = feature(dark, n, title, text, stage);
-      await shoot(html, { width: 1280, height: 560, scale, check: checkLayout, out: `${readme}/feature-${name}-${theme}.png` });
-      await site(html, 560, `${name}-${theme}`);
+      await shoot(feature(dark, n, title, text, stage), {
+        width: 1280, height: 560, scale, check: checkLayout,
+        out: `${readme}/feature-${name}-${theme}.png`, stage: `${siteDir}/${name}-${theme}.webp`,
+      });
     }
   }
-  await shoot(feature(true, wordmark(true), 'your library,<br>on a <i>giant</i> screen', 'A Jellyfin app for Meta Quest 3 and 3S. Browse in a window, then watch in an immersive cinema.', cinema, { height: 640, radius: 0 }),
+  await shoot(feature(true, wordmark(true), 'Your library,<br>on a <i>giant</i> screen', 'A Jellyfin app for Meta Quest 3 and 3S. Browse in a window, then watch in an immersive cinema.', cinema, { height: 640, radius: 0 }),
     { width: 1280, height: 640, check: checkLayout, out: `${siteDir}/social.png` });
-  // The same render, kept on this branch as the repository's social preview.
   fs.copyFileSync(`${siteDir}/social.png`, path.join(__dirname, '..', 'social-preview.png'));
   await close();
 })();

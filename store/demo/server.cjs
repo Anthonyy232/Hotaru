@@ -1,6 +1,4 @@
-// node store/demo/server.cjs <url> <library dir> <user> <password> : sets up a fresh Jellyfin server with the invented
-// library from library.cjs. Finishes first-run setup, adds the Movies and Shows libraries with every internet provider off,
-// scans, and leaves some items played and some part-watched so Home has Continue Watching and Next Up.
+// Use a fresh demo server. Setup changes accounts, libraries and watch history.
 const path = require('path');
 
 const [url, dir, user, password] = process.argv.slice(2);

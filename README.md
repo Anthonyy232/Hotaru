@@ -9,7 +9,7 @@ Generated images for [Hotaru](https://github.com/Anthonyy232/Hotaru), kept off `
 | `readme/build.cjs` | Every README, site and social image, written into a Hotaru checkout, plus `social-preview.png` here. |
 | `store/build.cjs` | The Meta Horizon Store cover art, icon and logo, `store/*.png`. |
 | `store/demo/` | An invented Jellyfin library and its server setup, for the store screenshots `store/screenshot-*.png`. |
-| `fonts/` | Instrument Serif and Inter, under the SIL Open Font License. Nothing is fetched at build time. |
+| `fonts/` | Figtree and Inter, under the SIL Open Font License. Nothing is fetched at build time. |
 
 ## Setup
 
@@ -19,8 +19,10 @@ Needs Node. From a Hotaru checkout on `main`:
 git worktree add build/media media
 cd build/media
 npm ci
-npx playwright install chromium
+npx playwright install --only-shell chromium
 ```
+
+The commands below use [OxiPNG](https://github.com/oxipng/oxipng/releases/tag/v10.2.1) for lossless compression. The bundled Latin font comes from `@fontsource-variable/figtree` 6.0.0 and matches `site/fonts/figtree-latin.woff2` in the app checkout.
 
 Each script takes the path of the Hotaru checkout as its first argument and reads the logo from its `assets/`.
 
@@ -28,6 +30,7 @@ Each script takes the path of the Hotaru checkout as its first argument and read
 
 ```bash
 node releases/banner.cjs ../.. 0.1.0 "One short highlight"
+oxipng -o 4 releases/v0.1.0.png
 ```
 
 That records the highlight in `releases/banners.json` and writes `releases/v0.1.0.png` (1280x640 at 2x). With only the checkout path it redraws every banner. Commit, push, and use the raw URL in the release notes:
@@ -92,9 +95,10 @@ Meta requires real captures from the headset, so `store/screenshot-1.png` to `-5
 
 ```bash
 node readme/build.cjs ../..
+oxipng -o 4 ../../.github/readme/*.png social-preview.png ../../site/img/social.png
 ```
 
-That writes into the checkout:
+The build writes these files into the app checkout.
 
 - `.github/readme/hero-{light,dark}.png` and `feature-{browse,player,cinema}-{light,dark}.png`, at 1.6x.
 - `site/img/{hero,browse,player,cinema}-{light,dark}.webp`, each image's stage on its own; `site/index.html` declares their sizes.
@@ -104,8 +108,8 @@ The same render is also written here as `social-preview.png`, which is uploaded 
 
 Commit the changed images on `main`.
 
-The layout is the one every project's images share: a 1280 px card with 28 px corners, a stage 28 px in from the card on each side it faces, and the app whole and centred in it with at least 40 px clear all round. The build stops if a scene breaks that, and prints the size its 14 dp body text comes out at, which should stay near 10 px. Each window is drawn at a real 16:10 size; where a whole window would be too small to read, the scene shows part of it, framed as a whole object.
+The layout is the one every project's images share: a 1280 px card with 28 px corners, a stage 28 px in from the card on each side it faces, and the app whole and centred in it with at least 40 px clear all round. The build checks these margins. The 14 dp body text should render near 10 px. Each window is drawn at a real 16:10 size; where a whole window would be too small to read, the scene shows part of it, framed as a whole object.
 
 There are no screenshots: the app runs only on a headset, so each scene in `readme/build.cjs` redraws it in HTML and CSS from the tokens in `ui/kit` (`Theme.kt`, `Glass.kt`) and the screens' layout in dp, scaled into its stage. The titles and artwork are invented. When the app's look changes, change the scenes to match. The README and site say these images are renders.
 
-Body text uses the system UI font and the step numbers its monospace font, so a build on another OS can differ slightly in those; the headlines and the app's text use the bundled fonts.
+Step numbers use the system monospace font, so they may vary slightly between operating systems.

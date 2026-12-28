@@ -1,6 +1,4 @@
-// node store/demo/library.cjs <dir> : an invented Jellyfin library for the store screenshots, in <dir>/Movies and <dir>/Shows.
-// Every title, plot and image is made up; the posters reuse readme/build.cjs's invented titles and artwork.
-// Each video is its backdrop panning slowly, with a quiet tone, so it plays like a real file.
+// Titles and artwork match the fictional library in readme/build.cjs.
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
@@ -11,8 +9,7 @@ if (!dir) throw new Error('usage: node store/demo/library.cjs <dir>');
 
 // Scenes are drawn on a 1600x900 canvas with the subject in the middle third, so a 2:3 poster is its centre crop.
 // `v` (0 to 1) varies the light for episode stills.
-// Lantern Season is the one that plays in the store screenshots: its clouds, hanging lanterns and reeds cross the top and bottom of
-// the frame wherever the pan is, because Meta's review reads a plain strip along an edge as an empty border.
+// Meta treats unbroken strips along the frame edge as borders, even during a pan.
 const grad = (id, a, b) => `<defs><linearGradient id="${id}" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>`;
 const sky = (a, b) => `${grad('s', a, b)}<rect width="1600" height="900" fill="url(#s)"/>`;
 const hill = (fill, y, amp, shift = 0) => `<path fill="${fill}" d="M0 ${y} C${400 + shift} ${y - amp} ${800 + shift} ${y + amp} ${1200 + shift} ${y} S1550 ${y - amp} 1600 ${y - amp / 2} V900 H0z"/>`;
@@ -78,7 +75,6 @@ const shows = [
   ]],
 ];
 
-// Lantern Season S01E04, the item resumed on Home, has chapters and an SRT track for the player shots.
 const chapters = [[0, 'Opening'], [70, 'The Crossing'], [175, 'Upstream'], [290, 'Night Market'], [400, 'Lanterns']];
 const subtitles = [
   [12, 'The fireflies only come out where the water is still.'],
@@ -92,7 +88,6 @@ const tags = obj => Object.entries(obj).flatMap(([k, v]) => [].concat(v).map(x =
 const nfo = (root, fields) => `<?xml version="1.0" encoding="utf-8" standalone="yes"?>\n<${root}>\n${tags(fields)}\n</${root}>\n`;
 const clock = s => `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')},000`;
 
-// The backdrop, a little larger than 1080p, panned with a slow sine; chapters from an ffmetadata file.
 function video(backdrop, out, seconds, withChapters) {
   if (fs.existsSync(out)) return;
   const args = ['-y', '-loglevel', 'error', '-loop', '1', '-framerate', '24', '-i', backdrop,
@@ -121,7 +116,6 @@ const srt = () => subtitles.map(([t, line], i) => `${i + 1}\n${clock(t)} --> ${c
     await image(scene, 0, 600, 900, path.join(folder, 'poster.png'));
     await image(scene, 0, 1920, 1080, path.join(folder, 'backdrop.png'));
   };
-  // <base>.mkv, and <base>.en.srt beside the item with chapters.
   const clip = async (scene, v, base, seconds, special) => {
     const pan = `${base}-pan.png`;
     await image(scene, v, 2112, 1188, pan);

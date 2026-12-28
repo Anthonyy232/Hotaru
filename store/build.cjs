@@ -1,4 +1,3 @@
-// node store/build.cjs <checkout> : the Meta Horizon Store cover art, icon and logo in store/
 const { logo, launch } = require('../lib.cjs');
 
 const [checkout] = process.argv.slice(2);
