@@ -91,7 +91,7 @@ class FakeServer {
     var searchDelay = Duration.ZERO
     var probeDelay: (baseUrl: String) -> Duration = { Duration.ZERO }
     var probeError: (baseUrl: String) -> AppError? = { if ("fake" in it) null else AppError.Network("unreachable $it") }
-    val segments: Map<ItemId, List<MediaSegment>> = Fixtures.episodes.associate { it.id to listOf(MediaSegment(MediaSegmentKind.Intro, 30.seconds.ticks, 90.seconds.ticks)) }
+    val segments = Fixtures.episodes.associateTo(mutableMapOf()) { it.id to listOf(MediaSegment(MediaSegmentKind.Intro, 30.seconds.ticks, 90.seconds.ticks)) }
 
     private var nextToken = 0
 

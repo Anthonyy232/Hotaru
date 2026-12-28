@@ -5,6 +5,7 @@ import com.anthonyla.hotaru.application.session.Loader
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.getOrThrow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -110,6 +111,28 @@ class ConnectivityTest {
         assertEquals(1, counted.requests())
         socket(h, up = true)
         assertEquals(2, counted.requests())
+    }
+
+    @Test
+    fun `a reconnect replaces a request started before changes could be missed`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        runCurrent()
+        socket(h, up = true)
+        var value = "old"
+        val received = mutableListOf<String>()
+        val loader = Loader(backgroundScope, h.connectivity, onResult = { received += it.getOrThrow() }) {
+            val snapshot = value
+            delay(1.seconds)
+            snapshot.success()
+        }
+        loader.load()
+        runCurrent()
+        socket(h, up = false)
+        value = "new"
+        socket(h, up = true)
+        advanceTimeBy(2.seconds)
+        assertEquals(listOf("new"), received)
     }
 
     @Test

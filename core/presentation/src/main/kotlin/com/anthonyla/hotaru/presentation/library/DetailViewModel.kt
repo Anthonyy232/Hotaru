@@ -38,13 +38,13 @@ data class DetailState(
     val error: String? = null,
     val userDataError: String? = null,
 ) {
-    val seasons: List<Season> get() = if (item is Series) children.filterIsInstance<Season>() else emptyList()
+    val seasons: List<Season> by lazy { if (item is Series) children.filterIsInstance<Season>() else emptyList() }
 
-    val listedEpisodes: List<Episode> get() = episodes.filter { it.seasonId == selectedSeasonId }
+    val listedEpisodes: List<Episode> by lazy { episodes.filter { it.seasonId == selectedSeasonId } }
 
     val childCards: List<MediaItem> get() = if (item is Series) emptyList() else children
 
-    val nextUp: Episode? = episodes.nextUp()
+    val nextUp: Episode? by lazy { episodes.nextUp() }
     val summary: ItemSummary? get() = item?.let(ItemSummary::of)
     val isFavorite: Boolean get() = item?.isFavorite == true
     val isPlayed: Boolean get() = item?.isPlayed == true

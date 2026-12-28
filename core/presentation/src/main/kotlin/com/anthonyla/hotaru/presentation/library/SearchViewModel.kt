@@ -30,8 +30,9 @@ data class SearchState(
 ) {
     val noResultsMessage: String? get() = searchedTerm?.takeIf { !isSearching && results.isEmpty() }?.let { "Nothing matches “$it”." }
 
-    val posterResults: List<MediaItem> get() = results.filterNot { it.hasLandscapeCard }
-    val episodeResults: List<MediaItem> get() = results.filter { it.hasLandscapeCard }
+    private val grouped by lazy { results.partition { it.hasLandscapeCard } }
+    val posterResults: List<MediaItem> get() = grouped.second
+    val episodeResults: List<MediaItem> get() = grouped.first
 }
 
 sealed interface SearchIntent {

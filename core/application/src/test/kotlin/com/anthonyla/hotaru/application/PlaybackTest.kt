@@ -14,6 +14,8 @@ import com.anthonyla.hotaru.application.ports.ServerEvent
 import com.anthonyla.hotaru.application.ports.VideoRenderTarget
 import com.anthonyla.hotaru.application.stage.ViewerPresence
 import com.anthonyla.hotaru.domain.ItemId
+import com.anthonyla.hotaru.domain.MediaSegment
+import com.anthonyla.hotaru.domain.MediaSegmentKind
 import com.anthonyla.hotaru.domain.MediaSourceId
 import com.anthonyla.hotaru.domain.PlaySessionId
 import com.anthonyla.hotaru.domain.Projection
@@ -399,6 +401,23 @@ class PlaybackTest {
         assertEquals(1, h.fake.pings.size)
         advanceTimeBy(15.seconds); runCurrent()
         assertEquals(2, h.fake.pings.size)
+    }
+
+    @Test
+    fun `an ignored intro does not mask a commercial inside it`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.settings.update { it.copy(introAction = SegmentAction.Ignore) }
+        val episode = Fixtures.episodes.first()
+        h.fake.segments[episode.id] = listOf(
+            MediaSegment(MediaSegmentKind.Intro, 30.seconds.ticks, 90.seconds.ticks),
+            MediaSegment(MediaSegmentKind.Commercial, 45.seconds.ticks, 60.seconds.ticks),
+        )
+        h.play(PlaybackRequest(episode))
+        val player = h.players.last
+        player.position.value = 45.seconds.ticks
+        runCurrent()
+        assertEquals(60.seconds.ticks, player.position.value)
     }
 
     @Test

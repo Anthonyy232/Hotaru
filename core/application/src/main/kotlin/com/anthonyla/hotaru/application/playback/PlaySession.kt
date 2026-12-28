@@ -175,15 +175,16 @@ class PlaySession(
             }
         }
         player.positionsAt(boundaries).takeWhile { skippedSegments.size < segments.size }.collect { position ->
-            val hit = segments.firstOrNull { position in it && it !in skippedSegments }
-            when {
-                hit == null -> _activeSegment.value = null
-                hit != _activeSegment.value -> when (actionFor(hit.kind)) {
-                    SegmentAction.Ignore -> _activeSegment.value = null
-                    SegmentAction.Skip -> skip(hit)
-                    SegmentAction.Prompt -> _activeSegment.value = hit
+            for (segment in segments) {
+                if (position !in segment || segment in skippedSegments) continue
+                when (actionFor(segment.kind)) {
+                    SegmentAction.Ignore -> continue
+                    SegmentAction.Skip -> skip(segment)
+                    SegmentAction.Prompt -> _activeSegment.value = segment
                 }
+                return@collect
             }
+            _activeSegment.value = null
         }
     }
 
