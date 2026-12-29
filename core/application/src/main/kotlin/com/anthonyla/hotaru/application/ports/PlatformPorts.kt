@@ -25,6 +25,7 @@ interface ServerStore {
 data class StoredAccount(val account: Account, val lastUsed: Instant)
 
 interface AccountStore {
+    /** Accounts across all servers, most recently used first. */
     fun observeAll(): Flow<List<Account>>
     suspend fun get(serverId: ServerId, userId: UserId): StoredAccount?
     suspend fun upsert(account: Account, lastUsed: Instant)

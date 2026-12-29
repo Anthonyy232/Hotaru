@@ -6,6 +6,7 @@ import com.anthonyla.hotaru.application.ports.NetworkDiscovery
 import com.anthonyla.hotaru.domain.ServerId
 import com.anthonyla.hotaru.presentation.connect.ServerPickerIntent
 import com.anthonyla.hotaru.testing.ApplicationHarness
+import com.anthonyla.hotaru.testing.getOrThrow
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.asFlow
@@ -104,6 +105,26 @@ class ServerPickerViewModelTest {
         vm.onIntent(ServerPickerIntent.Pick(saved))
         runCurrent()
         assertEquals(listOf<ScreenEffect>(ScreenEffect.SignIn(saved)), effects)
+    }
+
+    @Test
+    fun `the picker shows and restores the last account used on the chosen server`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.signedIn()
+        val quest = h.active.account
+        h.clock.advance(1.seconds)
+        h.signIn(server, "Guest", "guest").getOrThrow()
+        val guest = h.active.account
+        h.signOut(forgetAccount = false)
+        h.clock.advance(1.seconds)
+        h.accounts.upsert(quest.copy(serverId = ServerId("other")), h.clock.now())
+
+        val vm = serverPickerViewModel(h)
+        runCurrent()
+        assertEquals(guest, vm.state.value.lastAccountFor(server))
+        vm.onIntent(ServerPickerIntent.Pick(server))
+        runCurrent()
+        assertEquals(guest, h.sessions.active.value?.account)
     }
 
     @Test
