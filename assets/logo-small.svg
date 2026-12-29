@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <title>Hotaru</title>
+  <rect width="16" height="16" fill="#17110E"/>
+  <path fill="none" stroke="#FFF6E8" stroke-width="2" stroke-linecap="round" d="M5 3v10M5 10a3 3 0 0 1 6 0"/>
+  <circle fill="#FFBE7A" cx="11" cy="13" r="1.5"/>
+</svg>

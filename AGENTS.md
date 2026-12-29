@@ -7,3 +7,9 @@ A Jellyfin app for Meta Quest 3 and 3S. `./gradlew check :app:quest:assembleDebu
 - Pushing, amending and force-pushing are allowed. Ask before publishing a release or submitting to a store.
 - The README is for users: update it only for a feature big enough that they would care.
 - UI and playback changes can only be verified on a headset.
+
+## Release notes
+
+Open with the release banner. If users need to act before updating, put a bold **Before updating** notice immediately below it with the steps and what happens if they skip them.
+
+Use only the sections `### New`, `### Improved` and `### Fixed` that have changes. Write one line per change from the user's perspective. Finish with install links and a **Full changelog** comparison with the previous release.
