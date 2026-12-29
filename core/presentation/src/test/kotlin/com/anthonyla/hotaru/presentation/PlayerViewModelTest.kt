@@ -8,6 +8,7 @@ import com.anthonyla.hotaru.application.ports.PlaybackFailure
 import com.anthonyla.hotaru.application.ports.PlaybackInfoResult
 import com.anthonyla.hotaru.application.ports.PlaybackRefusal
 import com.anthonyla.hotaru.application.ports.PlayerState
+import com.anthonyla.hotaru.application.ports.PlayerTrack
 import com.anthonyla.hotaru.application.ports.ScreenPlacement
 import com.anthonyla.hotaru.domain.AudioStream
 import com.anthonyla.hotaru.domain.Environment
@@ -344,6 +345,14 @@ class PlayerViewModelTest {
         runCurrent()
         assertEquals("Off", selected(vm.state.value.subtitleOptions))
         assertFalse(vm.state.value.canDelaySubtitles)
+
+        h.players.last.listTracks(
+            audio = listOf(PlayerTrack("a0", isSupported = false), PlayerTrack("a1", isSupported = true)),
+            subtitles = listOf(PlayerTrack("s0", isSupported = false)),
+        )
+        runCurrent()
+        assertEquals("French - AAC", vm.state.value.audioOptions.single().label)
+        assertEquals("Off", vm.state.value.subtitleOptions.single().label)
     }
 
     @Test

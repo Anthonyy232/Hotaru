@@ -306,10 +306,12 @@ private fun ControlBar(state: PlayerUiState, vm: PlayerViewModel) {
 
 @Composable
 private fun ColumnScope.TrackPicker(state: PlayerUiState, vm: PlayerViewModel) {
+    val audio = remember(state.tracks.pickable.audio, state.selectedTracks) { state.audioOptions }
+    val subtitles = remember(state.tracks.pickable.subtitles, state.selectedTracks) { state.subtitleOptions }
     Column(Modifier.weight(1f, fill = false).widthIn(max = 760.dp).glass().padding(PopoverPadding)) {
         Row(Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(HotaruDimens.md)) {
-            TrackColumn("Audio", state.audioOptions, Modifier.weight(1f), vm::onIntent)
-            TrackColumn("Subtitles", state.subtitleOptions, Modifier.weight(1f), vm::onIntent)
+            TrackColumn("Audio", audio, Modifier.weight(1f), vm::onIntent)
+            TrackColumn("Subtitles", subtitles, Modifier.weight(1f), vm::onIntent)
         }
         ChoiceRow("Speed", PlayerOptions.speed, state.speed) { vm.onIntent(PlayerIntent.SetSpeed(it)) }
         if (state.canDelaySubtitles) {
