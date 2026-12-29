@@ -22,7 +22,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.selection.selectable
@@ -156,15 +156,16 @@ private fun ProgressBar(fraction: Float) {
 fun MediaRow(
     title: String,
     items: List<MediaItem>,
-    onItemClick: (MediaItem) -> Unit,
+    onItemClick: (Int, MediaItem) -> Unit,
     modifier: Modifier = Modifier,
+    key: ((Int, MediaItem) -> Any)? = { _, item -> item.id.value },
 ) {
     val layout = LocalWindowLayout.current
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(HotaruDimens.lg)) {
         Text(title, style = SpatialTheme.typography.headline3Strong, modifier = Modifier.padding(horizontal = HotaruDimens.gutter))
         LazyRow(contentPadding = PaddingValues(horizontal = HotaruDimens.gutter), horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap)) {
-            items(items, key = { it.id.value }) { item ->
-                MediaCard(item, onClick = { onItemClick(item) }, modifier = Modifier.width(layout.cardWidth(item.hasLandscapeCard)))
+            itemsIndexed(items, key = key) { index, item ->
+                MediaCard(item, onClick = { onItemClick(index, item) }, modifier = Modifier.width(layout.cardWidth(item.hasLandscapeCard)))
             }
         }
     }

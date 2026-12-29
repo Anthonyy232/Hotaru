@@ -2,6 +2,7 @@ package com.anthonyla.hotaru.presentation
 
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.ports.EpisodeListing
+import com.anthonyla.hotaru.application.ports.Page
 import com.anthonyla.hotaru.application.ports.ServerEvent
 import com.anthonyla.hotaru.domain.Episode
 import com.anthonyla.hotaru.domain.GenericItem
@@ -243,6 +244,51 @@ class DetailViewModelTest {
     }
 
     @Test
+    fun `overlapping folder pages advance by raw count and queue each video once`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val folder = GenericItem(ItemId("parks"), ItemKind.Folder, "Parks", isFolder = true)
+        val videos = (1..4).map { Movie(ItemId("park-$it"), "Park $it") }
+        h.fake.items[folder.id] = folder
+        h.fake.deliverPage = { query, _ ->
+            when (query.startIndex) {
+                0 -> Page(videos.take(2), 4)
+                2 -> Page(videos.subList(1, 3), 5)
+                4 -> Page(videos.takeLast(1), 5)
+                else -> error("Unexpected offset ${query.startIndex}")
+            }
+        }
+        h.signedIn()
+        val vm = detailViewModel(h, folder.id)
+        val effects = effectsOf(vm)
+        runCurrent()
+        assertEquals(videos, vm.state.value.childCards)
+        vm.onIntent(DetailIntent.Play)
+        assertEquals(ScreenEffect.Play(videos.first(), queue = videos), effects.single())
+    }
+
+    @Test
+    fun `a playlist keeps both occurrences and plays from the selected card`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val playlist = GenericItem(ItemId("mix"), ItemKind.Playlist, "Mix", isFolder = true)
+        val first = Fixtures.auroraDrift
+        val last = Fixtures.neonTide
+        val entries = listOf(first, Fixtures.signalLost, first, last)
+        h.fake.items[playlist.id] = playlist
+        h.fake.deliverPage = { _, _ -> Page(entries, entries.size) }
+        h.signedIn()
+        val vm = detailViewModel(h, playlist.id)
+        val effects = effectsOf(vm)
+        runCurrent()
+        assertEquals(entries, vm.state.value.childCards)
+        vm.onIntent(DetailIntent.OpenChild(entries[0], 0))
+        vm.onIntent(DetailIntent.OpenChild(entries[2], 2))
+        assertEquals(
+            listOf(ScreenEffect.Play(first, queue = listOf(first, first, last)), ScreenEffect.Play(first, queue = listOf(first, last))),
+            effects,
+        )
+    }
+
+    @Test
     fun `a folder lists and queues videos across the first 500 in server order`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val folder = GenericItem(ItemId("tours"), ItemKind.Folder, "Tours", isFolder = true)
@@ -257,10 +303,15 @@ class DetailViewModelTest {
 
         val cards = vm.state.value.childCards
         assertEquals(videos, cards)
-        vm.onIntent(DetailIntent.OpenChild(cards[499]))
-        vm.onIntent(DetailIntent.OpenChild(cards.last()))
+        vm.onIntent(DetailIntent.Play)
+        vm.onIntent(DetailIntent.OpenChild(cards[499], 499))
+        vm.onIntent(DetailIntent.OpenChild(cards.last(), cards.lastIndex))
         assertEquals(
-            listOf(ScreenEffect.Play(videos[499], queue = videos), ScreenEffect.Play(videos.last(), queue = videos)),
+            listOf(
+                ScreenEffect.Play(videos.first(), queue = videos),
+                ScreenEffect.Play(videos[499], queue = videos.takeLast(2)),
+                ScreenEffect.Play(videos.last(), queue = listOf(videos.last())),
+            ),
             effects,
         )
     }
@@ -280,11 +331,11 @@ class DetailViewModelTest {
         runCurrent()
 
         vm.onIntent(DetailIntent.Play)
-        vm.onIntent(DetailIntent.OpenChild(second))
-        vm.onIntent(DetailIntent.OpenChild(extras))
+        vm.onIntent(DetailIntent.OpenChild(second, 2))
+        vm.onIntent(DetailIntent.OpenChild(extras, 0))
         val queue = listOf(first, second)
         assertEquals(
-            listOf(ScreenEffect.Play(first, queue = queue), ScreenEffect.Play(second, queue = queue), ScreenEffect.OpenItem(extras.id)),
+            listOf(ScreenEffect.Play(first, queue = queue), ScreenEffect.Play(second, queue = listOf(second)), ScreenEffect.OpenItem(extras.id)),
             effects,
         )
     }

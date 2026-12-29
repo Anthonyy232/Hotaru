@@ -88,7 +88,9 @@ class FakeServer {
     var seasonDetailsFailing = false
     var episodesDelay = Duration.ZERO
     val episodeRequests = mutableListOf<EpisodeListing>()
-    val castRequests = mutableListOf<List<ItemId>>()
+    val itemBatches = mutableListOf<List<ItemId>>()
+    var deliverPage: suspend (ItemQuery, Page<MediaItem>) -> Page<MediaItem> = { _, page -> page }
+    var beforeItemsResponse: suspend () -> Unit = {}
     var itemDelay = Duration.ZERO
     var searchDelay = Duration.ZERO
     var probeDelay: (baseUrl: String) -> Duration = { Duration.ZERO }
@@ -207,12 +209,12 @@ private class FakeServerConnection(
                 LibrarySort.NewestAddedFirst -> list.toList().asReversed()
                 LibrarySort.NewestReleaseFirst -> list.sortedByDescending { it.productionYear }.toList()
             }
-            Page(sorted.drop(query.startIndex).take(query.limit), sorted.size)
+            fake.deliverPage(query, Page(sorted.drop(query.startIndex).take(query.limit), sorted.size))
         }
         override suspend fun itemsInOrder(ids: List<ItemId>): Outcome<List<MediaItem>> = authed {
-            fake.castRequests += ids
+            fake.itemBatches += ids
             delay(fake.itemDelay)
-            ids.mapNotNull { fake.items[it] }
+            ids.mapNotNull { fake.items[it] }.also { fake.beforeItemsResponse() }
         }
         override suspend fun item(id: ItemId): Outcome<MediaItem> = authed {
             delay(fake.itemDelay)

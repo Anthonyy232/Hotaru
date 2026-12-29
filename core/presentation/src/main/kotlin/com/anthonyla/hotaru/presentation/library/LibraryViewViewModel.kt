@@ -1,14 +1,18 @@
 package com.anthonyla.hotaru.presentation.library
 
 import com.anthonyla.hotaru.application.library.BrowseView
+import com.anthonyla.hotaru.application.map
+import com.anthonyla.hotaru.application.onSuccess
 import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.ports.LibrarySort
 import com.anthonyla.hotaru.application.ports.Page
 import com.anthonyla.hotaru.application.ports.SettingsStore
 import com.anthonyla.hotaru.application.session.Connectivity
 import com.anthonyla.hotaru.application.userdata.UserDataEvents
+import com.anthonyla.hotaru.domain.ItemId
 import com.anthonyla.hotaru.domain.LibraryView
 import com.anthonyla.hotaru.domain.MediaItem
+import com.anthonyla.hotaru.domain.UserData
 import com.anthonyla.hotaru.domain.withUserData
 import com.anthonyla.hotaru.presentation.ScreenEffect
 import com.anthonyla.hotaru.presentation.userMessage
@@ -69,6 +73,7 @@ class LibraryViewViewModel(
         fun create(scope: CoroutineScope, view: LibraryView): LibraryViewViewModel
     }
 
+    private var changesDuringPage: MutableMap<ItemId, UserData>? = null
     private val positions = HashMap<String, Int>()
     private val nextPage = task { st, isRunning -> st.copy(isLoadingMore = isRunning) }
 
@@ -110,7 +115,10 @@ class LibraryViewViewModel(
                             return@collect
                         }
                     }
-                    if (index == null) continue
+                    if (index == null) {
+                        changesDuringPage?.set(id, data)
+                        continue
+                    }
                     val item = items[index]
                     if (item.userData == data) continue
                     if (updated == null) updated = items.toMutableList()
@@ -161,5 +169,27 @@ class LibraryViewViewModel(
         }
     }
 
-    private suspend fun page(startIndex: Int) = browse(current.view, current.sort, current.isUnplayedOnly, current.isFavoritesOnly, startIndex)
+    private suspend fun page(startIndex: Int): Outcome<Page<MediaItem>> {
+        val state = current
+        val changes = mutableMapOf<ItemId, UserData>()
+        changesDuringPage = changes
+        try {
+            return browse(state.view, state.sort, state.isUnplayedOnly, state.isFavoritesOnly, startIndex).map { page ->
+                if (changes.isEmpty()) return@map page
+                val conflicts = page.items.mapNotNull { item ->
+                    val change = changes.remove(item.id) ?: return@mapNotNull null
+                    item.id.takeIf { change != item.userData }
+                }
+                if (conflicts.isEmpty()) return@map page
+                // HTTP and socket data have no shared revision. Only events during the recheck supersede it.
+                changes.clear()
+                browse.refresh(conflicts).onSuccess { items ->
+                    for (item in items) item.userData?.let { changes.putIfAbsent(item.id, it) }
+                }
+                page.copy(items = page.items.withUserData(changes))
+            }
+        } finally {
+            if (changesDuringPage === changes) changesDuringPage = null
+        }
+    }
 }

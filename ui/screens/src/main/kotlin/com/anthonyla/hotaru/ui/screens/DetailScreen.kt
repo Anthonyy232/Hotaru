@@ -86,8 +86,15 @@ internal fun DetailScreen(vm: DetailViewModel, onBack: () -> Unit) {
                 item(key = "seasons") { SeasonTabs(state.seasons, state.selectedSeasonId) { vm.onIntent(DetailIntent.SelectSeason(it.id)) } }
             }
             items(state.listedEpisodes, key = { it.id.value }) { episode -> EpisodeRow(episode) { vm.onIntent(DetailIntent.OpenChild(episode)) } }
-            if (state.childCards.isNotEmpty()) item(key = "children") { MediaRow("Contents", state.childCards, onItemClick = { vm.onIntent(DetailIntent.OpenChild(it)) }, modifier = Modifier.padding(top = HotaruDimens.lg)) }
-            if (state.similar.isNotEmpty()) item(key = "similar") { MediaRow("More like this", state.similar, onItemClick = { vm.onIntent(DetailIntent.OpenSimilar(it)) }, modifier = Modifier.padding(top = HotaruDimens.lg)) }
+            if (state.childCards.isNotEmpty()) item(key = "children") {
+                MediaRow(
+                    "Contents", state.childCards,
+                    onItemClick = { index, child -> vm.onIntent(DetailIntent.OpenChild(child, index)) },
+                    modifier = Modifier.padding(top = HotaruDimens.lg),
+                    key = null,
+                )
+            }
+            if (state.similar.isNotEmpty()) item(key = "similar") { MediaRow("More like this", state.similar, onItemClick = { _, similar -> vm.onIntent(DetailIntent.OpenSimilar(similar)) }, modifier = Modifier.padding(top = HotaruDimens.lg)) }
         }
     }
 }

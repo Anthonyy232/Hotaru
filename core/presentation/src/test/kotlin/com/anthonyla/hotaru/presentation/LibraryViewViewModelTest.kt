@@ -11,6 +11,7 @@ import com.anthonyla.hotaru.presentation.library.LibraryViewIntent
 import com.anthonyla.hotaru.presentation.library.LibraryViewViewModel
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -22,6 +23,95 @@ import kotlin.test.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LibraryViewViewModelTest {
+    @Test
+    fun `a held first page reconciles both older and newer socket changes against the server`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val first = Fixtures.auroraDrift.id
+        val second = Fixtures.neonTide.id
+        h.fake.updateUserData(second) { it.copy(isFavorite = true) }
+        val release = CompletableDeferred<Unit>()
+        h.fake.deliverPage = { _, page -> release.await(); page }
+        val vm = libraryViewViewModel(h, Fixtures.moviesView)
+        runCurrent()
+        val favorite = h.fake.updateUserData(first) { it.copy(isFavorite = true) }
+        h.fake.events.emit(ServerEvent.UserDataChanged(mapOf(first to favorite, second to UserData(), ItemId("other") to favorite)))
+        runCurrent()
+        release.complete(Unit)
+        runCurrent()
+        assertEquals(setOf(first, second), vm.state.value.items.filter { it.isFavorite }.map { it.id }.toSet())
+        assertEquals(setOf(first, second), h.fake.itemBatches.single().toSet())
+    }
+
+    @Test
+    fun `a failed conflict lookup keeps the page and its favorite badge`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val id = Fixtures.auroraDrift.id
+        h.fake.updateUserData(id) { it.copy(isFavorite = true) }
+        val release = CompletableDeferred<Unit>()
+        h.fake.deliverPage = { _, page -> release.await(); page }
+        val vm = libraryViewViewModel(h, Fixtures.moviesView)
+        runCurrent()
+        h.fake.events.emit(ServerEvent.UserDataChanged(mapOf(id to UserData())))
+        runCurrent()
+        h.fake.isOffline = true
+        release.complete(Unit)
+        runCurrent()
+        assertTrue(vm.state.value.items.single { it.id == id }.isFavorite)
+        assertNull(vm.state.value.error)
+    }
+
+    @Test
+    fun `a later page keeps loaded updates and a newer change during reconciliation`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val movies = (100..161).map { Movie(ItemId("A$it"), "A$it") }
+        h.fake.items += movies.associateBy { it.id }
+        h.fake.parents += movies.associate { it.id to Fixtures.moviesView.id }
+        h.signedIn()
+        val vm = libraryViewViewModel(h, Fixtures.moviesView)
+        runCurrent()
+        val release = CompletableDeferred<Unit>()
+        val read = CompletableDeferred<Unit>()
+        h.fake.deliverPage = { _, page -> release.await(); page }
+        h.fake.beforeItemsResponse = { read.await() }
+        vm.onIntent(LibraryViewIntent.Scrolled(vm.state.value.items.lastIndex))
+        runCurrent()
+        val last = movies.last().id
+        val next = movies[60].id
+        val watched = h.fake.updateUserData(next) { it.copy(isPlayed = true) }
+        val played = h.fake.updateUserData(last) { it.copy(isPlayed = true) }
+        h.fake.events.emit(ServerEvent.UserDataChanged(mapOf(movies.first().id to played, next to watched, last to played)))
+        runCurrent()
+        assertTrue(vm.state.value.items.first().isPlayed)
+        release.complete(Unit)
+        runCurrent()
+        val latest = h.fake.updateUserData(last) { it.copy(isFavorite = true) }
+        h.fake.events.emit(ServerEvent.UserDataChanged(mapOf(last to latest)))
+        runCurrent()
+        read.complete(Unit)
+        runCurrent()
+        assertTrue(vm.state.value.items.first().isPlayed)
+        assertTrue(vm.state.value.items.single { it.id == next }.isPlayed)
+        assertEquals(latest, vm.state.value.items.single { it.id == last }.userData)
+    }
+
+    @Test
+    fun `changing sort discards pending changes from a cancelled page`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val release = CompletableDeferred<Unit>()
+        h.fake.deliverPage = { query, page -> if (query.sort == LibrarySort.Name) release.await(); page }
+        val vm = libraryViewViewModel(h, Fixtures.moviesView)
+        runCurrent()
+        h.fake.events.emit(ServerEvent.UserDataChanged(mapOf(Fixtures.auroraDrift.id to UserData(isFavorite = true))))
+        runCurrent()
+        vm.onIntent(LibraryViewIntent.NextSort)
+        runCurrent()
+        assertTrue(h.fake.itemBatches.isEmpty())
+        assertEquals(Fixtures.auroraDrift, vm.state.value.items.last())
+    }
+
     @Test
     fun `removing the first favorite keeps the last match across the page boundary`() = runTest {
         val h = ApplicationHarness(backgroundScope)

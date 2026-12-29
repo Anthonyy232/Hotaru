@@ -140,6 +140,8 @@ class LoadHome @Inject constructor(
 }
 
 class BrowseView @Inject constructor(private val sessions: SessionManager) {
+    suspend fun refresh(ids: List<ItemId>) = sessions.withSession { it.connection.library.itemsInOrder(ids) }
+
     suspend operator fun invoke(view: LibraryView, sort: LibrarySort, unplayedOnly: Boolean, favoritesOnly: Boolean, startIndex: Int): Outcome<Page<MediaItem>> {
         val kinds = view.collectionType.browseKinds
         val query = ItemQuery(
@@ -173,16 +175,18 @@ class LoadItemDetail @Inject constructor(private val sessions: SessionManager, p
     private fun Series.listing(): EpisodeListing =
         if ((seasonCount ?: 0) > 1 && (episodeCount ?: 0) > FULL_SERIES_LIMIT) EpisodeListing.Index else EpisodeListing.Full
 
-    private suspend fun LibraryGateway.folderChildren(id: ItemId): Outcome<List<MediaItem>> {
+    private suspend fun LibraryGateway.folderChildren(folder: MediaItem): Outcome<List<MediaItem>> {
         val children = mutableListOf<MediaItem>()
         while (true) {
-            val query = ItemQuery(parentId = id, isRecursive = false, startIndex = children.size, limit = FOLDER_PAGE_SIZE)
+            val query = ItemQuery(parentId = folder.id, isRecursive = false, startIndex = children.size, limit = FOLDER_PAGE_SIZE)
             val page = when (val result = items(query)) {
                 is Outcome.Success -> result.value
                 is Outcome.Failure -> return result
             }
             children += page.items
-            if (children.size >= page.totalCount) return children.success()
+            if (children.size >= page.totalCount) {
+                return if (folder.kind == ItemKind.Folder) children.distinctBy { it.id }.success() else children.success()
+            }
             if (page.items.isEmpty()) return AppError.Network("Incomplete folder contents").failure()
         }
     }
@@ -204,7 +208,7 @@ class LoadItemDetail @Inject constructor(private val sessions: SessionManager, p
                 val children = when {
                     !item.isFolder -> emptyList()
                     item is Series -> library.seasons(item.id).getOrNull().orEmpty()
-                    else -> when (val result = library.folderChildren(item.id)) {
+                    else -> when (val result = library.folderChildren(item)) {
                         is Outcome.Success -> result.value
                         is Outcome.Failure -> return@coroutineScope result
                     }

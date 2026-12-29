@@ -204,7 +204,7 @@ class RealtimeTest {
         h.fake.events.emit(ServerEvent.Play(ids, null, 0, null, SubtitleChoice.Default))
         runCurrent()
         assertEquals(a, h.playing())
-        assertEquals(listOf(ids.take(20)), h.fake.castRequests)
+        assertEquals(listOf(ids.take(20)), h.fake.itemBatches)
 
         h.fake.isOffline = true
         h.playback.next()
@@ -214,17 +214,17 @@ class RealtimeTest {
         h.playback.next()
         runCurrent()
         assertEquals(b, h.playing())
-        assertEquals(ids.take(60).chunked(20), h.fake.castRequests)
+        assertEquals(ids.take(60).chunked(20), h.fake.itemBatches)
         h.playback.next()
         runCurrent()
         assertEquals(b, h.playing())
-        assertEquals(3, h.fake.castRequests.size)
+        assertEquals(3, h.fake.itemBatches.size)
 
         h.play(PlaybackRequest(Fixtures.glassOrbit3D))
         h.playback.next()
         runCurrent()
         assertEquals(Fixtures.glassOrbit3D.id, h.playing())
-        assertEquals(3, h.fake.castRequests.size)
+        assertEquals(3, h.fake.itemBatches.size)
     }
 
     @Test
