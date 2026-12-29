@@ -85,6 +85,8 @@ class FakeServer {
     val lastPlaybackInfo: PlaybackInfoRequest? get() = playbackInfoRequests.lastOrNull()
     var views: suspend () -> List<LibraryView> = { Fixtures.views }
     var playbackInfoDelay = Duration.ZERO
+    var episodeListingFailing = false
+    var seasonsFailing = false
     var seasonDetailsFailing = false
     var episodesDelay = Duration.ZERO
     val episodeRequests = mutableListOf<EpisodeListing>()
@@ -227,9 +229,13 @@ private class FakeServerConnection(
             fake.items.values.filterIsInstance<Episode>().filterNot { it.isPlayed }.sortedBy { it.indexNumber }.take(1)
         }
         override suspend fun latest(viewId: ItemId, limit: Int): Outcome<List<MediaItem>> = authed { fake.items.values.filter { fake.parents[it.id] == viewId }.take(limit) }
-        override suspend fun seasons(seriesId: ItemId): Outcome<List<MediaItem>> = authed { fake.items.values.filterIsInstance<Season>().filter { fake.parents[it.id] == seriesId } }
+        override suspend fun seasons(seriesId: ItemId): Outcome<List<MediaItem>> = authed {
+            if (fake.seasonsFailing) fail(AppError.Network("fake seasons"))
+            fake.items.values.filterIsInstance<Season>().filter { fake.parents[it.id] == seriesId }
+        }
         override suspend fun episodes(seriesId: ItemId, listing: EpisodeListing): Outcome<List<Episode>> = authed {
             fake.episodeRequests += listing
+            if (listing !is EpisodeListing.SeasonDetails && fake.episodeListingFailing) fail(AppError.Network("fake episodes"))
             if (listing is EpisodeListing.SeasonDetails && fake.seasonDetailsFailing) fail(AppError.Network("fake season"))
             delay(fake.episodesDelay)
             val episodes = fake.items.values.filterIsInstance<Episode>().filter { it.seriesId == seriesId }

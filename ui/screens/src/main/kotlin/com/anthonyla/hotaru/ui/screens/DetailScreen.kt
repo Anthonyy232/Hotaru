@@ -71,16 +71,17 @@ internal fun DetailScreen(vm: DetailViewModel, onBack: () -> Unit) {
     val heroGone by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
     FloatingBarScreen(bar = { ScreenHeader(if (heroGone) summary?.title.orEmpty() else "", onBack) }, fade = !atTop) { padding ->
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = HotaruDimens.section), verticalArrangement = Arrangement.spacedBy(HotaruDimens.lg)) {
-            if (item == null || summary == null) {
-                item {
-                    Box(Modifier.padding(padding)) {
-                        if (state.isLoading) Loading()
-                        else state.error?.let { ErrorLine(it, Modifier.padding(horizontal = HotaruDimens.gutter), onRetry = { vm.onIntent(DetailIntent.Retry) }) }
-                    }
-                }
-                return@LazyColumn
+            if (item != null && summary != null) {
+                item(key = "header") { DetailHeader(item, summary, state.playLabel, state.canPlay, state.canPlayFromStart, state.isFavorite, state.isPlayed, padding, vm::onIntent) }
+            } else if (state.isLoading) {
+                item { Box(Modifier.padding(padding)) { Loading() } }
             }
-            item(key = "header") { DetailHeader(item, summary, state.playLabel, state.canPlay, state.canPlayFromStart, state.isFavorite, state.isPlayed, padding, vm::onIntent) }
+            state.error?.let { error ->
+                item(key = "error") {
+                    val modifier = if (item == null) Modifier.padding(padding) else Modifier
+                    ErrorLine(error, modifier.padding(horizontal = HotaruDimens.gutter), onRetry = { vm.onIntent(DetailIntent.Retry) })
+                }
+            }
             state.userDataError?.let { item(key = "userDataError") { ErrorLine(it, Modifier.padding(horizontal = HotaruDimens.gutter)) } }
             if (state.seasons.isNotEmpty()) {
                 item(key = "seasons") { SeasonTabs(state.seasons, state.selectedSeasonId) { vm.onIntent(DetailIntent.SelectSeason(it.id)) } }

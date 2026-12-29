@@ -160,6 +160,7 @@ data class ItemDetail(
     val episodes: List<Episode>,
     val similar: List<MediaItem>,
     val unloadedSeasons: Set<ItemId>,
+    val seasonError: AppError?,
 )
 
 class LoadItemDetail @Inject constructor(private val sessions: SessionManager, private val cache: ItemCache) {
@@ -200,23 +201,25 @@ class LoadItemDetail @Inject constructor(private val sessions: SessionManager, p
             coroutineScope {
                 val listing = (item as? Series)?.listing()
                 val episodes = async {
-                    if (listing == null) emptyList() else library.episodes(item.id, listing).getOrNull().orEmpty()
+                    if (listing == null) emptyList<Episode>().success() else library.episodes(item.id, listing)
                 }
                 val similar = async {
                     if (item.kind == ItemKind.Movie || item.kind == ItemKind.Series) library.similar(item.id, SIMILAR_LIMIT).getOrNull().orEmpty() else emptyList()
                 }
                 val children = when {
-                    !item.isFolder -> emptyList()
-                    item is Series -> library.seasons(item.id).getOrNull().orEmpty()
-                    else -> when (val result = library.folderChildren(item)) {
-                        is Outcome.Success -> result.value
-                        is Outcome.Failure -> return@coroutineScope result
-                    }
+                    !item.isFolder -> emptyList<MediaItem>().success()
+                    item is Series -> library.seasons(item.id)
+                    else -> library.folderChildren(item)
                 }
-                val queue = episodes.await()
+                if (children is Outcome.Failure && item !is Series) return@coroutineScope children
+                val queue = when (val result = episodes.await()) {
+                    is Outcome.Success -> result.value
+                    is Outcome.Failure -> return@coroutineScope result
+                }
                 ItemDetail(
                     item = item,
-                    children = children,
+                    children = children.getOrNull().orEmpty(),
+                    seasonError = (children as? Outcome.Failure)?.error,
                     episodes = queue,
                     similar = similar.await(),
                     unloadedSeasons = if (listing == EpisodeListing.Index) queue.mapNotNullTo(mutableSetOf()) { it.seasonId } else emptySet(),

@@ -114,10 +114,20 @@ class DetailViewModel(
                     unloadedSeasons.clear()
                     unloadedSeasons += d.unloadedSeasons
                     update { st ->
-                        val loaded = st.copy(item = d.item, children = d.children, episodes = d.episodes, similar = d.similar, isLoading = false, error = null)
-                            .withUserData(changes)
-                        val kept = st.selectedSeasonId?.takeIf { id -> d.children.any { it.id == id } }
-                        loaded.copy(selectedSeasonId = kept ?: loaded.nextUp?.seasonId ?: d.children.firstOrNull { it is Season }?.id)
+                        val children = if (d.seasonError == null) d.children else {
+                            val available = d.episodes.mapNotNullTo(mutableSetOf()) { it.seasonId }
+                            st.seasons.filter { it.id in available }
+                        }
+                        val loaded = st.copy(
+                            item = d.item,
+                            children = children,
+                            episodes = d.episodes,
+                            similar = d.similar,
+                            isLoading = false,
+                            error = d.seasonError?.userMessage(),
+                        ).withUserData(changes)
+                        val kept = st.selectedSeasonId?.takeIf { id -> loaded.seasons.any { it.id == id } }
+                        loaded.copy(selectedSeasonId = kept ?: loaded.nextUp?.seasonId ?: loaded.seasons.firstOrNull()?.id)
                     }
                     loadSelectedSeason()
                 }

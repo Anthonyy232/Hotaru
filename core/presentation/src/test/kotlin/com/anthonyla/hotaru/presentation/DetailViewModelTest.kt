@@ -34,28 +34,121 @@ import kotlin.time.Duration.Companion.seconds
 @OptIn(ExperimentalCoroutinesApi::class)
 class DetailViewModelTest {
     @Test
-    fun `switching seasons cancels a pending artwork retry`() = runTest {
+    fun `a failed episode listing offers retry and recovers the queue`() = runTest {
         val h = ApplicationHarness(backgroundScope)
+        h.fake.episodeListingFailing = true
+        h.signedIn()
+        val vm = detailViewModel(h, Fixtures.signalLost.id)
+        runCurrent()
+        assertEquals("Can't reach the server: fake episodes.", vm.state.value.error)
+        assertFalse(vm.state.value.isLoading)
+
+        h.fake.episodeListingFailing = false
+        vm.onIntent(DetailIntent.Retry)
+        runCurrent()
+        assertNull(vm.state.value.error)
+        assertEquals(Fixtures.episodes, vm.state.value.listedEpisodes)
+    }
+
+    @Test
+    fun `an empty series loads without an error`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val series = Fixtures.signalLost.copy(id = ItemId("empty"))
+        h.fake.items[series.id] = series
+        h.signedIn()
+        val vm = detailViewModel(h, series.id)
+        runCurrent()
+        assertEquals(series, vm.state.value.item)
+        assertNull(vm.state.value.error)
+        assertFalse(vm.state.value.canPlay)
+    }
+
+    @Test
+    fun `missing season tabs leave the queue playable and retry restores the tabs`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val episode = h.addSecondSeason()
+        h.fake.seasonsFailing = true
+        h.signedIn()
+        val vm = detailViewModel(h, Fixtures.signalLost.id)
+        runCurrent()
+        assertTrue(vm.state.value.canPlay)
+        assertEquals(Fixtures.episodes, vm.state.value.listedEpisodes)
+        assertEquals("Can't reach the server: fake seasons.", vm.state.value.error)
+
+        h.fake.seasonsFailing = false
+        vm.onIntent(DetailIntent.Retry)
+        runCurrent()
+        assertNull(vm.state.value.error)
+        val second = vm.state.value.seasons.last()
+        vm.onIntent(DetailIntent.SelectSeason(second.id))
+        runCurrent()
+        assertEquals(episode, vm.state.value.listedEpisodes.single())
+
+        h.fake.seasonsFailing = true
+        vm.onIntent(DetailIntent.Retry)
+        runCurrent()
+        assertEquals(second, vm.state.value.seasons.last())
+        assertEquals(episode, vm.state.value.listedEpisodes.single())
+        assertEquals("Can't reach the server: fake seasons.", vm.state.value.error)
+
+        h.fake.items.remove(episode.id)
+        vm.onIntent(DetailIntent.Retry)
+        runCurrent()
+        assertEquals(Fixtures.episodes, vm.state.value.listedEpisodes)
+        assertEquals(listOf(Fixtures.season1), vm.state.value.seasons)
+    }
+
+    @Test
+    fun `a failed index refresh keeps the selected season and watch changes through automatic retries`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val episode = h.addSecondSeason()
+        h.signedIn()
+        val vm = detailViewModel(h, Fixtures.signalLost.id)
+        runCurrent()
+        vm.onIntent(DetailIntent.SelectSeason(requireNotNull(episode.seasonId)))
+        runCurrent()
+        h.fake.episodeListingFailing = true
+        h.socketReconnects()
+        runCurrent()
+        assertNull(vm.state.value.error)
+        h.setPlayed(episode.id, true)
+        advanceTimeBy(8.seconds); runCurrent()
+
+        assertEquals("Can't reach the server: fake episodes.", vm.state.value.error)
+        assertTrue(vm.state.value.listedEpisodes.single().isPlayed)
+        assertEquals(4, vm.state.value.episodes.size)
+        assertEquals(2, vm.state.value.seasons.size)
+    }
+
+    private fun ApplicationHarness.addSecondSeason(): Episode {
         val series = Fixtures.signalLost.copy(seasonCount = 2, episodeCount = 99)
         val season = Season(ItemId("s2"), "Season 2")
         val episode = Fixtures.episodes.last().copy(id = ItemId("s2e1"), seasonId = season.id, parentIndexNumber = 2)
-        h.fake.items[series.id] = series
-        h.fake.items[season.id] = season
-        h.fake.parents[season.id] = series.id
-        h.fake.items[episode.id] = episode
+        fake.items[series.id] = series
+        fake.items[season.id] = season
+        fake.parents[season.id] = series.id
+        fake.items[episode.id] = episode
+        return episode
+    }
+
+    @Test
+    fun `switching seasons cancels a pending artwork retry`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val episode = h.addSecondSeason()
+        val seasonId = requireNotNull(episode.seasonId)
         h.fake.seasonDetailsFailing = true
         h.signedIn()
         runCurrent()
         h.fake.events.emit(ServerEvent.Connection(isConnected = true))
         runCurrent()
-        val vm = detailViewModel(h, series.id)
+        val vm = detailViewModel(h, Fixtures.signalLost.id)
         runCurrent()
         h.fake.seasonDetailsFailing = false
-        vm.onIntent(DetailIntent.SelectSeason(season.id))
+        vm.onIntent(DetailIntent.SelectSeason(seasonId))
         advanceTimeBy(8.seconds); runCurrent()
 
         assertEquals(episode.images, vm.state.value.listedEpisodes.single().images)
-        assertEquals(listOf(EpisodeListing.Index, EpisodeListing.SeasonDetails(Fixtures.season1.id), EpisodeListing.SeasonDetails(season.id)), h.fake.episodeRequests)
+        assertEquals(listOf(EpisodeListing.Index, EpisodeListing.SeasonDetails(Fixtures.season1.id), EpisodeListing.SeasonDetails(seasonId)), h.fake.episodeRequests)
     }
 
     @Test
