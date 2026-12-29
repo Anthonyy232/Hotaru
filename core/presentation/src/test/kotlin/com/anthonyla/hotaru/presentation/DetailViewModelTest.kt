@@ -99,6 +99,9 @@ class DetailViewModelTest {
         val play = assertIs<ScreenEffect.Play>(effects.single())
         assertEquals(Fixtures.episodes[1].id, play.item.id)
         assertEquals(Fixtures.episodes.map { it.id }, play.queue.map { it.id })
+
+        vm.onIntent(DetailIntent.PlayEpisode(state.listedEpisodes.last()))
+        assertEquals(ScreenEffect.Play(Fixtures.episodes.last(), queue = Fixtures.episodes), effects.last())
     }
 
     @Test
@@ -272,7 +275,8 @@ class DetailViewModelTest {
         val playlist = GenericItem(ItemId("mix"), ItemKind.Playlist, "Mix", isFolder = true)
         val first = Fixtures.auroraDrift
         val last = Fixtures.neonTide
-        val entries = listOf(first, Fixtures.signalLost, first, last)
+        val middle = Fixtures.glassOrbit3D
+        val entries = listOf(first, Fixtures.signalLost, middle, first, last)
         h.fake.items[playlist.id] = playlist
         h.fake.deliverPage = { _, _ -> Page(entries, entries.size) }
         h.signedIn()
@@ -281,11 +285,17 @@ class DetailViewModelTest {
         runCurrent()
         assertEquals(entries, vm.state.value.childCards)
         vm.onIntent(DetailIntent.OpenChild(entries[0], 0))
-        vm.onIntent(DetailIntent.OpenChild(entries[2], 2))
+        vm.onIntent(DetailIntent.OpenChild(entries[3], 3))
         assertEquals(
-            listOf(ScreenEffect.Play(first, queue = listOf(first, first, last)), ScreenEffect.Play(first, queue = listOf(first, last))),
+            listOf(ScreenEffect.Play(first, queue = listOf(first, middle, first, last)), ScreenEffect.Play(first, queue = listOf(first, last))),
             effects,
         )
+
+        shell(h).handle(effects.last())
+        runCurrent()
+        h.playback.next()
+        runCurrent()
+        assertEquals(last.id, h.playback.current.value?.plan?.item?.id)
     }
 
     @Test

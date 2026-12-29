@@ -150,10 +150,10 @@ class PlaySession(
         hasStarted = true
         gateway.reportStart(report(player.currentPosition, paused = ready is PlayerState.Paused)).logFailure(logger, TAG, "report start")
         while (true) {
-            val running = player.state.value.isRunning
-            withTimeoutOrNull(if (running) PLAYING_INTERVAL else PAUSED_INTERVAL) { player.state.first { it.isRunning != running } }
+            val running = player.state.value.isPlayingForReports
+            withTimeoutOrNull(if (running) PLAYING_INTERVAL else PAUSED_INTERVAL) { player.state.first { it.isPlayingForReports != running } }
             val state = player.state.first { it !is PlayerState.Ended }
-            val pausedNow = !state.isRunning
+            val pausedNow = !state.isPlayingForReports
             gateway.reportProgress(report(player.currentPosition, paused = pausedNow)).logFailure(logger, TAG, "report progress")
             if (pausedNow && plan.isHls) {
                 gateway.ping(plan.playSessionId).logFailure(logger, TAG, "ping")
@@ -161,7 +161,7 @@ class PlaySession(
         }
     }
 
-    private val PlayerState.isRunning get() = this is PlayerState.Playing || this is PlayerState.Buffering
+    private val PlayerState.isPlayingForReports get() = this is PlayerState.Playing || this is PlayerState.Buffering
 
     private suspend fun segmentLoop() {
         val segments = gateway.segments(plan.item.id).getOrNull().orEmpty()

@@ -72,7 +72,8 @@ sealed interface DetailIntent {
     data object PlayFromStart : DetailIntent
     data object ToggleFavorite : DetailIntent
     data object TogglePlayed : DetailIntent
-    data class OpenChild(val item: MediaItem, val index: Int = 0) : DetailIntent
+    data class PlayEpisode(val episode: Episode) : DetailIntent
+    data class OpenChild(val item: MediaItem, val rawIndex: Int) : DetailIntent
     data class SelectSeason(val seasonId: ItemId) : DetailIntent
     data class OpenSimilar(val item: MediaItem) : DetailIntent
     data object Retry : DetailIntent
@@ -150,7 +151,8 @@ class DetailViewModel(
             DetailIntent.PlayFromStart -> current.playTarget?.let { play(it, fromStart = true) }
             DetailIntent.ToggleFavorite -> item?.let { i -> val favorite = !current.isFavorite; changeUserData { setFavorite(i.id, favorite) } }
             DetailIntent.TogglePlayed -> item?.let { i -> val played = !current.isPlayed; changeUserData { setPlayed(i.id, played) } }
-            is DetailIntent.OpenChild -> if (intent.item.isPlayable) play(intent.item, fromStart = false, childIndex = intent.index) else emit(ScreenEffect.OpenItem(intent.item.id))
+            is DetailIntent.PlayEpisode -> play(intent.episode, fromStart = false)
+            is DetailIntent.OpenChild -> if (intent.item.isPlayable) play(intent.item, fromStart = false, childIndex = intent.rawIndex) else emit(ScreenEffect.OpenItem(intent.item.id))
             is DetailIntent.SelectSeason -> {
                 if (current.selectedSeasonId == intent.seasonId && seasonLoad?.isActive == true) return
                 update { it.copy(selectedSeasonId = intent.seasonId) }

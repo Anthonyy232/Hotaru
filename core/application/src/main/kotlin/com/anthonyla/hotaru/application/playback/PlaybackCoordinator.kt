@@ -236,7 +236,7 @@ class PlaybackCoordinator @Inject constructor(
     private fun viewerWatching(isWatching: Boolean) {
         val player = _current.value?.player
         if (!isWatching) {
-            if (player?.isRunning == true) {
+            if (player?.shouldPauseWhenAway == true) {
                 player.pause()
                 isHeldAway = true
             }
@@ -248,7 +248,7 @@ class PlaybackCoordinator @Inject constructor(
         }
     }
 
-    private val MediaPlayer.isRunning
+    private val MediaPlayer.shouldPauseWhenAway
         get() = state.value.let { it is PlayerState.Playing || it is PlayerState.Buffering || it is PlayerState.Loading }
 
     fun pause() {
@@ -303,18 +303,18 @@ class PlaybackCoordinator @Inject constructor(
 
     suspend fun replay(): Outcome<Unit> = mutex.withLock {
         val session = _current.value ?: return@withLock Unit.success()
-        restart(session, session.selection.value ?: session.plan.selection, startAt = Ticks.ZERO)
+        restart(session, startAt = Ticks.ZERO)
     }
 
     suspend fun retry(): Outcome<Unit> = mutex.withLock {
         val session = _current.value ?: return@withLock Unit.success()
         isHeldAway = false
-        restart(session, session.selection.value ?: session.plan.selection)
+        restart(session)
     }
 
     private suspend fun restart(
         session: PlaySession,
-        selection: TrackSelection,
+        selection: TrackSelection = session.selection.value ?: session.plan.selection,
         startAt: Ticks? = null,
         isFlat: Boolean = session.plan.isFlat,
     ): Outcome<Unit> = whileStarting {
@@ -413,11 +413,10 @@ class PlaybackCoordinator @Inject constructor(
     suspend fun setImmersive(immersive: Boolean): Outcome<Unit> = mutex.withLock {
         val session = _current.value ?: return@withLock Unit.success()
         val plan = session.plan
-        val selection = session.selection.value ?: plan.selection
         when {
-            immersive && plan.isFlatForced -> restart(session, selection, isFlat = false).onSuccess { stage.setImmersive(true) }
+            immersive && plan.isFlatForced -> restart(session, isFlat = false).onSuccess { stage.setImmersive(true) }
             immersive || !plan.needsImmersive -> stage.setImmersive(immersive).success()
-            plan.canPlayInWindow -> restart(session, selection, isFlat = true).onSuccess { stage.setImmersive(false) }.onFailure { close() }
+            plan.canPlayInWindow -> restart(session, isFlat = true).onSuccess { stage.setImmersive(false) }.onFailure { close() }
             else -> close().success()
         }
     }

@@ -317,9 +317,11 @@ class PlaybackTest {
         assertEquals(41.minutes.ticks, flat.plan.startAt)
         assertEquals(false, h.stage.state.value.playing?.isImmersive)
 
+        flat.listTracks(); runCurrent()
         h.playback.selectAudio(2).getOrThrow()
         h.playback.retry().getOrThrow()
         assertTrue(h.players.last.plan.isFlat)
+        assertEquals(2, h.players.last.plan.audioStreamIndex)
     }
 
     @Test
@@ -638,6 +640,21 @@ class PlaybackTest {
         h.playback.selectAudio(2).getOrThrow()
         assertEquals("a0", player.selectedAudio)
         assertEquals(TrackSelection(1, null), session.selection.value)
+    }
+
+    @Test
+    fun `retry before direct play lists tracks keeps the requested streams`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.play(PlaybackRequest(Fixtures.auroraDrift, audioStreamIndex = 2, subtitles = SubtitleChoice.Stream(3)))
+
+        val first = h.players.last
+        h.playback.retry().getOrThrow()
+        assertTrue(first.isReleased)
+        h.players.last.listTracks()
+        runCurrent()
+        assertEquals("a1", h.players.last.selectedAudio)
+        assertEquals("s1", h.players.last.selectedSubtitle)
     }
 
     @Test

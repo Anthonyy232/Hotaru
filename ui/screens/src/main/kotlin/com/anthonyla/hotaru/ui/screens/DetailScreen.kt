@@ -85,7 +85,7 @@ internal fun DetailScreen(vm: DetailViewModel, onBack: () -> Unit) {
             if (state.seasons.isNotEmpty()) {
                 item(key = "seasons") { SeasonTabs(state.seasons, state.selectedSeasonId) { vm.onIntent(DetailIntent.SelectSeason(it.id)) } }
             }
-            items(state.listedEpisodes, key = { it.id.value }) { episode -> EpisodeRow(episode) { vm.onIntent(DetailIntent.OpenChild(episode)) } }
+            items(state.listedEpisodes, key = { it.id.value }) { episode -> EpisodeRow(episode) { vm.onIntent(DetailIntent.PlayEpisode(episode)) } }
             if (state.childCards.isNotEmpty()) item(key = "children") {
                 MediaRow(
                     "Contents", state.childCards,
