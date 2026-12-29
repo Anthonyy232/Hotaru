@@ -17,6 +17,7 @@ import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
@@ -96,10 +97,20 @@ class LibraryViewViewModel(
         }
         launch {
             userDataEvents.changes.collect { changes ->
-                val items = current.items
+                val state = current
+                val items = state.items
                 var updated: MutableList<MediaItem>? = null
                 for ((id, data) in changes) {
-                    val index = positions[id.value] ?: continue
+                    val index = positions[id.value]
+                    if (state.isFavoritesOnly || state.isUnplayedOnly) {
+                        val matches = (!state.isFavoritesOnly || data.isFavorite) && (!state.isUnplayedOnly || !data.isPlayed)
+                        val membershipChanged = if (index == null) matches || state.isLoading || state.isLoadingMore else !matches
+                        if (membershipChanged) {
+                            firstPage.invalidate()
+                            return@collect
+                        }
+                    }
+                    if (index == null) continue
                     val item = items[index]
                     if (item.userData == data) continue
                     if (updated == null) updated = items.toMutableList()
@@ -141,7 +152,9 @@ class LibraryViewViewModel(
         val startIndex = current.nextIndex ?: return
         nextPage.launch {
             update { it.copy(nextPageError = null) }
-            when (val r = page(startIndex)) {
+            val r = page(startIndex)
+            ensureActive()
+            when (r) {
                 is Outcome.Success -> append(r.value, startIndex)
                 is Outcome.Failure -> update { it.copy(nextPageError = r.error.userMessage()) }
             }

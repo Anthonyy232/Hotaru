@@ -96,11 +96,17 @@ class DetailViewModel(
 
     private val unloadedSeasons = mutableSetOf<ItemId>()
     private var seasonLoad: Job? = null
+    private var changesDuringLoad: MutableMap<ItemId, UserData>? = null
 
     private val detail = loader(
         connectivity,
-        onStart = { isSilent -> if (!isSilent) update { it.copy(isLoading = true, error = null) } },
+        onStart = { isSilent ->
+            changesDuringLoad = mutableMapOf()
+            if (!isSilent) update { it.copy(isLoading = true, error = null) }
+        },
         onResult = { r ->
+            val changes = changesDuringLoad.orEmpty()
+            changesDuringLoad = null
             when (r) {
                 is Outcome.Success -> {
                     val d = r.value
@@ -108,6 +114,7 @@ class DetailViewModel(
                     unloadedSeasons += d.unloadedSeasons
                     update { st ->
                         val loaded = st.copy(item = d.item, children = d.children, episodes = d.episodes, similar = d.similar, isLoading = false, error = null)
+                            .withUserData(changes)
                         val kept = st.selectedSeasonId?.takeIf { id -> d.children.any { it.id == id } }
                         loaded.copy(selectedSeasonId = kept ?: loaded.nextUp?.seasonId ?: d.children.firstOrNull { it is Season }?.id)
                     }
@@ -122,17 +129,19 @@ class DetailViewModel(
         detail.load()
         launch {
             userDataEvents.changes.collect { changes ->
-                update { st ->
-                    st.copy(
-                        item = st.item?.withUserData(changes),
-                        children = st.children.withUserData(changes),
-                        episodes = st.episodes.withUserData(changes),
-                        similar = st.similar.withUserData(changes),
-                    )
-                }
+                changesDuringLoad?.putAll(changes)
+                update { it.withUserData(changes) }
             }
         }
     }
+
+    private fun DetailState.withUserData(changes: Map<ItemId, UserData>): DetailState =
+        if (changes.isEmpty()) this else copy(
+            item = item?.withUserData(changes),
+            children = children.withUserData(changes),
+            episodes = episodes.withUserData(changes),
+            similar = similar.withUserData(changes),
+        )
 
     override fun onIntent(intent: DetailIntent) {
         val item = current.item

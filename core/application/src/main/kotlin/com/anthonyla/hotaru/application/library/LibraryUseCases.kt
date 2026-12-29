@@ -9,6 +9,7 @@ import com.anthonyla.hotaru.application.onSuccess
 import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.ports.EpisodeListing
 import com.anthonyla.hotaru.application.ports.ItemQuery
+import com.anthonyla.hotaru.application.ports.LibraryGateway
 import com.anthonyla.hotaru.application.ports.LibrarySort
 import com.anthonyla.hotaru.application.ports.Page
 import com.anthonyla.hotaru.application.session.ActiveSession
@@ -50,7 +51,7 @@ private const val HOME_ROW_LIMIT = 20
 private const val LATEST_ROW_LIMIT = 16
 private const val SIMILAR_LIMIT = 12
 private const val SEARCH_LIMIT = 40
-private const val FOLDER_CHILDREN_LIMIT = 500
+private const val FOLDER_PAGE_SIZE = 500
 private const val PAGE_SIZE = 60
 private const val FULL_SERIES_LIMIT = 60
 private const val MIN_SEARCH_LENGTH = 2
@@ -172,6 +173,20 @@ class LoadItemDetail @Inject constructor(private val sessions: SessionManager, p
     private fun Series.listing(): EpisodeListing =
         if ((seasonCount ?: 0) > 1 && (episodeCount ?: 0) > FULL_SERIES_LIMIT) EpisodeListing.Index else EpisodeListing.Full
 
+    private suspend fun LibraryGateway.folderChildren(id: ItemId): Outcome<List<MediaItem>> {
+        val children = mutableListOf<MediaItem>()
+        while (true) {
+            val query = ItemQuery(parentId = id, isRecursive = false, startIndex = children.size, limit = FOLDER_PAGE_SIZE)
+            val page = when (val result = items(query)) {
+                is Outcome.Success -> result.value
+                is Outcome.Failure -> return result
+            }
+            children += page.items
+            if (children.size >= page.totalCount) return children.success()
+            if (page.items.isEmpty()) return AppError.Network("Incomplete folder contents").failure()
+        }
+    }
+
     suspend fun seasonDetails(seriesId: ItemId, seasonId: ItemId): Outcome<List<Episode>> =
         sessions.withSession { it.connection.library.episodes(seriesId, EpisodeListing.SeasonDetails(seasonId)) }
 
@@ -179,13 +194,6 @@ class LoadItemDetail @Inject constructor(private val sessions: SessionManager, p
         fullItem(active, id).flatMap { item ->
             val library = active.connection.library
             coroutineScope {
-                val children = async {
-                    when {
-                        !item.isFolder -> emptyList()
-                        item is Series -> library.seasons(item.id).getOrNull().orEmpty()
-                        else -> library.items(ItemQuery(parentId = item.id, isRecursive = false, limit = FOLDER_CHILDREN_LIMIT)).getOrNull()?.items.orEmpty()
-                    }
-                }
                 val listing = (item as? Series)?.listing()
                 val episodes = async {
                     if (listing == null) emptyList() else library.episodes(item.id, listing).getOrNull().orEmpty()
@@ -193,10 +201,18 @@ class LoadItemDetail @Inject constructor(private val sessions: SessionManager, p
                 val similar = async {
                     if (item.kind == ItemKind.Movie || item.kind == ItemKind.Series) library.similar(item.id, SIMILAR_LIMIT).getOrNull().orEmpty() else emptyList()
                 }
+                val children = when {
+                    !item.isFolder -> emptyList()
+                    item is Series -> library.seasons(item.id).getOrNull().orEmpty()
+                    else -> when (val result = library.folderChildren(item.id)) {
+                        is Outcome.Success -> result.value
+                        is Outcome.Failure -> return@coroutineScope result
+                    }
+                }
                 val queue = episodes.await()
                 ItemDetail(
                     item = item,
-                    children = children.await(),
+                    children = children,
                     episodes = queue,
                     similar = similar.await(),
                     unloadedSeasons = if (listing == EpisodeListing.Index) queue.mapNotNullTo(mutableSetOf()) { it.seasonId } else emptySet(),

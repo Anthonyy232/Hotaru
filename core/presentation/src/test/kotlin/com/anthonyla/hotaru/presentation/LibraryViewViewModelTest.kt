@@ -1,11 +1,14 @@
 package com.anthonyla.hotaru.presentation
 
+import com.anthonyla.hotaru.application.library.BrowseView
 import com.anthonyla.hotaru.application.ports.LibrarySort
 import com.anthonyla.hotaru.application.ports.ServerEvent
 import com.anthonyla.hotaru.domain.ItemId
 import com.anthonyla.hotaru.domain.Movie
 import com.anthonyla.hotaru.domain.UserData
+import com.anthonyla.hotaru.presentation.library.DetailIntent
 import com.anthonyla.hotaru.presentation.library.LibraryViewIntent
+import com.anthonyla.hotaru.presentation.library.LibraryViewViewModel
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -19,6 +22,53 @@ import kotlin.test.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LibraryViewViewModelTest {
+    @Test
+    fun `removing the first favorite keeps the last match across the page boundary`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val favorites = (1..61).map { n ->
+            Movie(ItemId("lantern-$n"), "Lantern ${100 + n}", userData = UserData(isFavorite = true))
+        }
+        h.fake.items += favorites.associateBy { it.id }
+        h.fake.parents += favorites.associate { it.id to Fixtures.moviesView.id }
+        h.signedIn()
+        val stack = BackStack(backgroundScope, Route.View(Fixtures.moviesView))
+        val vm = LibraryViewViewModel(
+            stack.state.value.stack.last().scope, Fixtures.moviesView, BrowseView(h.sessions), h.settings, h.userDataEvents, h.connectivity,
+        )
+        runCurrent()
+        vm.onIntent(LibraryViewIntent.ToggleFavorites)
+        runCurrent()
+        assertTrue(vm.state.value.items.size in 1 until favorites.size)
+
+        val first = vm.state.value.items.first().id
+        stack.push(Route.Item(first))
+        val detail = detailViewModel(h, first, stack.state.value.stack.last().scope)
+        runCurrent()
+        detail.onIntent(DetailIntent.ToggleFavorite)
+        runCurrent()
+        stack.pop()
+        runCurrent()
+        scrollToEnd(vm)
+        assertEquals(favorites.drop(1), vm.state.value.items)
+    }
+
+    @Test
+    fun `unplayed titles leave and rejoin the filtered grid in name order`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val vm = libraryViewViewModel(h, Fixtures.moviesView)
+        runCurrent()
+        vm.onIntent(LibraryViewIntent.ToggleUnplayed)
+        runCurrent()
+        h.setPlayed(Fixtures.auroraDrift.id, true)
+        runCurrent()
+        assertEquals(listOf(Fixtures.glassOrbit3D.id), vm.state.value.items.map { it.id })
+
+        h.setPlayed(Fixtures.auroraDrift.id, false)
+        runCurrent()
+        assertEquals(listOf(Fixtures.auroraDrift.id, Fixtures.glassOrbit3D.id), vm.state.value.items.map { it.id })
+    }
+
     @Test
     fun `a mixed batch updates the reloaded library without changing old snapshots`() = runTest {
         val h = ApplicationHarness(backgroundScope)

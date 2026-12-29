@@ -204,6 +204,68 @@ class DetailViewModelTest {
     }
 
     @Test
+    fun `a watch change during folder loading survives in contents and the queue`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val folder = GenericItem(ItemId("trails"), ItemKind.Folder, "Trails", isFolder = true)
+        val video = GenericItem(ItemId("ridge"), ItemKind.Video, "Ridge")
+        h.fake.items += listOf(folder, video).associateBy { it.id }
+        h.fake.parents[video.id] = folder.id
+        h.signedIn()
+        h.fake.itemDelay = 1.seconds
+        val vm = detailViewModel(h, folder.id)
+        val effects = effectsOf(vm)
+        runCurrent()
+        h.fake.events.emit(ServerEvent.UserDataChanged(mapOf(video.id to UserData(isPlayed = true))))
+        advanceTimeBy(1.seconds); runCurrent()
+
+        assertTrue(vm.state.value.childCards.single().isPlayed)
+        vm.onIntent(DetailIntent.Play)
+        assertTrue(assertIs<ScreenEffect.Play>(effects.single()).queue.single().isPlayed)
+    }
+
+    @Test
+    fun `a cached folder with unavailable contents offers retry instead of appearing empty`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val folder = GenericItem(ItemId("parks"), ItemKind.Folder, "Parks", isFolder = true)
+        h.fake.items[folder.id] = folder
+        h.signedIn()
+        h.loadItemDetail(folder.id)
+        h.fake.isOffline = true
+        val vm = detailViewModel(h, folder.id)
+        runCurrent()
+        assertEquals(OFFLINE_MESSAGE, vm.state.value.error)
+
+        h.fake.isOffline = false
+        vm.onIntent(DetailIntent.Retry)
+        runCurrent()
+        assertNull(vm.state.value.error)
+        assertEquals(folder, vm.state.value.item)
+    }
+
+    @Test
+    fun `a folder lists and queues videos across the first 500 in server order`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val folder = GenericItem(ItemId("tours"), ItemKind.Folder, "Tours", isFolder = true)
+        val videos = (1001..1501).map { GenericItem(ItemId("tour-$it"), ItemKind.Video, "Tour $it") }
+        h.fake.items[folder.id] = folder
+        h.fake.items += videos.reversed().associateBy { it.id }
+        h.fake.parents += videos.associate { it.id to folder.id }
+        h.signedIn()
+        val vm = detailViewModel(h, folder.id)
+        val effects = effectsOf(vm)
+        runCurrent()
+
+        val cards = vm.state.value.childCards
+        assertEquals(videos, cards)
+        vm.onIntent(DetailIntent.OpenChild(cards[499]))
+        vm.onIntent(DetailIntent.OpenChild(cards.last()))
+        assertEquals(
+            listOf(ScreenEffect.Play(videos[499], queue = videos), ScreenEffect.Play(videos.last(), queue = videos)),
+            effects,
+        )
+    }
+
+    @Test
     fun `a collection plays and queues its videos, skipping folders, and opens a folder`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val box = GenericItem(ItemId("box"), ItemKind.BoxSet, "Box", isFolder = true)
