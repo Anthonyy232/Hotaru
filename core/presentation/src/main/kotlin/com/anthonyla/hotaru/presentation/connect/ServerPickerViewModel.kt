@@ -15,6 +15,7 @@ import com.anthonyla.hotaru.domain.Server
 import com.anthonyla.hotaru.presentation.ScreenEffect
 import com.anthonyla.hotaru.presentation.addServerMessage
 import com.anthonyla.hotaru.presentation.ViewModel
+import com.anthonyla.hotaru.presentation.userMessage
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
@@ -104,6 +105,10 @@ class ServerPickerViewModel(
     }
 
     private fun opened(opened: Opened) {
-        if (opened is Opened.NeedsSignIn) emit(ScreenEffect.SignIn(opened.server))
+        when (opened) {
+            is Opened.NeedsSignIn -> emit(ScreenEffect.SignIn(opened.server))
+            is Opened.Failed -> update { it.copy(error = opened.error.userMessage()) }
+            is Opened.SignedIn -> Unit
+        }
     }
 }

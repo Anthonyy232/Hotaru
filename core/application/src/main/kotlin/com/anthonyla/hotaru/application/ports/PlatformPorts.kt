@@ -22,9 +22,11 @@ interface ServerStore {
     suspend fun remove(id: ServerId)
 }
 
+data class StoredAccount(val account: Account, val lastUsed: Instant)
+
 interface AccountStore {
     fun observeAll(): Flow<List<Account>>
-    suspend fun get(serverId: ServerId, userId: UserId): Account?
+    suspend fun get(serverId: ServerId, userId: UserId): StoredAccount?
     suspend fun upsert(account: Account, lastUsed: Instant)
     suspend fun remove(serverId: ServerId, userId: UserId)
     suspend fun lastUsed(): Account?

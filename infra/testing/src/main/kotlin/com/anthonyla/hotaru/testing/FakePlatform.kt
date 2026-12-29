@@ -13,6 +13,7 @@ import com.anthonyla.hotaru.application.ports.SecureStore
 import com.anthonyla.hotaru.application.ports.ServerStore
 import com.anthonyla.hotaru.application.ports.Settings
 import com.anthonyla.hotaru.application.ports.SettingsStore
+import com.anthonyla.hotaru.application.ports.StoredAccount
 import com.anthonyla.hotaru.application.ports.VideoRenderTarget
 import com.anthonyla.hotaru.domain.Account
 import com.anthonyla.hotaru.domain.AudioCodec
@@ -56,12 +57,12 @@ class InMemoryServerStore : ServerStore {
 }
 
 class InMemoryAccountStore : AccountStore {
-    private val state = MutableStateFlow<Map<Pair<ServerId, UserId>, Pair<Account, Instant>>>(emptyMap())
-    override fun observeAll(): Flow<List<Account>> = state.map { it.values.sortedByDescending { (_, used) -> used }.map { (account, _) -> account } }
-    override suspend fun get(serverId: ServerId, userId: UserId): Account? = state.value[serverId to userId]?.first
-    override suspend fun upsert(account: Account, lastUsed: Instant) { state.update { it + ((account.serverId to account.userId) to (account to lastUsed)) } }
+    private val state = MutableStateFlow<Map<Pair<ServerId, UserId>, StoredAccount>>(emptyMap())
+    override fun observeAll(): Flow<List<Account>> = state.map { it.values.sortedByDescending { it.lastUsed }.map { it.account } }
+    override suspend fun get(serverId: ServerId, userId: UserId): StoredAccount? = state.value[serverId to userId]
+    override suspend fun upsert(account: Account, lastUsed: Instant) { state.update { it + ((account.serverId to account.userId) to StoredAccount(account, lastUsed)) } }
     override suspend fun remove(serverId: ServerId, userId: UserId) { state.update { it - (serverId to userId) } }
-    override suspend fun lastUsed(): Account? = state.value.values.maxByOrNull { (_, used) -> used }?.first
+    override suspend fun lastUsed(): Account? = state.value.values.maxByOrNull { it.lastUsed }?.account
     val size: Int get() = state.value.size
 }
 
@@ -78,8 +79,12 @@ class InMemorySettingsStore : SettingsStore {
 
 class InMemorySecureStore : SecureStore {
     val map = mutableMapOf<String, String>()
+    var afterWrite: suspend () -> Unit = {}
     override suspend fun read(key: String): String? = map[key]
-    override suspend fun write(key: String, value: String) { map[key] = value }
+    override suspend fun write(key: String, value: String) {
+        map[key] = value
+        afterWrite()
+    }
     override suspend fun delete(key: String) { map.remove(key) }
 }
 

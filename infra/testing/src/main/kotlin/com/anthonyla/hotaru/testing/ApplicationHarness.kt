@@ -48,13 +48,13 @@ class ApplicationHarness(scope: CoroutineScope) {
 
     val sessions = SessionManager(connections, servers, accounts, settings, secure, cache, clock, NoopLogger)
     val userDataEvents = UserDataEvents(cache, sessions)
-    val signIn = SignInWithPassword(sessions, connections)
-    val quickConnect = SignInWithQuickConnect(sessions, connections)
-    val restoreSession = RestoreSession(sessions, servers, accounts, clock)
+    private val probe = ServerProbe(connections)
+    val signIn = SignInWithPassword(sessions)
+    val quickConnect = SignInWithQuickConnect(sessions, probe)
+    val restoreSession = RestoreSession(sessions, servers, accounts, scope)
     var discovered: List<DiscoveredServer> = emptyList()
     var discoveries = 0
     val discovery = NetworkDiscovery { discoveries++; discovered.asFlow() }
-    private val probe = ServerProbe(connections)
     val openServer = OpenServer(probe, discovery, servers, accounts, restoreSession, clock)
     val addServer = AddServer(connections, probe, servers, openServer, clock)
     val connectivity = Connectivity()

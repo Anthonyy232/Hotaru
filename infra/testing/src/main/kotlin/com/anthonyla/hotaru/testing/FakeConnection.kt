@@ -59,13 +59,15 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 class FakeServer {
-    val id = ServerId("fake-server")
+    var id = ServerId("fake-server")
     val name = "Fake Jellyfin"
     var version = ServerVersion(12, 2, 0)
     val items: MutableMap<ItemId, MediaItem> = Fixtures.all.associateBy { it.id }.toMutableMap()
     val parents: MutableMap<ItemId, ItemId> = Fixtures.parents.toMutableMap()
     val users = listOf(PublicUser(UserId("user-quest"), "Quest", avatarUrl = null), PublicUser(UserId("user-guest"), "Guest", avatarUrl = null))
     val passwords = mapOf("Quest" to "quest", "Guest" to "guest")
+    var beforeQuickConnectResponse: suspend () -> Unit = {}
+    var beforeCurrentUserResponse: suspend () -> Unit = {}
     var quickConnectState: Outcome<QuickConnectState> = QuickConnectState.Pending.success()
     val validTokens = mutableSetOf<String>()
     val reports = mutableListOf<Pair<String, PlaybackReport>>()
@@ -124,12 +126,14 @@ private const val MAX_RESUME_FRACTION = 0.9
 
 class FakeServerConnectionFactory : ServerConnectionFactory {
     val server = FakeServer()
+    val authenticatedAddresses = mutableListOf<String>()
     var candidates: (String) -> List<String> = { listOf(it) }
 
     override fun addressCandidates(input: String): List<String> = candidates(input)
 
     override fun publicServer(baseUrl: String): PublicServer = FakePublicServer(server, baseUrl)
-    override fun connect(baseUrl: String, session: Session): ServerConnection = FakeServerConnection(server, baseUrl, session)
+    override fun connect(baseUrl: String, session: Session): ServerConnection =
+        FakeServerConnection(server, baseUrl, session).also { authenticatedAddresses += baseUrl }
 }
 
 private class FakeError(val error: AppError) : Exception()
@@ -164,7 +168,8 @@ private class FakePublicServer(private val fake: FakeServer, private val baseUrl
     override suspend fun quickConnectEnabled(): Outcome<Boolean> = fake.call { true }
     override suspend fun quickConnectInitiate(): Outcome<QuickConnectCode> = fake.call { QuickConnectCode("secret-1", "123456") }
     override suspend fun quickConnectState(secret: String): Outcome<QuickConnectState> = fake.call { fake.quickConnectState }.flatMap { it }
-    override suspend fun authenticateWithQuickConnect(secret: String): Outcome<Session> = fake.call { session(fake.users.first()) }
+    override suspend fun authenticateWithQuickConnect(secret: String): Outcome<Session> =
+        fake.call { session(fake.users.first()) }.also { fake.beforeQuickConnectResponse() }
 }
 
 private class FakeServerConnection(
@@ -181,7 +186,7 @@ private class FakeServerConnection(
     override val account: AccountGateway = object : AccountGateway {
         override suspend fun currentUser(): Outcome<Account> {
             yield()
-            return authed { session.account }
+            return authed { session.account }.also { fake.beforeCurrentUserResponse() }
         }
         override suspend fun logout(): Outcome<Unit> {
             yield()

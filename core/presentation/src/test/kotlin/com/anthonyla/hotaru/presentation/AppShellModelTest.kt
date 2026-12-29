@@ -51,19 +51,33 @@ class AppShellModelTest {
     }
 
     @Test
-    fun `signing in loads the libraries for the tab bar, or once the server is back`() = runTest {
+    fun `offline startup reconnects and reloads Home and the tab bar without another request`() = runTest {
         val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.signOut(forgetAccount = false)
+        h.fake.isOffline = true
         val shell = shell(h)
         shell.start()
-        h.signedIn()
-        h.fake.isOffline = true
         runCurrent()
         assertEquals(listOf<Route>(Route.Home), shell.backStack.state.value.stack.map { it.route })
+        val home = homeViewModel(h)
+        runCurrent()
+        assertEquals(OFFLINE_MESSAGE, home.state.value.error)
         assertEquals(emptyList(), shell.state.value.views)
+        assertEquals(0, h.fake.events.subscriptionCount.value)
+        advanceTimeBy(10.seconds)
+
         h.fake.isOffline = false
+        advanceTimeBy(30.seconds)
+        runCurrent()
+        assertEquals(1, h.fake.events.subscriptionCount.value)
         h.fake.events.emit(ServerEvent.Connection(isConnected = true))
         runCurrent()
+
+        assertTrue(h.connectivity.isOnline.value)
         assertEquals(Fixtures.views, shell.state.value.views)
+        assertNull(home.state.value.error)
+        assertEquals(Fixtures.auroraDrift.id, home.state.value.hero?.item?.id)
     }
 
     @Test

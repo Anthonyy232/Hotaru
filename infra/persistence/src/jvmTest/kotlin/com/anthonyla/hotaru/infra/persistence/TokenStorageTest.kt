@@ -49,7 +49,7 @@ class TokenStorageTest {
             val reopened = open()
             try {
                 val accounts = RoomAccountStore(reopened.accounts())
-                val restore = RestoreSession(sessions(reopened), RoomServerStore(reopened.servers()), accounts, clock)
+                val restore = RestoreSession(sessions(reopened), RoomServerStore(reopened.servers()), accounts, backgroundScope)
                 assertEquals(session.account, accounts.lastUsed())
                 val restored = restore(server.id, session.account.userId).getOrThrow()
                 assertEquals(server, restored.server)

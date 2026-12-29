@@ -4,6 +4,7 @@ import com.anthonyla.hotaru.application.ports.AccountStore
 import com.anthonyla.hotaru.application.ports.ServerStore
 import com.anthonyla.hotaru.application.ports.Settings
 import com.anthonyla.hotaru.application.ports.SettingsStore
+import com.anthonyla.hotaru.application.ports.StoredAccount
 import com.anthonyla.hotaru.domain.Account
 import com.anthonyla.hotaru.domain.Server
 import com.anthonyla.hotaru.domain.ServerId
@@ -39,7 +40,9 @@ class RoomServerStore(private val dao: ServerDao) : ServerStore {
 @ContributesBinding(AppScope::class)
 class RoomAccountStore(private val dao: AccountDao) : AccountStore {
     override fun observeAll(): Flow<List<Account>> = dao.observeAll().map { it.map(::toDomain) }
-    override suspend fun get(serverId: ServerId, userId: UserId): Account? = dao.get(serverId.value, userId.value)?.let(::toDomain)
+    override suspend fun get(serverId: ServerId, userId: UserId): StoredAccount? = dao.get(serverId.value, userId.value)?.let {
+        StoredAccount(toDomain(it), Instant.fromEpochMilliseconds(it.lastUsedEpochMs))
+    }
     override suspend fun upsert(account: Account, lastUsed: Instant) = dao.upsert(
         AccountEntity(account.serverId.value, account.userId.value, account.name, lastUsed.toEpochMilliseconds()),
     )

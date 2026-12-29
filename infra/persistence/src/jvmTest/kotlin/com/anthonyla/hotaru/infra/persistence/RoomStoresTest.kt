@@ -4,6 +4,7 @@ import androidx.room3.Room
 import com.anthonyla.hotaru.application.ports.AudioMode
 import com.anthonyla.hotaru.application.ports.LibrarySort
 import com.anthonyla.hotaru.application.ports.Settings
+import com.anthonyla.hotaru.application.ports.StoredAccount
 import com.anthonyla.hotaru.domain.Account
 import com.anthonyla.hotaru.domain.Server
 import com.anthonyla.hotaru.domain.ServerId
@@ -39,7 +40,7 @@ class RoomStoresTest {
 
         assertEquals(renamed, accounts.lastUsed())
         assertEquals(listOf(renamed, newer), accounts.observeAll().first())
-        assertEquals(renamed, accounts.get(older.serverId, older.userId))
+        assertEquals(StoredAccount(renamed, now + 2.minutes), accounts.get(older.serverId, older.userId))
 
         accounts.remove(renamed.serverId, renamed.userId)
         assertEquals(newer, accounts.lastUsed())

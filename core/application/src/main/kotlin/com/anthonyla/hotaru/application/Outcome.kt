@@ -10,6 +10,7 @@ sealed interface AppError {
     data object QuickConnectExpired : AppError
     data object Forbidden : AppError
     data object NotFound : AppError
+    data object ServerChanged : AppError
     data object NotJellyfin : AppError
     data object UntrustedCertificate : AppError
     data class ServerIncompatible(val found: ServerVersion) : AppError

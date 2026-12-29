@@ -27,6 +27,7 @@ sealed interface Opened {
         override val server: Server get() = session.server
     }
 
+    data class Failed(override val server: Server, val error: AppError) : Opened
     data class NeedsSignIn(override val server: Server) : Opened
 }
 
@@ -80,36 +81,39 @@ class OpenServer @Inject constructor(
     private val restore: RestoreSession,
     private val clock: Clock,
 ) {
-    suspend operator fun invoke(server: Server, hint: String? = null): Opened = open(server, hint, searchesNetwork = true)
-
     suspend fun lastUsed(): Opened? {
         val account = accounts.lastUsed() ?: return null
-        return servers.get(account.serverId)?.let { open(it, hint = null, searchesNetwork = false) }
+        return servers.get(account.serverId)?.let { open(it) }
     }
 
-    private suspend fun open(server: Server, hint: String?, searchesNetwork: Boolean): Opened {
-        val located = locate(server, hint, searchesNetwork)
-        val account = accounts.observeAll().first().firstOrNull { it.serverId == located.id } ?: return Opened.NeedsSignIn(located)
-        return when (val restored = restore(located.id, account.userId)) {
-            is Outcome.Success -> Opened.SignedIn(restored.value)
-            is Outcome.Failure -> Opened.NeedsSignIn(located)
+    private suspend fun open(server: Server, answer: suspend () -> Probe = { probe(server.baseUrl) }): Opened {
+        val account = accounts.observeAll().first().firstOrNull { it.serverId == server.id }
+        if (account != null) {
+            when (val restored = restore(server.id, account.userId)) {
+                is Outcome.Success -> return Opened.SignedIn(restored.value)
+                is Outcome.Failure -> if (restored.error != AppError.Unauthorized) return Opened.Failed(server, restored.error)
+            }
         }
+        val error = answer().errorFor(server.id)
+        return if (error == null) Opened.NeedsSignIn(server) else Opened.Failed(server, error)
     }
 
-    private suspend fun locate(server: Server, hint: String?, searchesNetwork: Boolean): Server = coroutineScope {
+    suspend operator fun invoke(server: Server, hint: String? = null): Opened = coroutineScope {
         val atSaved = async { probe(server.baseUrl) }
-        val elsewhere = (hint ?: if (searchesNetwork) discovered(server.id) else null)?.trimEnd('/')?.takeIf { it != server.baseUrl }
+        val elsewhere = (hint ?: discovered(server.id))?.trimEnd('/')?.takeIf { it != server.baseUrl }
         if (elsewhere == null) {
-            atSaved.cancel()
-            return@coroutineScope server
+            return@coroutineScope open(server) { atSaved.await() }.also { atSaved.cancel() }
         }
         val saved = atSaved.await()
-        when {
-            saved.isServer(server.id) -> server
-            server.baseUrl.isHttps && !elsewhere.isHttps && !saved.answersAsAnotherThan(server.id) -> server
-            !probe(elsewhere).isServer(server.id) -> server
-            else -> server.copy(baseUrl = elsewhere, lastSeen = clock.now()).also { servers.upsert(it) }
+        val downgrade = server.baseUrl.isHttps && !elsewhere.isHttps
+        if (saved.isServer(server.id) || (downgrade && !saved.answersAsAnotherThan(server.id))) {
+            return@coroutineScope open(server) { saved }
         }
+        val alternate = probe(elsewhere)
+        if (!alternate.isServer(server.id)) return@coroutineScope open(server) { saved }
+        val moved = server.copy(baseUrl = elsewhere, lastSeen = clock.now())
+        servers.upsert(moved)
+        open(moved) { alternate }
     }
 
     private suspend fun discovered(id: ServerId): String? = discovery.discover().firstOrNull { it.id == id.value }?.address

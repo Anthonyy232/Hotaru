@@ -2,16 +2,19 @@ package com.anthonyla.hotaru.application.session
 
 import com.anthonyla.hotaru.application.AppError
 import com.anthonyla.hotaru.application.failure
+import com.anthonyla.hotaru.application.flatMap
 import com.anthonyla.hotaru.application.library.ItemCache
 import com.anthonyla.hotaru.application.logFailure
 import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.ports.AccountStore
 import com.anthonyla.hotaru.application.ports.Logger
+import com.anthonyla.hotaru.application.ports.PublicServer
 import com.anthonyla.hotaru.application.ports.SecureStore
 import com.anthonyla.hotaru.application.ports.ServerConnection
 import com.anthonyla.hotaru.application.ports.ServerConnectionFactory
 import com.anthonyla.hotaru.application.ports.ServerStore
 import com.anthonyla.hotaru.application.ports.SettingsStore
+import com.anthonyla.hotaru.application.servers.ServerProbe
 import com.anthonyla.hotaru.application.success
 import com.anthonyla.hotaru.domain.Account
 import com.anthonyla.hotaru.domain.Server
@@ -20,7 +23,10 @@ import com.anthonyla.hotaru.domain.Session
 import com.anthonyla.hotaru.domain.UserId
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,15 +41,19 @@ private fun tokenKey(serverId: ServerId, userId: UserId) = "v1:token:${serverId.
 class ActiveSession internal constructor(
     val server: Server,
     val account: Account,
-    connection: ServerConnection,
+    initial: ServerConnection?,
+    connect: suspend (ActiveSession) -> Outcome<ServerConnection>,
     onUnauthorized: suspend (ActiveSession) -> Unit,
 ) {
-    val connection: ServerConnection = SessionConnection(connection) { onUnauthorized(this) }
+    private val transport = SessionConnection(initial, { connect(this) }) { onUnauthorized(this) }
+    val connection: ServerConnection get() = transport
+    internal val isConnected: Boolean get() = transport.isConnected
 }
 
 sealed interface SessionEvent {
     data class SignedIn(val session: ActiveSession) : SessionEvent
     data class SignedOut(val server: Server, val isAccountForgotten: Boolean) : SessionEvent
+    data class ServerChanged(val server: Server) : SessionEvent
     data class Unauthorized(val server: Server) : SessionEvent
 }
 
@@ -58,6 +68,7 @@ class SessionManager @Inject constructor(
     private val clock: Clock,
     private val logger: Logger,
 ) {
+    private val probe = ServerProbe(connections)
     private val mutex = Mutex()
     private val _active = MutableStateFlow<ActiveSession?>(null)
     val active: StateFlow<ActiveSession?> = _active.asStateFlow()
@@ -70,25 +81,68 @@ class SessionManager @Inject constructor(
         return block(session)
     }
 
+    internal suspend fun authenticate(server: Server, exchange: suspend (PublicServer) -> Outcome<Session>): Outcome<ActiveSession> =
+        probe.verified(server).flatMap { endpoint ->
+            currentCoroutineContext().ensureActive()
+            exchange(endpoint)
+        }.flatMap { session ->
+            if (session.account.serverId != server.id) AppError.ServerChanged.failure() else activate(server, session).success()
+        }
+
     suspend fun activate(server: Server, session: Session): ActiveSession = mutex.withLock {
+        settings.load()
+        val userId = session.account.userId
+        val key = tokenKey(server.id, userId)
+        val previousToken = secureStore.read(key)
+        val previousAccount = accounts.get(server.id, userId)
+        currentCoroutineContext().ensureActive()
         val now = clock.now()
         servers.upsert(server.copy(lastSeen = now))
-        accounts.upsert(session.account, now)
-        secureStore.write(tokenKey(server.id, session.account.userId), session.accessToken)
-        signIn(server, session).also { logger.info(TAG) { "signed in on ${server.name}" } }
+        try {
+            accounts.upsert(session.account, now)
+            secureStore.write(key, session.accessToken)
+            signIn(server, session, restoring = false)
+        } catch (cancelled: CancellationException) {
+            withContext(NonCancellable) {
+                if (previousToken == null) secureStore.delete(key) else secureStore.write(key, previousToken)
+                if (previousAccount == null) accounts.remove(server.id, userId)
+                else accounts.upsert(previousAccount.account, previousAccount.lastUsed)
+            }
+            throw cancelled
+        }.also { logger.info(TAG) { "signed in on ${server.name}" } }
     }
 
     suspend fun restore(server: Server, account: Account): Outcome<ActiveSession> = mutex.withLock {
         val token = secureStore.read(tokenKey(server.id, account.userId)) ?: return AppError.Unauthorized.failure()
-        signIn(server, Session(account, token)).success()
+        settings.load()
+        signIn(server, Session(account, token), restoring = true).success()
     }
 
-    private suspend fun signIn(server: Server, session: Session): ActiveSession {
-        settings.load()
-        val active = ActiveSession(server, session.account, connections.connect(server.baseUrl, session), ::onUnauthorized)
+    private suspend fun signIn(server: Server, session: Session, restoring: Boolean): ActiveSession {
+        currentCoroutineContext().ensureActive()
+        val initial = if (restoring) null else connections.connect(server.baseUrl, session)
+        val active = ActiveSession(server, session.account, initial, { owner -> verifiedConnection(owner, session) }, ::onUnauthorized)
         _active.value = active
         _events.value = SessionEvent.SignedIn(active)
         return active
+    }
+
+    private suspend fun verifiedConnection(owner: ActiveSession, session: Session): Outcome<ServerConnection> {
+        val server = owner.server
+        val error = probe(server.baseUrl).errorFor(server.id)
+        return mutex.withLock {
+            if (_active.value !== owner) return AppError.Unauthorized.failure()
+            if (error == AppError.ServerChanged) {
+                _active.value = null
+                _events.value = SessionEvent.ServerChanged(server)
+            }
+            if (error != null) return error.failure()
+            connections.connect(server.baseUrl, session).success()
+        }
+    }
+
+    internal suspend fun recordUse(owner: ActiveSession, account: Account) = mutex.withLock {
+        if (_active.value === owner) accounts.upsert(account, clock.now())
     }
 
     suspend fun signOut(session: ActiveSession, forgetAccount: Boolean): Unit = withContext(NonCancellable) {
@@ -125,6 +179,7 @@ class SessionManager @Inject constructor(
     }
 
     private suspend fun revoke(server: Server, forgotten: List<Session>) {
+        if (forgotten.isEmpty() || !probe(server.baseUrl).isServer(server.id)) return
         forgotten.forEach { connections.connect(server.baseUrl, it).account.logout().logFailure(logger, TAG, "logout") }
     }
 

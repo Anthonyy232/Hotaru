@@ -3,6 +3,7 @@ package com.anthonyla.hotaru.presentation
 import com.anthonyla.hotaru.application.AppError
 import com.anthonyla.hotaru.application.ports.DiscoveredServer
 import com.anthonyla.hotaru.application.ports.NetworkDiscovery
+import com.anthonyla.hotaru.domain.ServerId
 import com.anthonyla.hotaru.presentation.connect.ServerPickerIntent
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -121,6 +122,28 @@ class ServerPickerViewModelTest {
         vm.onIntent(ServerPickerIntent.Pick(server))
         runCurrent()
         assertNull(h.sessions.active.value)
+        assertEquals(listOf<ScreenEffect>(ScreenEffect.SignIn(server)), effects)
+    }
+
+    @Test
+    fun `a forgotten account leaves a saved server that must match before sign-in`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.signedIn()
+        h.signOut(forgetAccount = true)
+        h.fake.id = ServerId("replacement")
+        val vm = serverPickerViewModel(h)
+        val effects = effectsOf(vm)
+
+        vm.onIntent(ServerPickerIntent.Pick(server))
+        runCurrent()
+        assertTrue(effects.isEmpty())
+        assertEquals(AppError.ServerChanged.userMessage(), vm.state.value.error)
+        assertEquals(server, vm.state.value.servers.single())
+
+        h.fake.id = server.id
+        vm.onIntent(ServerPickerIntent.Pick(server))
+        runCurrent()
+        assertNull(vm.state.value.error)
         assertEquals(listOf<ScreenEffect>(ScreenEffect.SignIn(server)), effects)
     }
 

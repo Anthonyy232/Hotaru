@@ -77,6 +77,7 @@ fun AppError.userMessage(): String = when (this) {
     AppError.QuickConnectExpired -> "The Quick Connect code expired. Use Quick Connect again for a new code."
     AppError.Forbidden -> "You don't have access to this."
     AppError.NotFound -> "That item is no longer on the server."
+    AppError.ServerChanged -> "A different server answered at this address. Check the saved server address and try again."
     AppError.NotJellyfin -> "That address isn't a Jellyfin server."
     AppError.UntrustedCertificate -> "The headset doesn't trust the server's certificate."
     is AppError.ServerIncompatible -> "This server is too old: Jellyfin ${ServerVersion.MINIMUM_SUPPORTED} or newer is needed (found $found)."

@@ -1,5 +1,6 @@
 package com.anthonyla.hotaru.presentation
 
+import com.anthonyla.hotaru.application.AppError
 import com.anthonyla.hotaru.application.library.LibraryViews
 import com.anthonyla.hotaru.application.playback.PlaybackCoordinator
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
@@ -68,6 +69,10 @@ class AppShellModel @Inject constructor(
                     is SessionEvent.SignedOut -> {
                         backStack.replaceAll(Route.ServerPicker)
                         if (!event.isAccountForgotten) handle(ScreenEffect.SignIn(event.server))
+                    }
+                    is SessionEvent.ServerChanged -> {
+                        backStack.replaceAll(Route.ServerPicker)
+                        notice(event.server.name, AppError.ServerChanged.userMessage())
                     }
                     is SessionEvent.Unauthorized -> {
                         backStack.replaceAll(Route.ServerPicker)
