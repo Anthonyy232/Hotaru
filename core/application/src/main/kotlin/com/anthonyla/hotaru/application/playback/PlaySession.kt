@@ -152,8 +152,7 @@ class PlaySession(
         while (true) {
             val running = player.state.value.isRunning
             withTimeoutOrNull(if (running) PLAYING_INTERVAL else PAUSED_INTERVAL) { player.state.first { it.isRunning != running } }
-            val state = player.state.value
-            if (state is PlayerState.Ended) break
+            val state = player.state.first { it !is PlayerState.Ended }
             val pausedNow = !state.isRunning
             gateway.reportProgress(report(player.currentPosition, paused = pausedNow)).logFailure(logger, TAG, "report progress")
             if (pausedNow && plan.isHls) {

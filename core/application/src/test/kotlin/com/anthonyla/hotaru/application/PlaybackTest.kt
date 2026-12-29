@@ -909,6 +909,36 @@ class PlaybackTest {
     }
 
     @Test
+    fun `seeking back during up next resumes progress and the next end gets a fresh countdown`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        val (episode, next) = Fixtures.episodes
+        h.play(PlaybackRequest(episode))
+        val player = h.players.last
+        runCurrent()
+        player.seekTo(assertNotNull(episode.runtime))
+        player.state.value = PlayerState.Ended
+        advanceTimeBy(4.seconds); runCurrent()
+        assertEquals(UpNext.Countdown(next, 6.seconds), h.playback.upNext.value)
+
+        h.fake.events.emit(ServerEvent.Playstate(PlaystateCommand.Seek, 12.minutes.ticks))
+        runCurrent()
+        player.state.value = PlayerState.Playing
+        runCurrent()
+        assertNull(h.playback.upNext.value)
+        player.advance(3.seconds)
+        advanceTimeBy(12.seconds); runCurrent()
+        assertEquals(episode.id, h.playback.current.value?.plan?.item?.id)
+        val progress = h.fake.reports.last { it.first == "progress" }.second
+        assertEquals((12.minutes + 3.seconds).ticks, progress.position)
+        assertFalse(progress.isPaused)
+
+        player.state.value = PlayerState.Ended
+        runCurrent()
+        assertEquals(UpNext.Countdown(next, 10.seconds), h.playback.upNext.value)
+    }
+
+    @Test
     fun `the up next countdown runs only while the headset is on`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()

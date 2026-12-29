@@ -36,6 +36,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -222,8 +223,12 @@ class PlaybackCoordinator @Inject constructor(
         _current.value = session
         isHeldAway = play && startPause == PauseReason.Away
         endWatch = scope.launch {
-            player.state.first { it is PlayerState.Ended }
-            jobs.launch { autoplayAfter(session) }
+            while (true) {
+                player.state.first { it is PlayerState.Ended }
+                val autoplay = jobs.launch { autoplayAfter(session) }
+                player.state.first { it !is PlayerState.Ended }
+                autoplay.cancelAndJoin()
+            }
         }
         return session.success()
     }
@@ -310,21 +315,22 @@ class PlaybackCoordinator @Inject constructor(
     private suspend fun restart(
         session: PlaySession,
         selection: TrackSelection,
-        startAt: Ticks = session.player.currentPosition,
+        startAt: Ticks? = null,
         isFlat: Boolean = session.plan.isFlat,
     ): Outcome<Unit> = whileStarting {
         val plan = session.plan
         val request = PlaybackRequest(
             item = plan.item,
-            startAt = startAt,
+            startAt = startAt ?: session.player.currentPosition,
             audioStreamIndex = selection.audio,
             subtitles = selection.subtitle?.let(SubtitleChoice::Stream) ?: SubtitleChoice.Off,
             choice = ViewingChoice(isFlat = isFlat),
         )
-        prepare(session.owner, request).flatMap {
+        prepare(session.owner, request).flatMap { prepared ->
+            val position = startAt ?: session.player.currentPosition
             val play = session.player.state.value !is PlayerState.Paused || isHeldAway
             stopCurrent()
-            startPlan(it, session.owner, play)
+            startPlan(prepared.copy(startAt = position), session.owner, play)
         }.map { }
     }
 
@@ -338,17 +344,21 @@ class PlaybackCoordinator @Inject constructor(
     }
 
     private suspend fun autoplayAfter(ended: PlaySession) {
+        fun stillEnded() = _current.value === ended && ended.player.state.value is PlayerState.Ended
+
         val next = mutex.withLock {
-            if (_current.value !== ended) return
+            if (!stillEnded()) return
             if (!settings.settings.value.isAutoplayEnabled) return closeUnlessImmersive()
-            when (val following = whileStarting { queue.peek(ended) }) {
+            val following = whileStarting { queue.peek(ended) }
+            if (!stillEnded()) return
+            when (following) {
                 is Outcome.Failure -> { close(); _failures.tryEmit(PlayFailure(StartCause.Next, following.error)); return }
                 is Outcome.Success -> following.value ?: return closeUnlessImmersive()
             }
         }
         val isWanted = upNextChosen(next)
-        if (!isWanted) return mutex.withLock { if (_current.value === ended) closeUnlessImmersive() }
-        runStart(StartCause.Next) { if (_current.value === ended) playNext(ended, next) }
+        if (!isWanted) return mutex.withLock { if (stillEnded()) closeUnlessImmersive() }
+        runStart(StartCause.Next) { if (stillEnded()) playNext(ended, next) }
     }
 
     private suspend fun upNextChosen(next: MediaItem): Boolean {

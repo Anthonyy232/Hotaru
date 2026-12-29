@@ -30,6 +30,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.Test
@@ -478,6 +479,34 @@ class PlayerViewModelTest {
             assertEquals("+0.25 s", state.subtitleDelayText)
             assertEquals("4.0 m", state.screenWidthText)
         }
+    }
+
+    @Test
+    fun `a seek while a server track change loads survives success or refusal`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.fake.supportsDirectPlay = false
+        val vm = playerViewModel(h)
+        h.play(PlaybackRequest(Fixtures.neonTide, startAt = 10.minutes.ticks))
+        runCurrent()
+        h.fake.playbackInfoDelay = 1.seconds
+        vm.onIntent(PlayerIntent.SelectAudio(2))
+        runCurrent()
+        vm.onIntent(PlayerIntent.SeekBy(20.minutes))
+        advanceTimeBy(1.seconds); runCurrent()
+
+        assertEquals(2, h.players.last.plan.audioStreamIndex)
+        assertEquals(30.minutes.ticks, h.players.last.currentPosition)
+
+        h.fake.playbackInfo = { PlaybackInfoResult.Refused(PlaybackRefusal.NoCompatibleStream) }
+        vm.onIntent(PlayerIntent.SelectAudio(1))
+        runCurrent()
+        vm.onIntent(PlayerIntent.SeekBy((-5).minutes))
+        advanceTimeBy(1.seconds); runCurrent()
+
+        assertNotNull(vm.state.value.error)
+        assertEquals(2, h.players.last.plan.audioStreamIndex)
+        assertEquals(25.minutes.ticks, h.players.last.currentPosition)
     }
 
     @Test
