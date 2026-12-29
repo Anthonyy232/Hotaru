@@ -20,6 +20,7 @@ import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 
 data class ServerPickerState(
     val servers: List<Server> = emptyList(),
@@ -32,6 +33,8 @@ data class ServerPickerState(
 ) {
     val canConnect: Boolean get() = address.isNotBlank()
     val unsaved: List<DiscoveredServer> get() = discovered.filter { found -> servers.none { it.id.value == found.id } }
+
+    fun discoveredAddress(server: Server): String? = discovered.firstOrNull { it.id == server.id.value }?.address
 
     fun lastAccountFor(server: Server): Account? = accounts.firstOrNull { it.serverId == server.id }
 }
@@ -83,12 +86,12 @@ class ServerPickerViewModel(
             is ServerPickerIntent.ConnectDiscovered -> connect(intent.server.address)
             is ServerPickerIntent.Pick -> pick(intent.server)
             is ServerPickerIntent.Remove -> launch { sessions.removeServer(intent.server) }
-            ServerPickerIntent.Discover -> discover()
+            ServerPickerIntent.Discover -> discover(clear = true)
         }
     }
 
-    private fun discover() = discovering.launch {
-        update { it.copy(discovered = emptyList()) }
+    private fun discover(clear: Boolean = false) = discovering.launch {
+        if (clear) update { it.copy(discovered = emptyList()) }
         discovery.discover().collect { found ->
             update { it.copy(discovered = (it.discovered + found).distinctBy(DiscoveredServer::id)) }
         }
@@ -101,7 +104,10 @@ class ServerPickerViewModel(
 
     private fun pick(server: Server) = connecting.launch {
         update { it.copy(error = null) }
-        opened(open(server, hint = current.discovered.firstOrNull { it.id == server.id.value }?.address))
+        opened(open(server) {
+            if (current.discoveredAddress(server) == null) discover()
+            state.first { !it.isDiscovering || it.discoveredAddress(server) != null }.discoveredAddress(server)
+        })
     }
 
     private fun opened(opened: Opened) {

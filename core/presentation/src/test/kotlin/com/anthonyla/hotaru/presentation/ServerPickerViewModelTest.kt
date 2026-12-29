@@ -6,8 +6,10 @@ import com.anthonyla.hotaru.application.ports.NetworkDiscovery
 import com.anthonyla.hotaru.domain.ServerId
 import com.anthonyla.hotaru.presentation.connect.ServerPickerIntent
 import com.anthonyla.hotaru.testing.ApplicationHarness
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.asFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -182,20 +184,87 @@ class ServerPickerViewModelTest {
     }
 
     @Test
-    fun `picking a saved server before discovery found it still finds it at its new address`() = runTest {
+    fun `a working saved server opens while the picker keeps discovering others`() = runTest {
         val h = ApplicationHarness(backgroundScope)
-        val server = h.signedIn()
-        h.signOut(forgetAccount = false)
-        h.fake.probeError = { if (it == server.baseUrl) AppError.Network("no route to host") else null }
-        h.discovered = listOf(DiscoveredServer(server.id.value, server.name, "http://fake-moved:8096"))
-        val vm = serverPickerViewModel(h)
+        val server = h.server()
+        val release = CompletableDeferred<Unit>()
+        val other = DiscoveredServer("den", "Den", "http://10.0.0.2:8096")
+        val vm = serverPickerViewModel(h, NetworkDiscovery { flow { release.await(); emit(other) } })
         val effects = effectsOf(vm)
         runCurrent()
 
         vm.onIntent(ServerPickerIntent.Pick(server))
         runCurrent()
+        assertEquals(listOf<ScreenEffect>(ScreenEffect.SignIn(server)), effects)
+        assertFalse(vm.state.value.isBusy)
+        release.complete(Unit)
+        runCurrent()
+        assertEquals(listOf(other), vm.state.value.unsaved)
+    }
+
+    @Test
+    fun `cancelling a pick ignores a later address from the running scan`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.server()
+        val release = CompletableDeferred<Unit>()
+        h.fake.probeError = { if (it == server.baseUrl) AppError.Network("offline") else null }
+        val moved = DiscoveredServer(server.id.value, server.name, "http://fake-moved:8096")
+        val vm = serverPickerViewModel(h, NetworkDiscovery { flow { release.await(); emit(moved) } })
+        val effects = effectsOf(vm)
+        vm.onIntent(ServerPickerIntent.Pick(server))
+        runCurrent()
+        assertTrue(vm.state.value.isBusy)
+        vm.onIntent(ServerPickerIntent.CancelConnect)
+        release.complete(Unit)
+        runCurrent()
+        assertTrue(effects.isEmpty())
+        assertEquals(listOf(server), vm.state.value.servers)
+        assertNull(vm.state.value.error)
+    }
+
+    @Test
+    fun `picking a saved server before discovery found it still finds it at its new address`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.signedIn()
+        h.signOut(forgetAccount = false)
+        h.fake.probeError = { if (it == server.baseUrl) AppError.Network("no route to host") else null }
+        val moved = DiscoveredServer(server.id.value, server.name, "http://fake-moved:8096")
+        val release = CompletableDeferred<Unit>()
+        var scans = 0
+        val vm = serverPickerViewModel(h, NetworkDiscovery { flow { scans++; release.await(); emit(moved) } })
+        val effects = effectsOf(vm)
+        runCurrent()
+
+        vm.onIntent(ServerPickerIntent.Pick(server))
+        runCurrent()
+        release.complete(Unit)
+        runCurrent()
+        assertEquals(1, scans)
         assertEquals("http://fake-moved:8096", h.sessions.active.value?.server?.baseUrl)
         assertTrue(effects.isEmpty())
+    }
+
+    @Test
+    fun `looking up a missing saved server keeps earlier discoveries until an explicit rescan`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.server()
+        val den = DiscoveredServer("den", "Den", "http://10.0.0.2:8096")
+        val moved = DiscoveredServer(server.id.value, server.name, "http://fake-moved:8096")
+        var answers = listOf(den)
+        val vm = serverPickerViewModel(h, NetworkDiscovery { answers.asFlow() })
+        val effects = effectsOf(vm)
+        runCurrent()
+
+        answers = listOf(moved)
+        h.fake.probeError = { if (it == server.baseUrl) AppError.Network("offline") else null }
+        vm.onIntent(ServerPickerIntent.Pick(server))
+        runCurrent()
+        assertEquals(moved.address, (effects.single() as ScreenEffect.SignIn).server.baseUrl)
+        assertEquals(listOf(den), vm.state.value.unsaved)
+
+        vm.onIntent(ServerPickerIntent.Discover)
+        runCurrent()
+        assertTrue(vm.state.value.unsaved.isEmpty())
     }
 
     @Test

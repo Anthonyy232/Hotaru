@@ -5,19 +5,18 @@ import com.anthonyla.hotaru.application.auth.RestoreSession
 import com.anthonyla.hotaru.application.failure
 import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.ports.AccountStore
-import com.anthonyla.hotaru.application.ports.NetworkDiscovery
 import com.anthonyla.hotaru.application.ports.ServerConnectionFactory
 import com.anthonyla.hotaru.application.ports.ServerStore
 import com.anthonyla.hotaru.application.session.ActiveSession
 import com.anthonyla.hotaru.application.success
+import com.anthonyla.hotaru.domain.Account
 import com.anthonyla.hotaru.domain.Server
-import com.anthonyla.hotaru.domain.ServerId
 import com.anthonyla.hotaru.domain.ServerInfo
 import jakarta.inject.Inject
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.selects.select
 import kotlin.time.Clock
 
 sealed interface Opened {
@@ -45,7 +44,7 @@ class AddServer @Inject constructor(
             is Outcome.Success -> found.value
             is Outcome.Failure -> return found
         }
-        servers.get(info.id)?.let { return open(it, hint = address).success() }
+        servers.get(info.id)?.let { return open(it) { address }.success() }
         val added = Server(id = info.id, name = info.name, baseUrl = address, lastSeen = clock.now())
         servers.upsert(added)
         return Opened.NeedsSignIn(added).success()
@@ -75,7 +74,6 @@ class AddServer @Inject constructor(
 
 class OpenServer @Inject constructor(
     private val probe: ServerProbe,
-    private val discovery: NetworkDiscovery,
     private val servers: ServerStore,
     private val accounts: AccountStore,
     private val restore: RestoreSession,
@@ -83,11 +81,11 @@ class OpenServer @Inject constructor(
 ) {
     suspend fun lastUsed(): Opened? {
         val account = accounts.lastUsed() ?: return null
-        return servers.get(account.serverId)?.let { open(it) }
+        return servers.get(account.serverId)?.let { open(it, account) }
     }
 
-    private suspend fun open(server: Server, answer: suspend () -> Probe = { probe(server.baseUrl) }): Opened {
-        val account = accounts.observeAll().first().firstOrNull { it.serverId == server.id }
+    private suspend fun open(server: Server, lastUsed: Account? = null, answer: suspend () -> Probe = { probe(server.baseUrl) }): Opened {
+        val account = lastUsed ?: accounts.observeAll().first().firstOrNull { it.serverId == server.id }
         if (account != null) {
             when (val restored = restore(server.id, account.userId)) {
                 is Outcome.Success -> return Opened.SignedIn(restored.value)
@@ -98,9 +96,19 @@ class OpenServer @Inject constructor(
         return if (error == null) Opened.NeedsSignIn(server) else Opened.Failed(server, error)
     }
 
-    suspend operator fun invoke(server: Server, hint: String? = null): Opened = coroutineScope {
+    suspend operator fun invoke(server: Server, findAddress: suspend () -> String?): Opened = coroutineScope {
         val atSaved = async { probe(server.baseUrl) }
-        val elsewhere = (hint ?: discovered(server.id))?.trimEnd('/')?.takeIf { it != server.baseUrl }
+        val nearby = async { findAddress() }
+        val address = select<String?> {
+            nearby.onAwait { it }
+            atSaved.onAwait { saved ->
+                if (saved.isServer(server.id)) {
+                    nearby.cancel()
+                    null
+                } else nearby.await()
+            }
+        }
+        val elsewhere = address?.trimEnd('/')?.takeIf { it != server.baseUrl }
         if (elsewhere == null) {
             return@coroutineScope open(server) { atSaved.await() }.also { atSaved.cancel() }
         }
@@ -115,8 +123,6 @@ class OpenServer @Inject constructor(
         servers.upsert(moved)
         open(moved) { alternate }
     }
-
-    private suspend fun discovered(id: ServerId): String? = discovery.discover().firstOrNull { it.id == id.value }?.address
 
     private val String.isHttps: Boolean get() = startsWith("https://", ignoreCase = true)
 }

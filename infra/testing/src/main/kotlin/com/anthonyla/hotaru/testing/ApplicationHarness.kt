@@ -12,8 +12,6 @@ import com.anthonyla.hotaru.application.playback.PlaySession
 import com.anthonyla.hotaru.application.playback.PlaybackCoordinator
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.playback.PreparePlayback
-import com.anthonyla.hotaru.application.ports.DiscoveredServer
-import com.anthonyla.hotaru.application.ports.NetworkDiscovery
 import com.anthonyla.hotaru.application.realtime.RealtimeCoordinator
 import com.anthonyla.hotaru.application.servers.AddServer
 import com.anthonyla.hotaru.application.servers.OpenServer
@@ -30,7 +28,6 @@ import com.anthonyla.hotaru.application.userdata.UserDataEvents
 import com.anthonyla.hotaru.domain.MediaItem
 import com.anthonyla.hotaru.domain.Server
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.asFlow
 
 class ApplicationHarness(scope: CoroutineScope) {
     val connections = FakeServerConnectionFactory()
@@ -52,10 +49,7 @@ class ApplicationHarness(scope: CoroutineScope) {
     val signIn = SignInWithPassword(sessions)
     val quickConnect = SignInWithQuickConnect(sessions, probe)
     val restoreSession = RestoreSession(sessions, servers, accounts, scope)
-    var discovered: List<DiscoveredServer> = emptyList()
-    var discoveries = 0
-    val discovery = NetworkDiscovery { discoveries++; discovered.asFlow() }
-    val openServer = OpenServer(probe, discovery, servers, accounts, restoreSession, clock)
+    val openServer = OpenServer(probe, servers, accounts, restoreSession, clock)
     val addServer = AddServer(connections, probe, servers, openServer, clock)
     val connectivity = Connectivity()
     val libraryViews = LibraryViews(sessions, connectivity, scope)
