@@ -86,6 +86,9 @@ internal fun DetailScreen(vm: DetailViewModel, onBack: () -> Unit) {
             if (state.seasons.isNotEmpty()) {
                 item(key = "seasons") { SeasonTabs(state.seasons, state.selectedSeasonId) { vm.onIntent(DetailIntent.SelectSeason(it.id)) } }
             }
+            if (state.showEmptySeason) item(key = "emptySeason") {
+                Text("No episodes available for this season.", Modifier.padding(horizontal = HotaruDimens.gutter), style = SpatialTheme.typography.body1, color = HotaruColors.TextSecondary)
+            }
             items(state.listedEpisodes, key = { it.id.value }) { episode -> EpisodeRow(episode) { vm.onIntent(DetailIntent.PlayEpisode(episode)) } }
             if (state.childCards.isNotEmpty()) item(key = "children") {
                 MediaRow(

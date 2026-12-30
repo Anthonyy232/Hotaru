@@ -64,6 +64,24 @@ class DetailViewModelTest {
     }
 
     @Test
+    fun `only the selected empty season shows an empty message and the series stays playable`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val episode = h.addSecondSeason()
+        h.fake.items.remove(episode.id)
+        h.signedIn()
+        val vm = detailViewModel(h, Fixtures.signalLost.id)
+        runCurrent()
+
+        vm.onIntent(DetailIntent.SelectSeason(vm.state.value.seasons.last().id))
+        assertTrue(vm.state.value.showEmptySeason)
+        assertEquals(Fixtures.episodes[1].id, vm.state.value.playTarget?.id)
+
+        vm.onIntent(DetailIntent.SelectSeason(Fixtures.season1.id))
+        assertFalse(vm.state.value.showEmptySeason)
+        assertEquals(Fixtures.episodes, vm.state.value.listedEpisodes)
+    }
+
+    @Test
     fun `missing season tabs leave the queue playable and retry restores the tabs`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val episode = h.addSecondSeason()

@@ -41,6 +41,7 @@ data class DetailState(
     val seasons: List<Season> by lazy { if (item is Series) children.filterIsInstance<Season>() else emptyList() }
 
     val listedEpisodes: List<Episode> by lazy { episodes.filter { it.seasonId == selectedSeasonId } }
+    val showEmptySeason: Boolean get() = selectedSeasonId != null && !isLoading && error == null && listedEpisodes.isEmpty()
 
     val childCards: List<MediaItem> get() = if (item is Series) emptyList() else children
 
