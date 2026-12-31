@@ -9,19 +9,20 @@ import com.anthonyla.hotaru.domain.Account
 import com.anthonyla.hotaru.domain.Server
 import com.anthonyla.hotaru.domain.ServerId
 import com.anthonyla.hotaru.domain.UserId
-import kotlinx.coroutines.async
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
 
 class RoomStoresTest {
     private val now = Instant.fromEpochMilliseconds(1_700_000_000_000)
+
     private fun inMemory(): HotaruDatabase = openDatabase(Room.inMemoryDatabaseBuilder<HotaruDatabase>())
 
     @Test
@@ -69,18 +70,24 @@ class RoomStoresTest {
         var reads = 0
         var writes = 0
         lateinit var saved: CompletableDeferred<String>
-        val store = RoomSettingsStore(object : PreferenceDao {
-            override suspend fun get(key: String): String {
-                reads++
-                return saved.await()
-            }
+        val store =
+            RoomSettingsStore(
+                object : PreferenceDao {
+                    override suspend fun get(key: String): String {
+                        reads++
+                        return saved.await()
+                    }
 
-            override suspend fun put(entity: PreferenceEntity) { writes++ }
-        })
+                    override suspend fun put(entity: PreferenceEntity) {
+                        writes++
+                    }
+                }
+            )
         assertEquals(0, reads)
         saved = CompletableDeferred()
         val load = async(start = CoroutineStart.UNDISPATCHED) { store.load() }
-        val edit = async(start = CoroutineStart.UNDISPATCHED) { store.update { it.copy(cinemaScreenWidthMeters = 6.5f) } }
+        val edit =
+            async(start = CoroutineStart.UNDISPATCHED) { store.update { it.copy(cinemaScreenWidthMeters = 6.5f) } }
         assertEquals(0, writes)
         saved.complete("""{"isAutoplayEnabled":false}""")
         assertEquals(Settings(isAutoplayEnabled = false), load.await())
@@ -94,7 +101,8 @@ class RoomStoresTest {
     fun `settings persist across store instances for every library sort`() = runTest {
         val db = inMemory()
         for (sort in LibrarySort.entries) {
-            val expected = Settings(audioMode = AudioMode.ServerStereoAac, librarySort = sort, cinemaScreenWidthMeters = 6.5f)
+            val expected =
+                Settings(audioMode = AudioMode.ServerStereoAac, librarySort = sort, cinemaScreenWidthMeters = 6.5f)
             RoomSettingsStore(db.preferences()).update { expected }
             assertEquals(expected, RoomSettingsStore(db.preferences()).load())
         }
@@ -104,7 +112,13 @@ class RoomStoresTest {
     @Test
     fun `settings from another build keep what still fits and default the rest`() = runTest {
         val db = inMemory()
-        db.preferences().put(PreferenceEntity("settings", """{"audioMode":"Removed","isAutoplayEnabled":false,"cinemaScreenWidthMeters":6.5,"removedField":1}"""))
+        db.preferences()
+            .put(
+                PreferenceEntity(
+                    "settings",
+                    """{"audioMode":"Removed","isAutoplayEnabled":false,"cinemaScreenWidthMeters":6.5,"removedField":1}""",
+                )
+            )
 
         val settings = RoomSettingsStore(db.preferences()).load()
 
@@ -115,7 +129,8 @@ class RoomStoresTest {
     @Test
     fun `settings that cannot be read load as defaults and are replaced by the next change`() = runTest {
         val db = inMemory()
-        for (row in listOf("""{"isAutoplayEnabled":fa""", """{"isAutoplayEnabled":"yes","cinemaScreenWidthMeters":6.5}""")) {
+        for (row in
+            listOf("""{"isAutoplayEnabled":fa""", """{"isAutoplayEnabled":"yes","cinemaScreenWidthMeters":6.5}""")) {
             db.preferences().put(PreferenceEntity("settings", row))
             val store = RoomSettingsStore(db.preferences())
             assertEquals(Settings(), store.load())

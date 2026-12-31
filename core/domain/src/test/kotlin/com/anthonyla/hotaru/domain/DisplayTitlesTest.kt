@@ -7,9 +7,14 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 class DisplayTitlesTest {
-    private val ep = Episode(
-        id = ItemId("e1"), name = "Pilot", seriesName = "Signal Lost", indexNumber = 2, parentIndexNumber = 1,
-    )
+    private val ep =
+        Episode(
+            id = ItemId("e1"),
+            name = "Pilot",
+            seriesName = "Signal Lost",
+            indexNumber = 2,
+            parentIndexNumber = 1,
+        )
 
     @Test
     fun `episode code and title`() {

@@ -41,33 +41,69 @@ object DisplayTitles {
 
 private val NAME_TOKEN = Regex("""[^\p{L}\p{N}°]+""")
 private val FIELD_MARKER = Regex("""(?:vr(180|360)|(180|360)(?:vr|°)|(180|360)x180)""")
-private val LAYOUT_TOKENS = setOf("vr", "sbs", "lr", "rl", "tb", "bt", "ou", "ab", "3dh", "3dv", "mono", "stereo", "equirect", "equirectangular", "eqr")
+private val LAYOUT_TOKENS =
+    setOf(
+        "vr",
+        "sbs",
+        "lr",
+        "rl",
+        "tb",
+        "bt",
+        "ou",
+        "ab",
+        "3dh",
+        "3dv",
+        "mono",
+        "stereo",
+        "equirect",
+        "equirectangular",
+        "eqr",
+    )
 private val EQUIRECT_FRAME_ASPECTS = listOf(0.5f, 1f, 2f)
 private const val FRAME_ASPECT_TOLERANCE = 0.03f
 
 object StereoRules {
     const val DEFAULT_ASPECT = 16f / 9f
 
-    fun layoutFor(format: Video3DFormat?): StereoLayout = when (format) {
-        Video3DFormat.HalfSideBySide, Video3DFormat.FullSideBySide -> StereoLayout.SideBySide
-        Video3DFormat.HalfTopAndBottom, Video3DFormat.FullTopAndBottom -> StereoLayout.TopBottom
-        Video3DFormat.MVC, null -> StereoLayout.Mono
-    }
+    fun layoutFor(format: Video3DFormat?): StereoLayout =
+        when (format) {
+            Video3DFormat.HalfSideBySide,
+            Video3DFormat.FullSideBySide -> StereoLayout.SideBySide
+            Video3DFormat.HalfTopAndBottom,
+            Video3DFormat.FullTopAndBottom -> StereoLayout.TopBottom
+            Video3DFormat.MVC,
+            null -> StereoLayout.Mono
+        }
 
     fun perEyeAspect(format: Video3DFormat?, width: Int?, height: Int?): Float {
         if (width == null || width <= 0 || height == null || height <= 0) return DEFAULT_ASPECT
         return when (format) {
             Video3DFormat.FullSideBySide -> (width / 2f) / height
             Video3DFormat.FullTopAndBottom -> width / (height / 2f)
-            Video3DFormat.HalfSideBySide, Video3DFormat.HalfTopAndBottom, Video3DFormat.MVC, null -> width.toFloat() / height
+            Video3DFormat.HalfSideBySide,
+            Video3DFormat.HalfTopAndBottom,
+            Video3DFormat.MVC,
+            null -> width.toFloat() / height
         }
     }
 
     fun projectionFor(name: String, frameWidth: Int?, frameHeight: Int?): Projection {
         val tokens = name.lowercase().split(NAME_TOKEN)
-        tokens.firstNotNullOfOrNull { FIELD_MARKER.matchEntire(it)?.groupValues?.drop(1)?.firstOrNull(String::isNotEmpty) }?.let { return projectionOf(it) }
+        tokens
+            .firstNotNullOfOrNull {
+                FIELD_MARKER.matchEntire(it)?.groupValues?.drop(1)?.firstOrNull(String::isNotEmpty)
+            }
+            ?.let {
+                return projectionOf(it)
+            }
         val bare = tokens.withIndex().filter { (_, t) -> t == "180" || t == "360" }
-        bare.firstOrNull { (i, _) -> tokens.getOrNull(i - 1) in LAYOUT_TOKENS || tokens.getOrNull(i + 1) in LAYOUT_TOKENS }?.let { return projectionOf(it.value) }
+        bare
+            .firstOrNull { (i, _) ->
+                tokens.getOrNull(i - 1) in LAYOUT_TOKENS || tokens.getOrNull(i + 1) in LAYOUT_TOKENS
+            }
+            ?.let {
+                return projectionOf(it.value)
+            }
         val first = bare.firstOrNull()?.value ?: return Projection.Rectilinear
         return if (isEquirectFrame(frameWidth, frameHeight)) projectionOf(first) else Projection.Rectilinear
     }
@@ -86,11 +122,13 @@ object TrackRules {
         val place = previous.indexOfFirst { it.index == index }
         if (place < 0) return null
         val was = previous[place]
-        return next.withIndex()
+        return next
+            .withIndex()
             .map { (i, stream) -> stream to likeness(was, stream, isSamePlace = i == place) }
             .filter { (_, score) -> score > 0 }
             .maxByOrNull { (_, score) -> score }
-            ?.first?.index
+            ?.first
+            ?.index
     }
 
     private fun likeness(was: TrackStream, stream: TrackStream, isSamePlace: Boolean): Int {
@@ -103,7 +141,8 @@ object TrackRules {
         return (if (isSameLanguage) 4 else 0) + (if (isSameTitle) 2 else 0) + (if (isSamePlace) 1 else 0)
     }
 
-    private fun String?.knownLanguage(): String? = this?.takeUnless { it.isBlank() || it.equals("und", ignoreCase = true) }
+    private fun String?.knownLanguage(): String? =
+        this?.takeUnless { it.isBlank() || it.equals("und", ignoreCase = true) }
 }
 
 private val MIN_RESUME = 30.seconds.ticks

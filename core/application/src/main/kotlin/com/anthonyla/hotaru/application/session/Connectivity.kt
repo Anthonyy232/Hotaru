@@ -4,12 +4,12 @@ import com.anthonyla.hotaru.application.AppError
 import com.anthonyla.hotaru.application.Outcome
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlin.time.Duration.Companion.seconds
 
 private val FIRST_RETRY_DELAY = 1.seconds
 private val LAST_RETRY_DELAY = 4.seconds
@@ -28,7 +28,13 @@ class Connectivity @Inject constructor() {
         var wait = FIRST_RETRY_DELAY
         while (true) {
             val result = request()
-            if (result !is Outcome.Failure || result.error !is AppError.Network || !isOnline.value || wait > LAST_RETRY_DELAY) return result
+            if (
+                result !is Outcome.Failure ||
+                    result.error !is AppError.Network ||
+                    !isOnline.value ||
+                    wait > LAST_RETRY_DELAY
+            )
+                return result
             delay(wait)
             wait *= 2
         }

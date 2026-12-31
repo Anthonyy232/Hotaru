@@ -19,18 +19,18 @@ import com.anthonyla.hotaru.presentation.player.PlayerIntent
 import com.anthonyla.hotaru.presentation.player.PlayerViewModel
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
+import kotlin.reflect.KClass
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.reflect.KClass
-import kotlin.time.Duration.Companion.seconds
 
 private const val MAX_NOTICES = 3
 private val NOTICE_LIFETIME = 6.seconds
@@ -44,7 +44,9 @@ data class ShellState(
 )
 
 @Singleton
-class AppShellModel @Inject constructor(
+class AppShellModel
+@Inject
+constructor(
     private val scope: CoroutineScope,
     private val sessions: SessionManager,
     private val open: OpenServer,
@@ -77,7 +79,10 @@ class AppShellModel @Inject constructor(
                     is SessionEvent.Unauthorized -> {
                         backStack.replaceAll(Route.ServerPicker)
                         handle(ScreenEffect.SignIn(event.server))
-                        notice("Signed out", "${event.server.name} no longer accepts this sign-in. It may have expired or been revoked.")
+                        notice(
+                            "Signed out",
+                            "${event.server.name} no longer accepts this sign-in. It may have expired or been revoked.",
+                        )
                     }
                 }
             }
@@ -98,10 +103,19 @@ class AppShellModel @Inject constructor(
             }
         }
         scope.launch {
-            playback.failures.collect { notice(if (it.cause == StartCause.Next) "Can't play the next item" else "Can't play", it.error.userMessage()) }
+            playback.failures.collect {
+                notice(
+                    if (it.cause == StartCause.Next) "Can't play the next item" else "Can't play",
+                    it.error.userMessage(),
+                )
+            }
         }
         scope.launch {
-            playback.starting.collect { s -> _state.update { it.copy(starting = s?.takeIf { it.cause != StartCause.Next }?.item?.let(DisplayTitles::headline)) } }
+            playback.starting.collect { s ->
+                _state.update {
+                    it.copy(starting = s?.takeIf { it.cause != StartCause.Next }?.item?.let(DisplayTitles::headline))
+                }
+            }
         }
     }
 
@@ -109,21 +123,33 @@ class AppShellModel @Inject constructor(
         when (effect) {
             is ScreenEffect.OpenItem -> backStack.push(Route.Item(effect.id))
             is ScreenEffect.SignIn -> backStack.push(Route.SignIn(effect.server))
-            is ScreenEffect.Play -> if (_state.value.starting == null) {
-                playback.play(PlaybackRequest(effect.item, startAt = if (effect.isFromStart) Ticks.ZERO else null), effect.queue)
-            }
+            is ScreenEffect.Play ->
+                if (_state.value.starting == null) {
+                    playback.play(
+                        PlaybackRequest(effect.item, startAt = if (effect.isFromStart) Ticks.ZERO else null),
+                        effect.queue,
+                    )
+                }
         }
     }
 
     fun cancelStart() = playback.cancelStart()
 
-    inline fun <reified VM : ViewModel<*, *>> viewModel(entry: BackStackEntry, noinline create: (CoroutineScope) -> VM): VM =
-        viewModel(entry, VM::class, create)
+    inline fun <reified VM : ViewModel<*, *>> viewModel(
+        entry: BackStackEntry,
+        noinline create: (CoroutineScope) -> VM,
+    ): VM = viewModel(entry, VM::class, create)
 
     @PublishedApi
-    internal fun <VM : ViewModel<*, *>> viewModel(entry: BackStackEntry, type: KClass<VM>, create: (CoroutineScope) -> VM): VM =
+    internal fun <VM : ViewModel<*, *>> viewModel(
+        entry: BackStackEntry,
+        type: KClass<VM>,
+        create: (CoroutineScope) -> VM,
+    ): VM =
         entry.viewModel(type) { entryScope ->
-            create(entryScope).also { vm -> entryScope.launch(start = CoroutineStart.UNDISPATCHED) { vm.effects.collect(::handle) } }
+            create(entryScope).also { vm ->
+                entryScope.launch(start = CoroutineStart.UNDISPATCHED) { vm.effects.collect(::handle) }
+            }
         }
 
     fun back() {
@@ -150,7 +176,9 @@ class AppShellModel @Inject constructor(
         val n = ShellNotice(header, text)
         _state.update { it.copy(notices = (it.notices + n).takeLast(MAX_NOTICES)) }
         scope.launch {
-            do presence.isWatching.first { it } while (withTimeoutOrNull(NOTICE_LIFETIME) { presence.isWatching.first { !it } } != null)
+            do presence.isWatching.first { it } while (
+                withTimeoutOrNull(NOTICE_LIFETIME) { presence.isWatching.first { !it } } != null
+            )
             _state.update { st -> st.copy(notices = st.notices - n) }
         }
     }

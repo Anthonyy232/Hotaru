@@ -3,13 +3,13 @@ package com.anthonyla.hotaru.ui.kit
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
 
 private const val LETTERS =
@@ -23,12 +23,26 @@ private const val LIGHT = "M93 193 A17 17 0 1 0 127 193 A17 17 0 1 0 93 193 Z"
 
 private val WordmarkHeight = 48.dp
 
-private val Vector = ImageVector.Builder(defaultWidth = 213.dp, defaultHeight = WordmarkHeight, viewportWidth = 658f, viewportHeight = 148f).apply {
-    addGroup(translationX = -20f, translationY = -62f)
-    addPath(addPathNodes(LETTERS), stroke = SolidColor(Color(0xFFFFF6E8)), strokeLineWidth = 20f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
-    addPath(addPathNodes(LIGHT), fill = SolidColor(HotaruColors.Glow))
-    clearGroup()
-}.build()
+private val Vector =
+    ImageVector.Builder(
+            defaultWidth = 213.dp,
+            defaultHeight = WordmarkHeight,
+            viewportWidth = 658f,
+            viewportHeight = 148f,
+        )
+        .apply {
+            addGroup(translationX = -20f, translationY = -62f)
+            addPath(
+                addPathNodes(LETTERS),
+                stroke = SolidColor(Color(0xFFFFF6E8)),
+                strokeLineWidth = 20f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            )
+            addPath(addPathNodes(LIGHT), fill = SolidColor(HotaruColors.Glow))
+            clearGroup()
+        }
+        .build()
 
 @Composable
 fun Wordmark() {

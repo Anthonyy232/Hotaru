@@ -17,6 +17,7 @@ import com.anthonyla.hotaru.application.userdata.UserDataEvents
 import com.anthonyla.hotaru.domain.Ticks
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
@@ -29,7 +30,6 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.launch
-import kotlin.time.Duration.Companion.seconds
 
 private val REWIND_STEP = 10.seconds
 private val FAST_FORWARD_STEP = 30.seconds
@@ -37,12 +37,16 @@ private const val VOLUME_STEP = 0.1f
 
 sealed interface RealtimeNotice {
     data class Message(val header: String?, val text: String) : RealtimeNotice
+
     data object LibraryChanged : RealtimeNotice
+
     data object ServerRestarting : RealtimeNotice
 }
 
 @Singleton
-class RealtimeCoordinator @Inject constructor(
+class RealtimeCoordinator
+@Inject
+constructor(
     private val sessions: SessionManager,
     private val playback: PlaybackCoordinator,
     private val cache: ItemCache,
@@ -52,7 +56,8 @@ class RealtimeCoordinator @Inject constructor(
     scope: CoroutineScope,
     private val logger: Logger,
 ) {
-    private val _notices = MutableSharedFlow<RealtimeNotice>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val _notices =
+        MutableSharedFlow<RealtimeNotice>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val notices: SharedFlow<RealtimeNotice> = _notices.asSharedFlow()
 
     init {
@@ -76,50 +81,68 @@ class RealtimeCoordinator @Inject constructor(
             }
         }
 
-        realtime.events.onCompletion { refreshes.close(); connectivity.disconnected(active) }.collect { event ->
-            when (event) {
-                is ServerEvent.UserDataChanged -> userDataEvents.publish(active, event.changes)
-                is ServerEvent.LibraryChanged -> {
-                    cache.invalidate(active.server.id, event.ids)
-                    refreshes.trySend(Unit)
-                }
-                is ServerEvent.Play -> playback.play(event.itemIds, event.startIndex ?: 0) {
-                    PlaybackRequest(item = it, startAt = event.startAt, audioStreamIndex = event.audioStreamIndex, subtitles = event.subtitles)
-                }
-                is ServerEvent.Playstate -> handlePlaystate(event)
-                is ServerEvent.DisplayMessage -> _notices.emit(RealtimeNotice.Message(event.header, event.text))
-                is ServerEvent.SelectAudio -> playback.selectAudio(event.index).logFailure(logger, TAG, "remote track change")
-                is ServerEvent.SelectSubtitle -> playback.selectSubtitle(event.index).logFailure(logger, TAG, "remote track change")
-                is ServerEvent.SetVolume -> playback.setVolume(event.percent / 100f)
-                is ServerEvent.Volume -> playback.setVolume(volumeAfter(event.command, playback.tuning.value.volumeFraction))
-                ServerEvent.ServerStopping -> _notices.emit(RealtimeNotice.ServerRestarting)
-                is ServerEvent.Connection -> {
-                    announcing?.cancel()
-                    if (event.isConnected) {
-                        forgetChangesMissedWhileDisconnected(active)
-                        connectivity.connected(active)
-                        announcing = announceCastSupport(active)
-                    } else {
-                        connectivity.disconnected(active)
+        realtime.events
+            .onCompletion {
+                refreshes.close()
+                connectivity.disconnected(active)
+            }
+            .collect { event ->
+                when (event) {
+                    is ServerEvent.UserDataChanged -> userDataEvents.publish(active, event.changes)
+                    is ServerEvent.LibraryChanged -> {
+                        cache.invalidate(active.server.id, event.ids)
+                        refreshes.trySend(Unit)
+                    }
+                    is ServerEvent.Play ->
+                        playback.play(event.itemIds, event.startIndex ?: 0) {
+                            PlaybackRequest(
+                                item = it,
+                                startAt = event.startAt,
+                                audioStreamIndex = event.audioStreamIndex,
+                                subtitles = event.subtitles,
+                            )
+                        }
+                    is ServerEvent.Playstate -> handlePlaystate(event)
+                    is ServerEvent.DisplayMessage -> _notices.emit(RealtimeNotice.Message(event.header, event.text))
+                    is ServerEvent.SelectAudio ->
+                        playback.selectAudio(event.index).logFailure(logger, TAG, "remote track change")
+                    is ServerEvent.SelectSubtitle ->
+                        playback.selectSubtitle(event.index).logFailure(logger, TAG, "remote track change")
+                    is ServerEvent.SetVolume -> playback.setVolume(event.percent / 100f)
+                    is ServerEvent.Volume ->
+                        playback.setVolume(volumeAfter(event.command, playback.tuning.value.volumeFraction))
+                    ServerEvent.ServerStopping -> _notices.emit(RealtimeNotice.ServerRestarting)
+                    is ServerEvent.Connection -> {
+                        announcing?.cancel()
+                        if (event.isConnected) {
+                            forgetChangesMissedWhileDisconnected(active)
+                            connectivity.connected(active)
+                            announcing = announceCastSupport(active)
+                        } else {
+                            connectivity.disconnected(active)
+                        }
                     }
                 }
             }
-        }
     }
 
-    private fun forgetChangesMissedWhileDisconnected(active: ActiveSession) = cache.forget(active.server.id, active.account.userId)
+    private fun forgetChangesMissedWhileDisconnected(active: ActiveSession) =
+        cache.forget(active.server.id, active.account.userId)
 
     private fun CoroutineScope.announceCastSupport(active: ActiveSession): Job = launch {
-        connectivity.retrying { active.connection.realtime.postCapabilities() }.logFailure(logger, TAG, "capabilities post")
+        connectivity
+            .retrying { active.connection.realtime.postCapabilities() }
+            .logFailure(logger, TAG, "capabilities post")
     }
 
-    private fun volumeAfter(command: VolumeCommand, volume: Float) = when (command) {
-        VolumeCommand.Mute -> 0f
-        VolumeCommand.Unmute -> 1f
-        VolumeCommand.ToggleMute -> if (volume > 0f) 0f else 1f
-        VolumeCommand.Up -> (volume + VOLUME_STEP).coerceAtMost(1f)
-        VolumeCommand.Down -> (volume - VOLUME_STEP).coerceAtLeast(0f)
-    }
+    private fun volumeAfter(command: VolumeCommand, volume: Float) =
+        when (command) {
+            VolumeCommand.Mute -> 0f
+            VolumeCommand.Unmute -> 1f
+            VolumeCommand.ToggleMute -> if (volume > 0f) 0f else 1f
+            VolumeCommand.Up -> (volume + VOLUME_STEP).coerceAtMost(1f)
+            VolumeCommand.Down -> (volume - VOLUME_STEP).coerceAtLeast(0f)
+        }
 
     private suspend fun handlePlaystate(event: ServerEvent.Playstate) {
         val player = playback.current.value?.player
@@ -136,5 +159,7 @@ class RealtimeCoordinator @Inject constructor(
         }
     }
 
-    companion object { private const val TAG = "Realtime" }
+    companion object {
+        private const val TAG = "Realtime"
+    }
 }

@@ -2,6 +2,7 @@ package com.anthonyla.hotaru.infra.jellyfin
 
 import com.anthonyla.hotaru.application.AppError
 import com.anthonyla.hotaru.application.Outcome
+import com.anthonyla.hotaru.application.ports.ClientInfo as AppClientInfo
 import com.anthonyla.hotaru.application.ports.DeviceIdentity
 import com.anthonyla.hotaru.application.ports.EpisodeListing
 import com.anthonyla.hotaru.application.ports.ItemQuery
@@ -21,6 +22,14 @@ import com.anthonyla.hotaru.domain.Ticks
 import com.anthonyla.hotaru.domain.UserId
 import com.anthonyla.hotaru.testing.NoopLogger
 import com.anthonyla.hotaru.testing.getOrThrow
+import java.util.UUID
+import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -37,23 +46,23 @@ import org.jellyfin.sdk.model.api.AuthenticationResult
 import org.jellyfin.sdk.model.api.PublicSystemInfo
 import org.jellyfin.sdk.model.api.TrickplayInfoDto
 import org.jellyfin.sdk.model.api.UserDto
-import java.util.UUID
-import kotlin.test.Test
-import kotlin.test.assertContains
-import kotlin.test.assertEquals
-import kotlin.test.assertIs
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
-import com.anthonyla.hotaru.application.ports.ClientInfo as AppClientInfo
 
 private const val BASE_URL = "https://jellyfin.test"
 
 private fun api(status: Int = 200, body: String = "", inspect: (HttpUrl) -> Unit = {}): ApiClient {
-    val okHttp = OkHttpClient.Builder().addInterceptor { chain ->
-        inspect(chain.request().url)
-        Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(status).message("").body(body.toResponseBody()).build()
-    }.build()
+    val okHttp =
+        OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                inspect(chain.request().url)
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(status)
+                    .message("")
+                    .body(body.toResponseBody())
+                    .build()
+            }
+            .build()
     val jellyfin = createJellyfin {
         clientInfo = ClientInfo("Hotaru", "test")
         apiClientFactory = OkHttpFactory(okHttp)
@@ -71,7 +80,8 @@ class GatewaysTest {
     @Test
     fun `a server without an id or a name is not Jellyfin`() {
         val notJellyfin = Outcome.Failure(AppError.NotJellyfin)
-        val jellyfin = PublicSystemInfo(id = "0123456789abcdef0123456789abcdef", version = "10.10.7", serverName = "Home")
+        val jellyfin =
+            PublicSystemInfo(id = "0123456789abcdef0123456789abcdef", version = "10.10.7", serverName = "Home")
         assertEquals(notJellyfin, serverInfo(jellyfin.copy(id = null)))
         assertEquals(notJellyfin, serverInfo(jellyfin.copy(id = " ")))
         assertEquals(notJellyfin, serverInfo(jellyfin.copy(serverName = null)))
@@ -79,17 +89,23 @@ class GatewaysTest {
 
     @Test
     fun `a sign-in with a blank server id fails`() = runTest {
-        val result = AuthenticationResult(user = UserDto(id = UUID.randomUUID(), name = "User"), serverId = " ", accessToken = "token")
+        val result =
+            AuthenticationResult(
+                user = UserDto(id = UUID.randomUUID(), name = "User"),
+                serverId = " ",
+                accessToken = "token",
+            )
         val failure = assertIs<Outcome.Failure>(sdk { JellyfinPublicServer(api()).session(result) })
         assertIs<AppError.Network>(failure.error)
     }
 
     @Test
     fun `connections use the headset's device id for the signed-in user`() {
-        val identity = object : DeviceIdentity {
-            override val baseDeviceId = DeviceId("headset")
-            override val deviceName = "Quest"
-        }
+        val identity =
+            object : DeviceIdentity {
+                override val baseDeviceId = DeviceId("headset")
+                override val deviceName = "Quest"
+            }
         val factory = JellyfinConnectionFactory(identity, AppClientInfo("Hotaru", "test"), NoopLogger, OkHttpClient())
         for (user in listOf(UserId("first"), UserId("second"), UserId("first"))) {
             val account = session.account.copy(userId = user)
@@ -102,16 +118,23 @@ class GatewaysTest {
     @Test
     fun `items asked for by id come back in that order, without the ones the server lacks`() = runTest {
         val (first, second, gone) = (1..3).map { ItemId("00000000-0000-0000-0000-00000000000$it") }
-        val body = """{"Items":[{"Id":"${second.value}","Name":"B","Type":"Movie"},{"Id":"${first.value}","Name":"A","Type":"Movie"}],"TotalRecordCount":2,"StartIndex":0}"""
-        val library = JellyfinLibraryGateway(api(body = body) {
-            val ids = it.queryParameterValues("ids")
-            assertEquals(3, ids.size)
-            assertEquals(setOf(first.value, second.value, gone.value), ids.toSet())
-            assertEquals("false", it.queryParameter("enableImages"))
-            assertEquals("false", it.queryParameter("enableTotalRecordCount"))
-        })
+        val body =
+            """{"Items":[{"Id":"${second.value}","Name":"B","Type":"Movie"},{"Id":"${first.value}","Name":"A","Type":"Movie"}],"TotalRecordCount":2,"StartIndex":0}"""
+        val library =
+            JellyfinLibraryGateway(
+                api(body = body) {
+                    val ids = it.queryParameterValues("ids")
+                    assertEquals(3, ids.size)
+                    assertEquals(setOf(first.value, second.value, gone.value), ids.toSet())
+                    assertEquals("false", it.queryParameter("enableImages"))
+                    assertEquals("false", it.queryParameter("enableTotalRecordCount"))
+                }
+            )
         assertTrue(library.itemsInOrder(emptyList()).getOrThrow().isEmpty())
-        assertEquals(listOf(first, second, first), library.itemsInOrder(listOf(first, second, gone, first)).getOrNull()?.map { it.id })
+        assertEquals(
+            listOf(first, second, first),
+            library.itemsInOrder(listOf(first, second, gone, first)).getOrNull()?.map { it.id },
+        )
     }
 
     @Test
@@ -143,7 +166,10 @@ class GatewaysTest {
         assertEquals(listOf("Primary"), requests.first().queryParameterValues("enableImageTypes"))
         assertNull(requests.first().queryParameter("fields"))
         for (request in requests.drop(1)) {
-            assertEquals(setOf("Primary", "Thumb", "Backdrop"), request.queryParameterValues("enableImageTypes").toSet())
+            assertEquals(
+                setOf("Primary", "Thumb", "Backdrop"),
+                request.queryParameterValues("enableImageTypes").toSet(),
+            )
             assertEquals("1", request.queryParameter("imageTypeLimit"))
         }
         assertEquals("false", requests.last().queryParameter("enableTotalRecordCount"))
@@ -152,7 +178,8 @@ class GatewaysTest {
     @Test
     fun `detail and timeline request only their own fields for the same item`() = runTest {
         val requests = mutableListOf<HttpUrl>()
-        val body = """{"Items":[{"Id":"${item.value}","Type":"Movie","Name":"A","Overview":"Story",
+        val body =
+            """{"Items":[{"Id":"${item.value}","Type":"Movie","Name":"A","Overview":"Story",
             "Chapters":[{"Name":"Arrival","StartPositionTicks":123,"ImageDateModified":"0001-01-01T00:00:00Z"}],
             "Trickplay":{"${source.value}":{
                 "640":{"Width":640,"Height":360,"TileWidth":10,"TileHeight":10,"ThumbnailCount":66,"Interval":10000,"Bandwidth":900},
@@ -163,7 +190,10 @@ class GatewaysTest {
         val timeline = JellyfinPlaybackGateway(client, session).timeline(item, source).getOrThrow()
         assertEquals(Ticks(123), timeline.chapters.single().start)
         assertEquals(320, timeline.trickplay?.thumbnailWidth)
-        assertEquals(setOf("Overview", "Genres", "People", "Taglines", "ChildCount", "RecursiveItemCount"), requests.first().queryParameterValues("fields").toSet())
+        assertEquals(
+            setOf("Overview", "Genres", "People", "Taglines", "ChildCount", "RecursiveItemCount"),
+            requests.first().queryParameterValues("fields").toSet(),
+        )
         assertEquals(setOf("Chapters", "Trickplay"), requests.last().queryParameterValues("fields").toSet())
         requests.forEach {
             assertEquals(item.value, it.queryParameter("ids"))
@@ -180,7 +210,10 @@ class GatewaysTest {
         for (items in listOf("[]", """[{"Id":"00000000-0000-0000-0000-000000000001","Type":"Movie","Name":"B"}]""")) {
             val client = api(body = """{"Items":$items,"TotalRecordCount":0,"StartIndex":0}""")
             assertEquals(Outcome.Failure(AppError.NotFound), JellyfinLibraryGateway(client).item(item))
-            assertEquals(Outcome.Failure(AppError.NotFound), JellyfinPlaybackGateway(client, session).timeline(item, source))
+            assertEquals(
+                Outcome.Failure(AppError.NotFound),
+                JellyfinPlaybackGateway(client, session).timeline(item, source),
+            )
         }
     }
 
@@ -205,7 +238,8 @@ class GatewaysTest {
     fun `the queue takes its episode order from one complete index request`() = runTest {
         val requests = mutableListOf<HttpUrl>()
         val second = ItemId("00000000-0000-0000-0000-000000000002")
-        val body = """{"Items":[{"Id":"${second.value}","Type":"Episode","Name":"B"},{"Id":"${item.value}","Type":"Episode","Name":"A"}],"TotalRecordCount":2,"StartIndex":0}"""
+        val body =
+            """{"Items":[{"Id":"${second.value}","Type":"Episode","Name":"B"},{"Id":"${item.value}","Type":"Episode","Name":"A"}],"TotalRecordCount":2,"StartIndex":0}"""
         val library = JellyfinLibraryGateway(api(body = body) { requests += it })
         val episodes = library.episodes(item, EpisodeListing.Index).getOrThrow()
         assertEquals(listOf(second, item), episodes.map { it.id })
@@ -233,7 +267,10 @@ class GatewaysTest {
 
     @Test
     fun `a quick connect code the server no longer knows has expired`() = runTest {
-        assertEquals(Outcome.Success(QuickConnectState.Expired), JellyfinPublicServer(api(status = 404)).quickConnectState("secret"))
+        assertEquals(
+            Outcome.Success(QuickConnectState.Expired),
+            JellyfinPublicServer(api(status = 404)).quickConnectState("secret"),
+        )
     }
 
     @Test
@@ -248,8 +285,11 @@ class GatewaysTest {
 
     @Test
     fun `trickplay sheets cover every thumbnail without an empty one`() {
-        fun last(count: Int) = assertNotNull(playback.trickplay(item, source, TrickplayInfoDto(320, 180, 10, 10, count, 10_000, 0)))
-            .thumbnailAt(Ticks(Long.MAX_VALUE)).sheet.value
+        fun last(count: Int) =
+            assertNotNull(playback.trickplay(item, source, TrickplayInfoDto(320, 180, 10, 10, count, 10_000, 0)))
+                .thumbnailAt(Ticks(Long.MAX_VALUE))
+                .sheet
+                .value
         assertTrue("/1.jpg" in last(200))
         assertTrue("/2.jpg" in last(201))
         assertTrue("/21474836.jpg" in last(Int.MAX_VALUE))
@@ -259,7 +299,16 @@ class GatewaysTest {
     fun `trickplay with invalid dimensions, interval or count is dropped`() {
         val valid = TrickplayInfoDto(320, 180, 10, 10, 200, 10_000, 0)
         assertNotNull(playback.trickplay(item, source, valid))
-        listOf(valid.copy(width = 0), valid.copy(height = -1), valid.copy(interval = 0), valid.copy(tileWidth = 0), valid.copy(tileHeight = -1), valid.copy(thumbnailCount = 0), valid.copy(tileHeight = Int.MAX_VALUE), valid.copy(width = Int.MAX_VALUE))
+        listOf(
+                valid.copy(width = 0),
+                valid.copy(height = -1),
+                valid.copy(interval = 0),
+                valid.copy(tileWidth = 0),
+                valid.copy(tileHeight = -1),
+                valid.copy(thumbnailCount = 0),
+                valid.copy(tileHeight = Int.MAX_VALUE),
+                valid.copy(width = Int.MAX_VALUE),
+            )
             .forEach { assertNull(playback.trickplay(item, source, it), "$it") }
     }
 }

@@ -5,15 +5,15 @@ import com.anthonyla.hotaru.domain.UserData
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
 import com.anthonyla.hotaru.testing.getOrThrow
-import kotlinx.coroutines.async
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runTest
 
 class LibraryTest {
     @Test
@@ -77,7 +77,10 @@ class LibraryTest {
     fun `home opened immediately after sign-in shares the tab bar request`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         var fetches = 0
-        h.fake.views = { fetches++; Fixtures.views }
+        h.fake.views = {
+            fetches++
+            Fixtures.views
+        }
         h.signedIn()
 
         val home = h.loadHome().getOrThrow()

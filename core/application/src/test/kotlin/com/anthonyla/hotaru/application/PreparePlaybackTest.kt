@@ -1,7 +1,7 @@
 package com.anthonyla.hotaru.application
 
-import com.anthonyla.hotaru.application.playback.PlayedTracks
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
+import com.anthonyla.hotaru.application.playback.PlayedTracks
 import com.anthonyla.hotaru.application.playback.TrackSelection
 import com.anthonyla.hotaru.application.playback.ViewingChoice
 import com.anthonyla.hotaru.application.ports.AudioMode
@@ -11,19 +11,18 @@ import com.anthonyla.hotaru.domain.AudioStream
 import com.anthonyla.hotaru.domain.MediaSource
 import com.anthonyla.hotaru.domain.MediaSourceId
 import com.anthonyla.hotaru.domain.PlayMethod
-import com.anthonyla.hotaru.domain.PlaybackPlan
 import com.anthonyla.hotaru.domain.PlaySessionId
+import com.anthonyla.hotaru.domain.PlaybackPlan
 import com.anthonyla.hotaru.domain.StereoLayout
 import com.anthonyla.hotaru.domain.SubtitleChoice
 import com.anthonyla.hotaru.domain.SubtitleDelivery
 import com.anthonyla.hotaru.domain.SubtitleStream
 import com.anthonyla.hotaru.domain.Ticks
-import com.anthonyla.hotaru.domain.ticks
 import com.anthonyla.hotaru.domain.VideoStream
+import com.anthonyla.hotaru.domain.ticks
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
 import com.anthonyla.hotaru.testing.getOrThrow
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -31,6 +30,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.test.runTest
 
 class PreparePlaybackTest {
     private val streamed = Fixtures.source(Fixtures.auroraDrift, directPlay = false)
@@ -43,48 +43,68 @@ class PreparePlaybackTest {
     private fun Outcome<*>.error(): AppError = assertIs<Outcome.Failure>(this).error
 
     @Test
-    fun `tracks played last are followed by language then title, an unmatched one falls back to the default, and off stays off`() = runTest {
-        val h = ApplicationHarness(backgroundScope)
-        h.signedIn()
-        val was = Fixtures.source(Fixtures.auroraDrift, directPlay = true)
-        val next = was.copy(
-            streams = listOf(
-                VideoStream(0, 1920, 1080),
-                AudioStream(1, "Japanese - AAC", "jpn"),
-                AudioStream(2, "English - AAC", "eng"),
-                AudioStream(3, "French - AAC", "fre"),
-                SubtitleStream(4, "eng", "English (PGS)", SubtitleDelivery.Embed),
-                SubtitleStream(5, "eng", "English", SubtitleDelivery.Embed),
-            ),
-            defaultAudioStreamIndex = 1,
-            defaultSubtitleStreamIndex = 4,
-        )
-        suspend fun after(played: TrackSelection, offered: MediaSource = next): TrackSelection {
-            h.fake.playbackInfo = { PlaybackInfoResult.Playable(listOf(offered), PlaySessionId("ps")) }
-            val plan = h.prepare(h.active, PlaybackRequest(Fixtures.neonTide, choice = ViewingChoice(PlayedTracks(was, played)))).getOrThrow()
-            return TrackSelection(plan.audioStreamIndex, plan.subtitleStreamIndex)
+    fun `tracks played last are followed by language then title, an unmatched one falls back to the default, and off stays off`() =
+        runTest {
+            val h = ApplicationHarness(backgroundScope)
+            h.signedIn()
+            val was = Fixtures.source(Fixtures.auroraDrift, directPlay = true)
+            val next =
+                was.copy(
+                    streams =
+                        listOf(
+                            VideoStream(0, 1920, 1080),
+                            AudioStream(1, "Japanese - AAC", "jpn"),
+                            AudioStream(2, "English - AAC", "eng"),
+                            AudioStream(3, "French - AAC", "fre"),
+                            SubtitleStream(4, "eng", "English (PGS)", SubtitleDelivery.Embed),
+                            SubtitleStream(5, "eng", "English", SubtitleDelivery.Embed),
+                        ),
+                    defaultAudioStreamIndex = 1,
+                    defaultSubtitleStreamIndex = 4,
+                )
+            suspend fun after(played: TrackSelection, offered: MediaSource = next): TrackSelection {
+                h.fake.playbackInfo = { PlaybackInfoResult.Playable(listOf(offered), PlaySessionId("ps")) }
+                val plan =
+                    h.prepare(
+                            h.active,
+                            PlaybackRequest(Fixtures.neonTide, choice = ViewingChoice(PlayedTracks(was, played))),
+                        )
+                        .getOrThrow()
+                return TrackSelection(plan.audioStreamIndex, plan.subtitleStreamIndex)
+            }
+
+            assertEquals(TrackSelection(3, 5), after(TrackSelection(2, 3)))
+            assertEquals(3, h.fake.lastPlaybackInfo?.audioStreamIndex, "the server streams the followed track")
+            assertEquals(TrackSelection(2, 4), after(TrackSelection(1, 4)))
+            assertEquals(TrackSelection(2, null), after(TrackSelection(1, null)))
+            assertEquals(
+                TrackSelection(1, 5),
+                after(TrackSelection(2, 3), next.copy(streams = next.streams.filterNot { it.index == 3 })),
+            )
         }
 
-        assertEquals(TrackSelection(3, 5), after(TrackSelection(2, 3)))
-        assertEquals(3, h.fake.lastPlaybackInfo?.audioStreamIndex, "the server streams the followed track")
-        assertEquals(TrackSelection(2, 4), after(TrackSelection(1, 4)))
-        assertEquals(TrackSelection(2, null), after(TrackSelection(1, null)))
-        assertEquals(TrackSelection(1, 5), after(TrackSelection(2, 3), next.copy(streams = next.streams.filterNot { it.index == 3 })))
-    }
-
     @Test
-    fun `subtitles that were off are asked off at once, so a followed default audio track needs no second ask`() = runTest {
-        val h = ApplicationHarness(backgroundScope)
-        h.signedIn()
-        val was = Fixtures.source(Fixtures.auroraDrift, directPlay = true)
-        val next = Fixtures.source(Fixtures.neonTide, directPlay = true).copy(defaultSubtitleStreamIndex = 4)
-        h.fake.playbackInfo = { PlaybackInfoResult.Playable(listOf(next), PlaySessionId("ps")) }
+    fun `subtitles that were off are asked off at once, so a followed default audio track needs no second ask`() =
+        runTest {
+            val h = ApplicationHarness(backgroundScope)
+            h.signedIn()
+            val was = Fixtures.source(Fixtures.auroraDrift, directPlay = true)
+            val next = Fixtures.source(Fixtures.neonTide, directPlay = true).copy(defaultSubtitleStreamIndex = 4)
+            h.fake.playbackInfo = { PlaybackInfoResult.Playable(listOf(next), PlaySessionId("ps")) }
 
-        val plan = h.prepare(h.active, PlaybackRequest(Fixtures.neonTide, choice = ViewingChoice(PlayedTracks(was, TrackSelection(1, null))))).getOrThrow()
+            val plan =
+                h.prepare(
+                        h.active,
+                        PlaybackRequest(
+                            Fixtures.neonTide,
+                            choice = ViewingChoice(PlayedTracks(was, TrackSelection(1, null))),
+                        ),
+                    )
+                    .getOrThrow()
 
-        assertEquals(TrackSelection(1, null), TrackSelection(plan.audioStreamIndex, plan.subtitleStreamIndex))
-        assertEquals(listOf<SubtitleChoice>(SubtitleChoice.Off), h.fake.playbackInfoRequests.map { it.subtitles })
-    }
+            assertEquals(TrackSelection(1, null), TrackSelection(plan.audioStreamIndex, plan.subtitleStreamIndex))
+            assertEquals(listOf<SubtitleChoice>(SubtitleChoice.Off), h.fake.playbackInfoRequests.map { it.subtitles })
+        }
 
     @Test
     fun `following an available external subtitle reuses the direct play response`() = runTest {
@@ -152,7 +172,10 @@ class PreparePlaybackTest {
         h.fake.supportsDirectPlay = false
         val plan = h.prepare(h.active, PlaybackRequest(Fixtures.neonTide)).getOrThrow()
         assertEquals(PlayMethod.DirectStream, plan.method)
-        assertEquals("http://fake/videos/movie-neon/master.m3u8?PlaySessionId=ps1&TranscodeReasons=AudioCodecNotSupported", plan.streamUrl.value)
+        assertEquals(
+            "http://fake/videos/movie-neon/master.m3u8?PlaySessionId=ps1&TranscodeReasons=AudioCodecNotSupported",
+            plan.streamUrl.value,
+        )
         assertTrue(plan.isHls)
     }
 
@@ -160,7 +183,10 @@ class PreparePlaybackTest {
     fun `a folder can't be played and asks the server nothing`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        assertEquals(AppError.PlaybackUnsupported.NotPlayable(Fixtures.signalLost.name), h.prepare(h.active, PlaybackRequest(Fixtures.signalLost)).error())
+        assertEquals(
+            AppError.PlaybackUnsupported.NotPlayable(Fixtures.signalLost.name),
+            h.prepare(h.active, PlaybackRequest(Fixtures.signalLost)).error(),
+        )
         assertNull(h.fake.lastPlaybackInfo)
     }
 
@@ -170,7 +196,10 @@ class PreparePlaybackTest {
         h.signedIn()
         for (reason in PlaybackRefusal.entries) {
             h.fake.playbackInfo = { PlaybackInfoResult.Refused(reason) }
-            assertEquals(AppError.PlaybackUnsupported.Refused(reason), h.prepare(h.active, PlaybackRequest(Fixtures.auroraDrift)).error())
+            assertEquals(
+                AppError.PlaybackUnsupported.Refused(reason),
+                h.prepare(h.active, PlaybackRequest(Fixtures.auroraDrift)).error(),
+            )
         }
     }
 
@@ -193,8 +222,14 @@ class PreparePlaybackTest {
     fun `a source with no way to play, or no source, fails`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        assertEquals(AppError.PlaybackUnsupported.NoWayToPlay, h.prepareWith(streamed.copy(transcodingUrl = null)).error())
-        assertEquals(AppError.PlaybackUnsupported.NoWayToPlay, h.prepareWith(streamed.copy(supportsDirectStream = false, supportsTranscoding = false)).error())
+        assertEquals(
+            AppError.PlaybackUnsupported.NoWayToPlay,
+            h.prepareWith(streamed.copy(transcodingUrl = null)).error(),
+        )
+        assertEquals(
+            AppError.PlaybackUnsupported.NoWayToPlay,
+            h.prepareWith(streamed.copy(supportsDirectStream = false, supportsTranscoding = false)).error(),
+        )
         assertEquals(AppError.PlaybackUnsupported.NoSource, h.prepareWith().error())
     }
 

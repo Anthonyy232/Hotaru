@@ -13,8 +13,8 @@ import com.anthonyla.hotaru.application.session.SessionManager
 import com.anthonyla.hotaru.domain.Account
 import com.anthonyla.hotaru.domain.Server
 import com.anthonyla.hotaru.presentation.ScreenEffect
-import com.anthonyla.hotaru.presentation.addServerMessage
 import com.anthonyla.hotaru.presentation.ViewModel
+import com.anthonyla.hotaru.presentation.addServerMessage
 import com.anthonyla.hotaru.presentation.userMessage
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
@@ -31,8 +31,11 @@ data class ServerPickerState(
     val isBusy: Boolean = false,
     val error: String? = null,
 ) {
-    val canConnect: Boolean get() = address.isNotBlank()
-    val unsaved: List<DiscoveredServer> get() = discovered.filter { found -> servers.none { it.id.value == found.id } }
+    val canConnect: Boolean
+        get() = address.isNotBlank()
+
+    val unsaved: List<DiscoveredServer>
+        get() = discovered.filter { found -> servers.none { it.id.value == found.id } }
 
     fun discoveredAddress(server: Server): String? = discovered.firstOrNull { it.id == server.id.value }?.address
 
@@ -45,11 +48,17 @@ fun Server.removePrompt(): String = "Remove $name?"
 
 sealed interface ServerPickerIntent {
     data class AddressChanged(val value: String) : ServerPickerIntent
+
     data object Connect : ServerPickerIntent
+
     data object CancelConnect : ServerPickerIntent
+
     data class ConnectDiscovered(val server: DiscoveredServer) : ServerPickerIntent
+
     data class Pick(val server: Server) : ServerPickerIntent
+
     data class Remove(val server: Server) : ServerPickerIntent
+
     data object Discover : ServerPickerIntent
 }
 
@@ -104,10 +113,12 @@ class ServerPickerViewModel(
 
     private fun pick(server: Server) = connecting.launch {
         update { it.copy(error = null) }
-        opened(open(server) {
-            if (current.discoveredAddress(server) == null) discover()
-            state.first { !it.isDiscovering || it.discoveredAddress(server) != null }.discoveredAddress(server)
-        })
+        opened(
+            open(server) {
+                if (current.discoveredAddress(server) == null) discover()
+                state.first { !it.isDiscovering || it.discoveredAddress(server) != null }.discoveredAddress(server)
+            }
+        )
     }
 
     private fun opened(opened: Opened) {

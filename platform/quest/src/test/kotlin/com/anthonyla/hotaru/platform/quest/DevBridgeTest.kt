@@ -1,12 +1,12 @@
 package com.anthonyla.hotaru.platform.quest
 
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 
 class DevBridgeTest {
     @Test

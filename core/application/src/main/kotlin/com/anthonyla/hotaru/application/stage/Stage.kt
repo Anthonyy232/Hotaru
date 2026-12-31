@@ -21,19 +21,27 @@ import kotlinx.coroutines.launch
 
 @Singleton
 class Stage @Inject constructor(private val settings: SettingsStore, scope: CoroutineScope) {
-    private val _state = MutableStateFlow(
-        settings.settings.value.let { StageState(playing = null, screenFor(it, StereoRules.DEFAULT_ASPECT), it.cinemaEnvironment) },
-    )
+    private val _state =
+        MutableStateFlow(
+            settings.settings.value.let {
+                StageState(playing = null, screenFor(it, StereoRules.DEFAULT_ASPECT), it.cinemaEnvironment)
+            }
+        )
     val state: StateFlow<StageState> = _state.asStateFlow()
 
-    val screenPlacement: ScreenPlacement? get() = settings.settings.value.cinemaScreenPlacement
+    val screenPlacement: ScreenPlacement?
+        get() = settings.settings.value.cinemaScreenPlacement
 
     private var player: MediaPlayer? = null
     private var surface: VideoRenderTarget? = null
 
     init {
         scope.launch {
-            settings.settings.collect { s -> _state.update { it.copy(screen = screenFor(s, it.screen.aspectRatio), environment = s.cinemaEnvironment) } }
+            settings.settings.collect { s ->
+                _state.update {
+                    it.copy(screen = screenFor(s, it.screen.aspectRatio), environment = s.cinemaEnvironment)
+                }
+            }
         }
     }
 

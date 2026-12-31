@@ -30,14 +30,17 @@ abstract class RepoLint : DefaultTask() {
 
     private fun fileProblems(path: String): List<String> = buildList {
         if (path.endsWith(".md") && path !in DOCS && !path.startsWith(".github/")) {
-            add("$path: the only docs are ${DOCS.joinToString()}; notes, plans, audits and reports stay out of the repo")
+            add(
+                "$path: the only docs are ${DOCS.joinToString()}; notes, plans, audits and reports stay out of the repo"
+            )
         }
         if (SIGNING_MATERIAL.containsMatchIn(path)) add("$path: signing material and credentials are never committed")
         if (!path.endsWith(".kt")) return@buildList
         val file = root.get().file(path).asFile
         if (!file.isFile) return@buildList
         val text = file.readText()
-        if (TEST_SOURCE.containsMatchIn(path) && "Thread.sleep(" in text) add("$path: tests wait on fake time or an event, never Thread.sleep")
+        if (TEST_SOURCE.containsMatchIn(path) && "Thread.sleep(" in text)
+            add("$path: tests wait on fake time or an event, never Thread.sleep")
         if (!path.startsWith("ui/kit/") && "Color(0x" in text) add("$path: colours are defined once, in ui/kit")
     }
 
@@ -48,11 +51,12 @@ abstract class RepoLint : DefaultTask() {
     }
 }
 
-val repoLint = tasks.register<RepoLint>("repoLint") {
-    group = "verification"
-    description = "Checks tracked files and new commits against the repo's rules."
-    root = layout.projectDirectory
-    outputs.upToDateWhen { false }
-}
+val repoLint =
+    tasks.register<RepoLint>("repoLint") {
+        group = "verification"
+        description = "Checks tracked files and new commits against the repo's rules."
+        root = layout.projectDirectory
+        outputs.upToDateWhen { false }
+    }
 
 tasks.named("check") { dependsOn(repoLint) }

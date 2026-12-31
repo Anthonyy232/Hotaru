@@ -27,29 +27,38 @@ data class AccountEntity(
     val lastUsedEpochMs: Long,
 )
 
-@Entity(tableName = "preference")
-data class PreferenceEntity(@PrimaryKey val key: String, val json: String)
+@Entity(tableName = "preference") data class PreferenceEntity(@PrimaryKey val key: String, val json: String)
 
 @Dao
 interface ServerDao {
     @Query("SELECT * FROM server ORDER BY lastSeenEpochMs DESC") fun observeAll(): Flow<List<ServerEntity>>
+
     @Query("SELECT * FROM server WHERE id = :id") suspend fun get(id: String): ServerEntity?
+
     @Upsert suspend fun upsert(server: ServerEntity)
+
     @Query("DELETE FROM server WHERE id = :id") suspend fun delete(id: String)
 }
 
 @Dao
 interface AccountDao {
     @Query("SELECT * FROM account ORDER BY lastUsedEpochMs DESC") fun observeAll(): Flow<List<AccountEntity>>
-    @Query("SELECT * FROM account WHERE serverId = :serverId AND userId = :userId") suspend fun get(serverId: String, userId: String): AccountEntity?
+
+    @Query("SELECT * FROM account WHERE serverId = :serverId AND userId = :userId")
+    suspend fun get(serverId: String, userId: String): AccountEntity?
+
     @Query("SELECT * FROM account ORDER BY lastUsedEpochMs DESC LIMIT 1") suspend fun lastUsed(): AccountEntity?
+
     @Upsert suspend fun upsert(account: AccountEntity)
-    @Query("DELETE FROM account WHERE serverId = :serverId AND userId = :userId") suspend fun delete(serverId: String, userId: String)
+
+    @Query("DELETE FROM account WHERE serverId = :serverId AND userId = :userId")
+    suspend fun delete(serverId: String, userId: String)
 }
 
 @Dao
 interface PreferenceDao {
     @Query("SELECT json FROM preference WHERE `key` = :key") suspend fun get(key: String): String?
+
     @Upsert suspend fun put(entity: PreferenceEntity)
 }
 
@@ -61,10 +70,14 @@ interface PreferenceDao {
 @ConstructedBy(HotaruDatabaseConstructor::class)
 abstract class HotaruDatabase : RoomDatabase() {
     abstract fun servers(): ServerDao
+
     abstract fun accounts(): AccountDao
+
     abstract fun preferences(): PreferenceDao
 
-    companion object { internal const val FILE_NAME = "hotaru.sqlite" }
+    companion object {
+        internal const val FILE_NAME = "hotaru.sqlite"
+    }
 }
 
 @Suppress("KotlinNoActualForExpect")

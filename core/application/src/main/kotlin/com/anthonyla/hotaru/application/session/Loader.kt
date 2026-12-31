@@ -1,7 +1,7 @@
 package com.anthonyla.hotaru.application.session
 
-import com.anthonyla.hotaru.application.map
 import com.anthonyla.hotaru.application.Outcome
+import com.anthonyla.hotaru.application.map
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -30,9 +30,14 @@ class Loader<T>(
 
     init {
         scope.launch {
-            combine(isShown, connectivity.isOnline, connectivity.reconnects, invalidated) { shown, online, reconnects, dirty ->
-                shown && (dirty || online && latest?.isStale(reconnects) == true)
-            }.collect { if (it) refresh() }
+            combine(isShown, connectivity.isOnline, connectivity.reconnects, invalidated) {
+                    shown,
+                    online,
+                    reconnects,
+                    dirty ->
+                    shown && (dirty || online && latest?.isStale(reconnects) == true)
+                }
+                .collect { if (it) refresh() }
         }
     }
 
@@ -40,7 +45,9 @@ class Loader<T>(
 
     fun refresh() = start(isSilent = latest?.succeeded == true)
 
-    fun invalidate() { invalidated.value = true }
+    fun invalidate() {
+        invalidated.value = true
+    }
 
     fun clear() {
         invalidated.value = false
@@ -73,7 +80,7 @@ class Loader<T>(
             ensureActive()
             load.succeeded = result is Outcome.Success
             onResult(result)
-            result.map { }
+            result.map {}
         }
     }
 }

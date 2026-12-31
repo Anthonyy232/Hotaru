@@ -17,14 +17,19 @@ import com.meta.spatial.uiset.theme.SpatialTheme
 
 @Composable
 internal fun Loading() {
-    Box(Modifier.fillMaxWidth().padding(HotaruDimens.section), contentAlignment = Alignment.Center) { Spinner(size = LoadingSpinnerSize) }
+    Box(Modifier.fillMaxWidth().padding(HotaruDimens.section), contentAlignment = Alignment.Center) {
+        Spinner(size = LoadingSpinnerSize)
+    }
 }
 
 private val LoadingSpinnerSize = 40.dp
 
 @Composable
 internal fun EmptyState(title: String, detail: String) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = HotaruDimens.gutter, vertical = HotaruDimens.section), verticalArrangement = Arrangement.spacedBy(HotaruDimens.sm)) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = HotaruDimens.gutter, vertical = HotaruDimens.section),
+        verticalArrangement = Arrangement.spacedBy(HotaruDimens.sm),
+    ) {
         Text(title, style = SpatialTheme.typography.headline3Strong)
         Text(detail, style = SpatialTheme.typography.body1, color = HotaruColors.TextSecondary)
     }

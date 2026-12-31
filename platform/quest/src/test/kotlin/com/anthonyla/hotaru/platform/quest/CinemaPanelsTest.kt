@@ -13,9 +13,9 @@ import com.anthonyla.hotaru.domain.Ticks
 import com.anthonyla.hotaru.presentation.ShellNotice
 import com.anthonyla.hotaru.presentation.ShellState
 import com.anthonyla.hotaru.presentation.player.PlayerUiState
-import org.junit.jupiter.api.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.junit.jupiter.api.Test
 
 class CinemaPanelsTest {
     @Test

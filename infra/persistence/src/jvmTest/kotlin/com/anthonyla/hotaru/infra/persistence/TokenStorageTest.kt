@@ -7,14 +7,14 @@ import com.anthonyla.hotaru.application.session.SessionManager
 import com.anthonyla.hotaru.domain.Server
 import com.anthonyla.hotaru.testing.FakeClock
 import com.anthonyla.hotaru.testing.FakeServerConnectionFactory
-import com.anthonyla.hotaru.testing.getOrThrow
 import com.anthonyla.hotaru.testing.InMemorySecureStore
 import com.anthonyla.hotaru.testing.NoopLogger
-import kotlinx.coroutines.test.runTest
+import com.anthonyla.hotaru.testing.getOrThrow
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlinx.coroutines.test.runTest
 
 class TokenStorageTest {
     @Test
@@ -28,16 +28,17 @@ class TokenStorageTest {
             val session = connections.publicServer(server.baseUrl).authenticateByName("Quest", "quest").getOrThrow()
             val path = dir.resolve(HotaruDatabase.FILE_NAME).path
             fun open() = openDatabase(Room.databaseBuilder<HotaruDatabase>(path))
-            fun sessions(db: HotaruDatabase) = SessionManager(
-                connections,
-                RoomServerStore(db.servers()),
-                RoomAccountStore(db.accounts()),
-                RoomSettingsStore(db.preferences()),
-                secure,
-                ItemCache(clock),
-                clock,
-                NoopLogger,
-            )
+            fun sessions(db: HotaruDatabase) =
+                SessionManager(
+                    connections,
+                    RoomServerStore(db.servers()),
+                    RoomAccountStore(db.accounts()),
+                    RoomSettingsStore(db.preferences()),
+                    secure,
+                    ItemCache(clock),
+                    clock,
+                    NoopLogger,
+                )
 
             val db = open()
             try {
@@ -49,7 +50,8 @@ class TokenStorageTest {
             val reopened = open()
             try {
                 val accounts = RoomAccountStore(reopened.accounts())
-                val restore = RestoreSession(sessions(reopened), RoomServerStore(reopened.servers()), accounts, backgroundScope)
+                val restore =
+                    RestoreSession(sessions(reopened), RoomServerStore(reopened.servers()), accounts, backgroundScope)
                 assertEquals(session.account, accounts.lastUsed())
                 val restored = restore(server.id, session.account.userId).getOrThrow()
                 assertEquals(server, restored.server)
@@ -60,7 +62,10 @@ class TokenStorageTest {
 
             assertEquals(listOf(session.accessToken), secure.map.values.toList())
             dir.listFiles().orEmpty().forEach { file ->
-                assertFalse(String(file.readBytes(), Charsets.ISO_8859_1).contains(session.accessToken), "token found in ${file.name}")
+                assertFalse(
+                    String(file.readBytes(), Charsets.ISO_8859_1).contains(session.accessToken),
+                    "token found in ${file.name}",
+                )
             }
         } finally {
             dir.deleteRecursively()

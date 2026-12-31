@@ -1,13 +1,13 @@
 package com.anthonyla.hotaru.application.playback
 
 import com.anthonyla.hotaru.application.AppError
+import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.failure
 import com.anthonyla.hotaru.application.flatMap
 import com.anthonyla.hotaru.application.logFailure
 import com.anthonyla.hotaru.application.map
 import com.anthonyla.hotaru.application.onFailure
 import com.anthonyla.hotaru.application.onSuccess
-import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.ports.LibraryGateway
 import com.anthonyla.hotaru.application.ports.Logger
 import com.anthonyla.hotaru.application.ports.MediaPlayer
@@ -28,16 +28,17 @@ import com.anthonyla.hotaru.domain.SubtitleChoice
 import com.anthonyla.hotaru.domain.Ticks
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -46,12 +47,11 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 private val UP_NEXT_COUNTDOWN = 10.seconds
 private val COUNTDOWN_STEP = 1.seconds
@@ -62,10 +62,15 @@ sealed interface UpNext {
     val item: MediaItem
 
     data class Countdown(override val item: MediaItem, val startsIn: Duration) : UpNext
+
     data class StillWatching(override val item: MediaItem) : UpNext
 }
 
-enum class StartCause { Viewer, Remote, Next }
+enum class StartCause {
+    Viewer,
+    Remote,
+    Next,
+}
 
 data class Starting(val item: MediaItem, val cause: StartCause)
 
@@ -78,7 +83,9 @@ data class PlaybackTuning(
 )
 
 @Singleton
-class PlaybackCoordinator @Inject constructor(
+class PlaybackCoordinator
+@Inject
+constructor(
     private val sessions: SessionManager,
     private val prepare: PreparePlayback,
     private val players: PlayerFactory,
@@ -118,7 +125,10 @@ class PlaybackCoordinator @Inject constructor(
     private var startPause: PauseReason? = null
     private var isHeldAway = false
 
-    private enum class PauseReason { Viewer, Away }
+    private enum class PauseReason {
+        Viewer,
+        Away,
+    }
 
     init {
         scope.launch { presence.isWatching.collect(::viewerWatching) }
@@ -133,9 +143,10 @@ class PlaybackCoordinator @Inject constructor(
         }
     }
 
-    fun play(request: PlaybackRequest, queue: List<MediaItem> = emptyList()) = launchNew(StartCause.Viewer) { active ->
-        playNew(active, request, PlaybackQueue(queue, request.item.id))
-    }
+    fun play(request: PlaybackRequest, queue: List<MediaItem> = emptyList()) =
+        launchNew(StartCause.Viewer) { active ->
+            playNew(active, request, PlaybackQueue(queue, request.item.id))
+        }
 
     fun play(itemIds: List<ItemId>, startIndex: Int, request: (MediaItem) -> PlaybackRequest) {
         if (itemIds.isEmpty()) return
@@ -152,9 +163,10 @@ class PlaybackCoordinator @Inject constructor(
         startJob?.cancel()
     }
 
-    private fun launchNew(cause: StartCause, start: suspend StartScope.(ActiveSession) -> Outcome<PlaySession>) = launchStart(cause) {
-        sessions.withSession { start(it) }.onFailure { _failures.tryEmit(PlayFailure(cause, it)) }
-    }
+    private fun launchNew(cause: StartCause, start: suspend StartScope.(ActiveSession) -> Outcome<PlaySession>) =
+        launchStart(cause) {
+            sessions.withSession { start(it) }.onFailure { _failures.tryEmit(PlayFailure(cause, it)) }
+        }
 
     private suspend fun StartScope.playNew(
         active: ActiveSession,
@@ -197,27 +209,42 @@ class PlaybackCoordinator @Inject constructor(
     private suspend fun <T> whileStarting(block: suspend () -> T): T {
         isStarting = true
         startPause = PauseReason.Away.takeIf { isHeldAway }
-        return try { block() } finally { isStarting = false; startPause = null }
+        return try {
+            block()
+        } finally {
+            isStarting = false
+            startPause = null
+        }
     }
 
-    private suspend fun startPlan(plan: PlaybackPlan, active: ActiveSession, play: Boolean = true): Outcome<PlaySession> {
+    private suspend fun startPlan(
+        plan: PlaybackPlan,
+        active: ActiveSession,
+        play: Boolean = true,
+    ): Outcome<PlaySession> {
         if (sessions.active.value !== active) {
             close()
             return AppError.Unauthorized.failure()
         }
-        val player = players.create(plan, active.connection.playback.mediaRequestHeaders(), settings.settings.value.subtitleSize.scale)
+        val player =
+            players.create(
+                plan,
+                active.connection.playback.mediaRequestHeaders(),
+                settings.settings.value.subtitleSize.scale,
+            )
         player.tuneTo(_tuning.value)
         player.setSubtitleLift(subtitleLift)
-        val session = PlaySession(
-            plan = plan,
-            player = player,
-            owner = active,
-            tuning = tuning,
-            settings = settings,
-            userDataEvents = userDataEvents,
-            scope = scope,
-            logger = logger,
-        )
+        val session =
+            PlaySession(
+                plan = plan,
+                player = player,
+                owner = active,
+                tuning = tuning,
+                settings = settings,
+                userDataEvents = userDataEvents,
+                scope = scope,
+                logger = logger,
+            )
         if (play && startPause == null) player.play()
         stage.show(plan, player)
         _current.value = session
@@ -249,7 +276,8 @@ class PlaybackCoordinator @Inject constructor(
     }
 
     private val MediaPlayer.shouldPauseWhenAway
-        get() = state.value.let { it is PlayerState.Playing || it is PlayerState.Buffering || it is PlayerState.Loading }
+        get() =
+            state.value.let { it is PlayerState.Playing || it is PlayerState.Buffering || it is PlayerState.Loading }
 
     fun pause() {
         _current.value?.player?.pause()
@@ -287,11 +315,11 @@ class PlaybackCoordinator @Inject constructor(
         setVolume(tuning.volumeFraction)
     }
 
-    suspend fun selectAudio(serverStreamIndex: Int): Outcome<Unit> =
-        changeTracks { it.copy(audio = serverStreamIndex) }
+    suspend fun selectAudio(serverStreamIndex: Int): Outcome<Unit> = changeTracks { it.copy(audio = serverStreamIndex) }
 
-    suspend fun selectSubtitle(serverStreamIndex: Int?): Outcome<Unit> =
-        changeTracks { it.copy(subtitle = serverStreamIndex) }
+    suspend fun selectSubtitle(serverStreamIndex: Int?): Outcome<Unit> = changeTracks {
+        it.copy(subtitle = serverStreamIndex)
+    }
 
     private suspend fun changeTracks(change: (TrackSelection) -> TrackSelection): Outcome<Unit> = mutex.withLock {
         val session = _current.value ?: return@withLock Unit.success()
@@ -319,29 +347,37 @@ class PlaybackCoordinator @Inject constructor(
         isFlat: Boolean = session.plan.isFlat,
     ): Outcome<Unit> = whileStarting {
         val plan = session.plan
-        val request = PlaybackRequest(
-            item = plan.item,
-            startAt = startAt ?: session.player.currentPosition,
-            audioStreamIndex = selection.audio,
-            subtitles = selection.subtitle?.let(SubtitleChoice::Stream) ?: SubtitleChoice.Off,
-            choice = ViewingChoice(isFlat = isFlat),
-        )
-        prepare(session.owner, request).flatMap { prepared ->
-            val position = startAt ?: session.player.currentPosition
-            val play = session.player.state.value !is PlayerState.Paused || isHeldAway
-            stopCurrent()
-            startPlan(prepared.copy(startAt = position), session.owner, play)
-        }.map { }
+        val request =
+            PlaybackRequest(
+                item = plan.item,
+                startAt = startAt ?: session.player.currentPosition,
+                audioStreamIndex = selection.audio,
+                subtitles = selection.subtitle?.let(SubtitleChoice::Stream) ?: SubtitleChoice.Off,
+                choice = ViewingChoice(isFlat = isFlat),
+            )
+        prepare(session.owner, request)
+            .flatMap { prepared ->
+                val position = startAt ?: session.player.currentPosition
+                val play = session.player.state.value !is PlayerState.Paused || isHeldAway
+                stopCurrent()
+                startPlan(prepared.copy(startAt = position), session.owner, play)
+            }
+            .map {}
     }
 
-    fun next() = launchStart(StartCause.Next) {
-        val current = _current.value ?: return@launchStart
-        val next = when (val following = queue.peek(current)) {
-            is Outcome.Success -> following.value
-            is Outcome.Failure -> { following.logFailure(logger, TAG, "next item lookup"); null }
+    fun next() =
+        launchStart(StartCause.Next) {
+            val current = _current.value ?: return@launchStart
+            val next =
+                when (val following = queue.peek(current)) {
+                    is Outcome.Success -> following.value
+                    is Outcome.Failure -> {
+                        following.logFailure(logger, TAG, "next item lookup")
+                        null
+                    }
+                }
+            if (next != null) playNext(current, next)
         }
-        if (next != null) playNext(current, next)
-    }
 
     private suspend fun autoplayAfter(ended: PlaySession) {
         fun stillEnded() = _current.value === ended && ended.player.state.value is PlayerState.Ended
@@ -352,7 +388,11 @@ class PlaybackCoordinator @Inject constructor(
             val following = whileStarting { queue.peek(ended) }
             if (!stillEnded()) return
             when (following) {
-                is Outcome.Failure -> { close(); _failures.tryEmit(PlayFailure(StartCause.Next, following.error)); return }
+                is Outcome.Failure -> {
+                    close()
+                    _failures.tryEmit(PlayFailure(StartCause.Next, following.error))
+                    return
+                }
                 is Outcome.Success -> following.value ?: return closeUnlessImmersive()
             }
         }
@@ -371,7 +411,10 @@ class PlaybackCoordinator @Inject constructor(
             var left = UP_NEXT_COUNTDOWN
             while (left > Duration.ZERO) {
                 _upNext.value = UpNext.Countdown(next, left)
-                withTimeoutOrNull(COUNTDOWN_STEP) { answer.await() }?.let { return it }
+                withTimeoutOrNull(COUNTDOWN_STEP) { answer.await() }
+                    ?.let {
+                        return it
+                    }
                 if (presence.isWatching.value) left -= COUNTDOWN_STEP
             }
             unattendedAutoplays++
@@ -393,17 +436,23 @@ class PlaybackCoordinator @Inject constructor(
 
     private suspend fun StartScope.playNext(current: PlaySession, next: MediaItem) {
         show(next)
-        val choice = ViewingChoice(current.selection.value?.let { PlayedTracks(current.plan.source, it) }, isFlat = stage.state.value.isInWindow)
+        val choice =
+            ViewingChoice(
+                current.selection.value?.let { PlayedTracks(current.plan.source, it) },
+                isFlat = stage.state.value.isInWindow,
+            )
         val ended = current.player.state.value is PlayerState.Ended
         if (ended) stopCurrent()
-        prepare(current.owner, PlaybackRequest(next, startAt = Ticks.ZERO, choice = choice)).flatMap { plan ->
-            if (!ended) stopCurrent()
-            queue.advance()
-            startPlan(plan, current.owner)
-        }.onFailure {
-            if (ended) close()
-            _failures.tryEmit(PlayFailure(cause, it))
-        }
+        prepare(current.owner, PlaybackRequest(next, startAt = Ticks.ZERO, choice = choice))
+            .flatMap { plan ->
+                if (!ended) stopCurrent()
+                queue.advance()
+                startPlan(plan, current.owner)
+            }
+            .onFailure {
+                if (ended) close()
+                _failures.tryEmit(PlayFailure(cause, it))
+            }
     }
 
     private fun closeUnlessImmersive() {
@@ -416,7 +465,8 @@ class PlaybackCoordinator @Inject constructor(
         when {
             immersive && plan.isFlatForced -> restart(session, isFlat = false).onSuccess { stage.setImmersive(true) }
             immersive || !plan.needsImmersive -> stage.setImmersive(immersive).success()
-            plan.canPlayInWindow -> restart(session, isFlat = true).onSuccess { stage.setImmersive(false) }.onFailure { close() }
+            plan.canPlayInWindow ->
+                restart(session, isFlat = true).onSuccess { stage.setImmersive(false) }.onFailure { close() }
             else -> close().success()
         }
     }
@@ -441,7 +491,9 @@ class PlaybackCoordinator @Inject constructor(
         _current.value = null
     }
 
-    companion object { private const val TAG = "Playback" }
+    companion object {
+        private const val TAG = "Playback"
+    }
 }
 
 private class PlaybackQueue(private var pending: List<ItemId> = emptyList()) {
@@ -464,7 +516,9 @@ private class PlaybackQueue(private var pending: List<ItemId> = emptyList()) {
             val page = loadPage(library)
             if (page is Outcome.Failure) return page
         }
-        remaining.firstOrNull()?.let { return it.success() }
+        remaining.firstOrNull()?.let {
+            return it.success()
+        }
         val item = session.plan.item
         val seriesId = (item as? Episode)?.seriesId ?: return null.success()
         return library.nextEpisode(seriesId, item.id)

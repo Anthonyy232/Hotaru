@@ -1,9 +1,9 @@
 package com.anthonyla.hotaru.presentation.library
 
+import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.library.BrowseView
 import com.anthonyla.hotaru.application.map
 import com.anthonyla.hotaru.application.onSuccess
-import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.ports.LibrarySort
 import com.anthonyla.hotaru.application.ports.Page
 import com.anthonyla.hotaru.application.ports.SettingsStore
@@ -15,8 +15,8 @@ import com.anthonyla.hotaru.domain.MediaItem
 import com.anthonyla.hotaru.domain.UserData
 import com.anthonyla.hotaru.domain.withUserData
 import com.anthonyla.hotaru.presentation.ScreenEffect
-import com.anthonyla.hotaru.presentation.userMessage
 import com.anthonyla.hotaru.presentation.ViewModel
+import com.anthonyla.hotaru.presentation.userMessage
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
@@ -39,22 +39,35 @@ data class LibraryViewState(
     val error: String? = null,
     val nextPageError: String? = null,
 ) {
-    val isLandscape: Boolean get() = items.firstOrNull()?.hasLandscapeCard == true
-    val showEmpty: Boolean get() = !isLoading && items.isEmpty() && error == null
-    val emptyMessage: String get() = if (isUnplayedOnly || isFavoritesOnly) "Try clearing the filters." else "This library has no items."
-    val sortLabel: String get() = when (sort) {
-        LibrarySort.Name -> "By name"
-        LibrarySort.NewestAddedFirst -> "Recently added"
-        LibrarySort.NewestReleaseFirst -> "Latest releases"
-    }
+    val isLandscape: Boolean
+        get() = items.firstOrNull()?.hasLandscapeCard == true
+
+    val showEmpty: Boolean
+        get() = !isLoading && items.isEmpty() && error == null
+
+    val emptyMessage: String
+        get() = if (isUnplayedOnly || isFavoritesOnly) "Try clearing the filters." else "This library has no items."
+
+    val sortLabel: String
+        get() =
+            when (sort) {
+                LibrarySort.Name -> "By name"
+                LibrarySort.NewestAddedFirst -> "Recently added"
+                LibrarySort.NewestReleaseFirst -> "Latest releases"
+            }
 }
 
 sealed interface LibraryViewIntent {
     data class Scrolled(val lastVisibleIndex: Int) : LibraryViewIntent
+
     data object NextSort : LibraryViewIntent
+
     data object ToggleUnplayed : LibraryViewIntent
+
     data object ToggleFavorites : LibraryViewIntent
+
     data class Open(val item: MediaItem) : LibraryViewIntent
+
     data object Retry : LibraryViewIntent
 }
 
@@ -77,28 +90,36 @@ class LibraryViewViewModel(
     private val positions = HashMap<String, Int>()
     private val nextPage = task { st, isRunning -> st.copy(isLoadingMore = isRunning) }
 
-    private val firstPage = loader(
-        connectivity,
-        reloadsStale = false,
-        onStart = {
-            nextPage.cancel()
-            positions.clear()
-            update { it.copy(isLoading = true, items = emptyList(), nextIndex = null, error = null, nextPageError = null) }
-        },
-        onResult = { r ->
-            when (r) {
-                is Outcome.Success -> append(r.value, startIndex = 0)
-                is Outcome.Failure -> update { it.copy(isLoading = false, error = r.error.userMessage()) }
-            }
-        },
-    ) { page(startIndex = 0) }
+    private val firstPage =
+        loader(
+            connectivity,
+            reloadsStale = false,
+            onStart = {
+                nextPage.cancel()
+                positions.clear()
+                update {
+                    it.copy(isLoading = true, items = emptyList(), nextIndex = null, error = null, nextPageError = null)
+                }
+            },
+            onResult = { r ->
+                when (r) {
+                    is Outcome.Success -> append(r.value, startIndex = 0)
+                    is Outcome.Failure -> update { it.copy(isLoading = false, error = r.error.userMessage()) }
+                }
+            },
+        ) {
+            page(startIndex = 0)
+        }
 
     init {
         launch {
-            settings.settings.map { it.librarySort }.distinctUntilChanged().collect { sort ->
-                update { it.copy(sort = sort) }
-                firstPage.load()
-            }
+            settings.settings
+                .map { it.librarySort }
+                .distinctUntilChanged()
+                .collect { sort ->
+                    update { it.copy(sort = sort) }
+                    firstPage.load()
+                }
         }
         launch {
             userDataEvents.changes.collect { changes ->
@@ -108,8 +129,10 @@ class LibraryViewViewModel(
                 for ((id, data) in changes) {
                     val index = positions[id.value]
                     if (state.isFavoritesOnly || state.isUnplayedOnly) {
-                        val matches = (!state.isFavoritesOnly || data.isFavorite) && (!state.isUnplayedOnly || !data.isPlayed)
-                        val membershipChanged = if (index == null) matches || state.isLoading || state.isLoadingMore else !matches
+                        val matches =
+                            (!state.isFavoritesOnly || data.isFavorite) && (!state.isUnplayedOnly || !data.isPlayed)
+                        val membershipChanged =
+                            if (index == null) matches || state.isLoading || state.isLoadingMore else !matches
                         if (membershipChanged) {
                             firstPage.invalidate()
                             return@collect
@@ -136,9 +159,22 @@ class LibraryViewViewModel(
                 val idle = !current.isLoading && !current.isLoadingMore && current.nextPageError == null
                 if (nearEnd && idle) loadNextPage()
             }
-            LibraryViewIntent.NextSort -> launch { settings.update { it.copy(librarySort = LibrarySort.entries[(it.librarySort.ordinal + 1) % LibrarySort.entries.size]) } }
-            LibraryViewIntent.ToggleUnplayed -> { update { it.copy(isUnplayedOnly = !it.isUnplayedOnly) }; firstPage.load() }
-            LibraryViewIntent.ToggleFavorites -> { update { it.copy(isFavoritesOnly = !it.isFavoritesOnly) }; firstPage.load() }
+            LibraryViewIntent.NextSort ->
+                launch {
+                    settings.update {
+                        it.copy(
+                            librarySort = LibrarySort.entries[(it.librarySort.ordinal + 1) % LibrarySort.entries.size]
+                        )
+                    }
+                }
+            LibraryViewIntent.ToggleUnplayed -> {
+                update { it.copy(isUnplayedOnly = !it.isUnplayedOnly) }
+                firstPage.load()
+            }
+            LibraryViewIntent.ToggleFavorites -> {
+                update { it.copy(isFavoritesOnly = !it.isFavoritesOnly) }
+                firstPage.load()
+            }
             is LibraryViewIntent.Open -> emit(ScreenEffect.OpenItem(intent.item.id))
             LibraryViewIntent.Retry -> if (current.error != null) firstPage.load() else loadNextPage()
         }
@@ -176,10 +212,11 @@ class LibraryViewViewModel(
         try {
             return browse(state.view, state.sort, state.isUnplayedOnly, state.isFavoritesOnly, startIndex).map { page ->
                 if (changes.isEmpty()) return@map page
-                val conflicts = page.items.mapNotNull { item ->
-                    val change = changes.remove(item.id) ?: return@mapNotNull null
-                    item.id.takeIf { change != item.userData }
-                }
+                val conflicts =
+                    page.items.mapNotNull { item ->
+                        val change = changes.remove(item.id) ?: return@mapNotNull null
+                        item.id.takeIf { change != item.userData }
+                    }
                 if (conflicts.isEmpty()) return@map page
                 // HTTP and socket data have no shared revision. Only events during the recheck supersede it.
                 changes.clear()

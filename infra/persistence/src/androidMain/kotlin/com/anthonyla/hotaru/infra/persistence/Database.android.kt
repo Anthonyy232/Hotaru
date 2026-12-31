@@ -20,6 +20,8 @@ object DatabaseBindings {
             .build()
 
     @Provides fun servers(db: HotaruDatabase): ServerDao = db.servers()
+
     @Provides fun accounts(db: HotaruDatabase): AccountDao = db.accounts()
+
     @Provides fun preferences(db: HotaruDatabase): PreferenceDao = db.preferences()
 }

@@ -1,9 +1,8 @@
 package com.anthonyla.hotaru.application.playback
 
+import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.logFailure
 import com.anthonyla.hotaru.application.onSuccess
-import com.anthonyla.hotaru.application.Outcome
-import com.anthonyla.hotaru.application.success
 import com.anthonyla.hotaru.application.ports.ItemTimeline
 import com.anthonyla.hotaru.application.ports.Logger
 import com.anthonyla.hotaru.application.ports.MediaPlayer
@@ -14,16 +13,18 @@ import com.anthonyla.hotaru.application.ports.PlayerTracks
 import com.anthonyla.hotaru.application.ports.SegmentAction
 import com.anthonyla.hotaru.application.ports.SettingsStore
 import com.anthonyla.hotaru.application.session.ActiveSession
+import com.anthonyla.hotaru.application.success
 import com.anthonyla.hotaru.application.userdata.UserDataEvents
 import com.anthonyla.hotaru.domain.AudioStream
-import com.anthonyla.hotaru.domain.MediaStream
 import com.anthonyla.hotaru.domain.MediaSegment
 import com.anthonyla.hotaru.domain.MediaSegmentKind
+import com.anthonyla.hotaru.domain.MediaStream
 import com.anthonyla.hotaru.domain.PlaybackPlan
 import com.anthonyla.hotaru.domain.SubtitleStream
 import com.anthonyla.hotaru.domain.Ticks
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,15 +33,15 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.withTimeoutOrNull
 
 private val PLAYING_INTERVAL = 3.seconds
 private val PAUSED_INTERVAL = 15.seconds
 
 data class TrackSelection(val audio: Int?, val subtitle: Int?)
 
-internal val PlaybackPlan.selection get() = TrackSelection(audioStreamIndex, subtitleStreamIndex)
+internal val PlaybackPlan.selection
+    get() = TrackSelection(audioStreamIndex, subtitleStreamIndex)
 
 data class PlayableTrack<S : MediaStream>(val id: String, val stream: S)
 
@@ -58,7 +59,8 @@ data class PickableStreams(
 private fun PlaybackPlan.pair(tracks: PlayerTracks): SessionTracks {
     val audio = pair(tracks.audio, deliveredAudio)
     val subtitles = pair(tracks.subtitles, playerSubtitles)
-    return if (isServerStream) SessionTracks(audio, subtitles, PickableStreams(source.audioStreams, source.subtitleStreams))
+    return if (isServerStream)
+        SessionTracks(audio, subtitles, PickableStreams(source.audioStreams, source.subtitleStreams))
     else SessionTracks(audio, subtitles)
 }
 
@@ -111,9 +113,13 @@ class PlaySession(
         val tracks = plan.pair(player.tracks.value)
         val options = tracks.pickable
         if (selection.audio != null && options.audio.none { it.index == selection.audio }) return Unit.success()
-        if (selection.subtitle != null && options.subtitles.none { it.index == selection.subtitle }) return Unit.success()
+        if (selection.subtitle != null && options.subtitles.none { it.index == selection.subtitle })
+            return Unit.success()
         if (plan.isServerStream) return restart()
-        show(selection.audio?.let { a -> tracks.audio.first { it.stream.index == a } }, selection.subtitle?.let { s -> tracks.subtitles.first { it.stream.index == s } })
+        show(
+            selection.audio?.let { a -> tracks.audio.first { it.stream.index == a } },
+            selection.subtitle?.let { s -> tracks.subtitles.first { it.stream.index == s } },
+        )
         _selection.value = selection
         return Unit.success()
     }
@@ -137,35 +143,49 @@ class PlaySession(
         job.cancel()
         val last = report(player.currentPosition, paused = true)
         player.release()
-        if (hasStarted) scope.launch {
-            gateway.reportStopped(last).logFailure(logger, TAG, "report stopped")
-            owner.connection.userData.get(plan.item.id)
-                .onSuccess { userDataEvents.publish(owner, mapOf(plan.item.id to it)) }
-                .logFailure(logger, TAG, "user data after stop")
-        }
+        if (hasStarted)
+            scope.launch {
+                gateway.reportStopped(last).logFailure(logger, TAG, "report stopped")
+                owner.connection.userData
+                    .get(plan.item.id)
+                    .onSuccess { userDataEvents.publish(owner, mapOf(plan.item.id to it)) }
+                    .logFailure(logger, TAG, "user data after stop")
+            }
     }
 
     private suspend fun reportingLoop() {
         val ready = player.state.first { it is PlayerState.Playing || it is PlayerState.Paused }
         hasStarted = true
-        gateway.reportStart(report(player.currentPosition, paused = ready is PlayerState.Paused)).logFailure(logger, TAG, "report start")
+        gateway
+            .reportStart(report(player.currentPosition, paused = ready is PlayerState.Paused))
+            .logFailure(logger, TAG, "report start")
         while (true) {
             val running = player.state.value.isPlayingForReports
-            withTimeoutOrNull(if (running) PLAYING_INTERVAL else PAUSED_INTERVAL) { player.state.first { it.isPlayingForReports != running } }
+            withTimeoutOrNull(if (running) PLAYING_INTERVAL else PAUSED_INTERVAL) {
+                player.state.first { it.isPlayingForReports != running }
+            }
             val state = player.state.first { it !is PlayerState.Ended }
             val pausedNow = !state.isPlayingForReports
-            gateway.reportProgress(report(player.currentPosition, paused = pausedNow)).logFailure(logger, TAG, "report progress")
+            gateway
+                .reportProgress(report(player.currentPosition, paused = pausedNow))
+                .logFailure(logger, TAG, "report progress")
             if (pausedNow && plan.isHls) {
                 gateway.ping(plan.playSessionId).logFailure(logger, TAG, "ping")
             }
         }
     }
 
-    private val PlayerState.isPlayingForReports get() = this is PlayerState.Playing || this is PlayerState.Buffering
+    private val PlayerState.isPlayingForReports
+        get() = this is PlayerState.Playing || this is PlayerState.Buffering
 
     private suspend fun segmentLoop() {
-        val segments = gateway.segments(plan.item.id).getOrNull().orEmpty()
-            .filter { it.kind != MediaSegmentKind.Unknown && it.start < it.end }.distinct()
+        val segments =
+            gateway
+                .segments(plan.item.id)
+                .getOrNull()
+                .orEmpty()
+                .filter { it.kind != MediaSegmentKind.Unknown && it.start < it.end }
+                .distinct()
         if (segments.isEmpty()) return
         val boundaries = buildSet {
             for (segment in segments) {
@@ -173,18 +193,21 @@ class PlaySession(
                 add(segment.end)
             }
         }
-        player.positionsAt(boundaries).takeWhile { skippedSegments.size < segments.size }.collect { position ->
-            for (segment in segments) {
-                if (position !in segment || segment in skippedSegments) continue
-                when (actionFor(segment.kind)) {
-                    SegmentAction.Ignore -> continue
-                    SegmentAction.Skip -> skip(segment)
-                    SegmentAction.Prompt -> _activeSegment.value = segment
+        player
+            .positionsAt(boundaries)
+            .takeWhile { skippedSegments.size < segments.size }
+            .collect { position ->
+                for (segment in segments) {
+                    if (position !in segment || segment in skippedSegments) continue
+                    when (actionFor(segment.kind)) {
+                        SegmentAction.Ignore -> continue
+                        SegmentAction.Skip -> skip(segment)
+                        SegmentAction.Prompt -> _activeSegment.value = segment
+                    }
+                    return@collect
                 }
-                return@collect
+                _activeSegment.value = null
             }
-            _activeSegment.value = null
-        }
     }
 
     private fun actionFor(kind: MediaSegmentKind): SegmentAction {
@@ -192,26 +215,30 @@ class PlaySession(
         return when (kind) {
             MediaSegmentKind.Intro -> s.introAction
             MediaSegmentKind.Outro -> s.outroAction
-            MediaSegmentKind.Recap, MediaSegmentKind.Preview -> s.recapAction
+            MediaSegmentKind.Recap,
+            MediaSegmentKind.Preview -> s.recapAction
             MediaSegmentKind.Commercial -> SegmentAction.Skip
             MediaSegmentKind.Unknown -> SegmentAction.Ignore
         }
     }
 
-    private fun report(position: Ticks, paused: Boolean) = PlaybackReport(
-        itemId = plan.item.id,
-        mediaSourceId = plan.source.id,
-        playSessionId = plan.playSessionId,
-        position = position,
-        isPaused = paused,
-        isMuted = tuning.value.volumeFraction <= 0f,
-        volume = (tuning.value.volumeFraction * 100).toInt(),
-        audioStreamIndex = _selection.value?.audio,
-        subtitleStreamIndex = _selection.value?.subtitle,
-        method = plan.method,
-    )
+    private fun report(position: Ticks, paused: Boolean) =
+        PlaybackReport(
+            itemId = plan.item.id,
+            mediaSourceId = plan.source.id,
+            playSessionId = plan.playSessionId,
+            position = position,
+            isPaused = paused,
+            isMuted = tuning.value.volumeFraction <= 0f,
+            volume = (tuning.value.volumeFraction * 100).toInt(),
+            audioStreamIndex = _selection.value?.audio,
+            subtitleStreamIndex = _selection.value?.subtitle,
+            method = plan.method,
+        )
 
-    companion object { private const val TAG = "PlaySession" }
+    companion object {
+        private const val TAG = "PlaySession"
+    }
 }
 
 fun MediaPlayer.seekBy(delta: Duration) = seekTo((currentPosition + delta).coerceAtLeast(Ticks.ZERO))

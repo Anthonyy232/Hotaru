@@ -1,7 +1,7 @@
 package com.anthonyla.hotaru.application.library
 
-import com.anthonyla.hotaru.application.onSuccess
 import com.anthonyla.hotaru.application.Outcome
+import com.anthonyla.hotaru.application.onSuccess
 import com.anthonyla.hotaru.application.success
 import com.anthonyla.hotaru.domain.ItemId
 import com.anthonyla.hotaru.domain.MediaItem
@@ -19,19 +19,30 @@ private val ITEM_FRESHNESS = 10.minutes
 @Singleton
 class ItemCache @Inject constructor(private val clock: Clock) {
     private data class Key(val serverId: ServerId, val userId: UserId, val itemId: ItemId)
+
     private class Entry(val item: MediaItem, val fetchedAt: Instant)
 
     private val pending = mutableMapOf<Key, Any>()
-    private val entries = object : LinkedHashMap<Key, Entry>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, ItemCache.Entry>): Boolean = size > MAX_ITEMS
-    }
-
-    internal suspend fun getOrLoad(serverId: ServerId, userId: UserId, id: ItemId, load: suspend () -> Outcome<MediaItem>): Outcome<MediaItem> {
-        val key = Key(serverId, userId, id)
-        val request = synchronized(this) {
-            get(key)?.let { return it.success() }
-            Any().also { pending[key] = it }
+    private val entries =
+        object : LinkedHashMap<Key, Entry>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, ItemCache.Entry>): Boolean =
+                size > MAX_ITEMS
         }
+
+    internal suspend fun getOrLoad(
+        serverId: ServerId,
+        userId: UserId,
+        id: ItemId,
+        load: suspend () -> Outcome<MediaItem>,
+    ): Outcome<MediaItem> {
+        val key = Key(serverId, userId, id)
+        val request =
+            synchronized(this) {
+                get(key)?.let {
+                    return it.success()
+                }
+                Any().also { pending[key] = it }
+            }
         try {
             return load().onSuccess { item ->
                 synchronized(this) {

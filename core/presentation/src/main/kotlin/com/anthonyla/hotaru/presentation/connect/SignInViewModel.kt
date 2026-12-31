@@ -1,17 +1,17 @@
 package com.anthonyla.hotaru.presentation.connect
 
 import com.anthonyla.hotaru.application.AppError
+import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.auth.RestoreSession
 import com.anthonyla.hotaru.application.auth.SignInWithPassword
 import com.anthonyla.hotaru.application.auth.SignInWithQuickConnect
 import com.anthonyla.hotaru.application.onFailure
-import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.ports.PublicUser
 import com.anthonyla.hotaru.application.ports.QuickConnectCode
 import com.anthonyla.hotaru.application.ports.ServerConnectionFactory
 import com.anthonyla.hotaru.domain.Server
-import com.anthonyla.hotaru.presentation.userMessage
 import com.anthonyla.hotaru.presentation.ViewModel
+import com.anthonyla.hotaru.presentation.userMessage
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
@@ -34,19 +34,29 @@ data class SignInState(
     val error: String? = null,
     val loadError: String? = null,
 ) {
-    val effectiveUsername: String get() = selectedUser?.name ?: username
-    val canSubmit: Boolean get() = effectiveUsername.isNotBlank()
+    val effectiveUsername: String
+        get() = selectedUser?.name ?: username
 
-    val shownQuickConnectCode: QuickConnectCode? get() = quickConnectCode?.takeIf { !showPassword }
+    val canSubmit: Boolean
+        get() = effectiveUsername.isNotBlank()
+
+    val shownQuickConnectCode: QuickConnectCode?
+        get() = quickConnectCode?.takeIf { !showPassword }
 }
 
 sealed interface SignInIntent {
     data object UseQuickConnect : SignInIntent
+
     data class SelectUser(val user: PublicUser) : SignInIntent
+
     data class UsernameChanged(val value: String) : SignInIntent
+
     data class PasswordChanged(val value: String) : SignInIntent
+
     data object UsePassword : SignInIntent
+
     data object Submit : SignInIntent
+
     data object Retry : SignInIntent
 }
 
@@ -90,14 +100,21 @@ class SignInViewModel(
         loading?.cancel()
         update { it.copy(loadError = null) }
         loading = launch {
-            val (users, quickConnectEnabled) = coroutineScope {
-                val users = async { publicServer.users() }
-                val enabled = async { publicServer.quickConnectEnabled() }
-                users.await() to enabled.await()
-            }
+            val (users, quickConnectEnabled) =
+                coroutineScope {
+                    val users = async { publicServer.users() }
+                    val enabled = async { publicServer.quickConnectEnabled() }
+                    users.await() to enabled.await()
+                }
             val failure = (users as? Outcome.Failure ?: quickConnectEnabled as? Outcome.Failure)?.error
             val enabled = quickConnectEnabled.getOrNull() == true
-            update { it.copy(users = users.getOrNull() ?: it.users, canUseQuickConnect = enabled, loadError = failure?.userMessage()) }
+            update {
+                it.copy(
+                    users = users.getOrNull() ?: it.users,
+                    canUseQuickConnect = enabled,
+                    loadError = failure?.userMessage(),
+                )
+            }
             if (enabled && !current.showPassword) beginQuickConnect() else usePassword()
         }
     }

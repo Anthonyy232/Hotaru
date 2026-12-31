@@ -16,7 +16,9 @@ import kotlin.test.assertNull
 
 class MediaCardContentTest {
     private fun badges(data: UserData) =
-        MediaCardContent.of(Series(ItemId("s"), "S", userData = data)).let { Triple(it.isFavorite, it.isPlayed, it.unplayedCount) }
+        MediaCardContent.of(Series(ItemId("s"), "S", userData = data)).let {
+            Triple(it.isFavorite, it.isPlayed, it.unplayedCount)
+        }
 
     @Test
     fun `nothing left to watch shows no count`() {
@@ -40,7 +42,8 @@ class MediaCardContentTest {
 
     @Test
     fun `a landscape card prefers the thumb, then the poster, then the backdrop, and a poster card shows the poster`() {
-        fun image(images: ImageSet, landscape: Boolean = true) = MediaCardContent.of(Movie(ItemId("m"), "M", images = images), landscape).image
+        fun image(images: ImageSet, landscape: Boolean = true) =
+            MediaCardContent.of(Movie(ItemId("m"), "M", images = images), landscape).image
         val primary = ImageRef(ItemId("m"), ImageType.Primary, "p")
         val backdrop = ImageRef(ItemId("m"), ImageType.Backdrop, "b")
         val thumb = ImageRef(ItemId("m"), ImageType.Thumb, "t")

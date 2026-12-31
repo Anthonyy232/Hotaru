@@ -11,15 +11,15 @@ import com.anthonyla.hotaru.presentation.library.LibraryViewIntent
 import com.anthonyla.hotaru.presentation.library.LibraryViewViewModel
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.test.Test
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LibraryViewViewModelTest {
@@ -31,11 +31,16 @@ class LibraryViewViewModelTest {
         val second = Fixtures.neonTide.id
         h.fake.updateUserData(second) { it.copy(isFavorite = true) }
         val release = CompletableDeferred<Unit>()
-        h.fake.deliverPage = { _, page -> release.await(); page }
+        h.fake.deliverPage = { _, page ->
+            release.await()
+            page
+        }
         val vm = libraryViewViewModel(h, Fixtures.moviesView)
         runCurrent()
         val favorite = h.fake.updateUserData(first) { it.copy(isFavorite = true) }
-        h.fake.events.emit(ServerEvent.UserDataChanged(mapOf(first to favorite, second to UserData(), ItemId("other") to favorite)))
+        h.fake.events.emit(
+            ServerEvent.UserDataChanged(mapOf(first to favorite, second to UserData(), ItemId("other") to favorite))
+        )
         runCurrent()
         release.complete(Unit)
         runCurrent()
@@ -50,7 +55,10 @@ class LibraryViewViewModelTest {
         val id = Fixtures.auroraDrift.id
         h.fake.updateUserData(id) { it.copy(isFavorite = true) }
         val release = CompletableDeferred<Unit>()
-        h.fake.deliverPage = { _, page -> release.await(); page }
+        h.fake.deliverPage = { _, page ->
+            release.await()
+            page
+        }
         val vm = libraryViewViewModel(h, Fixtures.moviesView)
         runCurrent()
         h.fake.events.emit(ServerEvent.UserDataChanged(mapOf(id to UserData())))
@@ -73,7 +81,10 @@ class LibraryViewViewModelTest {
         runCurrent()
         val release = CompletableDeferred<Unit>()
         val read = CompletableDeferred<Unit>()
-        h.fake.deliverPage = { _, page -> release.await(); page }
+        h.fake.deliverPage = { _, page ->
+            release.await()
+            page
+        }
         h.fake.beforeItemsResponse = { read.await() }
         vm.onIntent(LibraryViewIntent.Scrolled(vm.state.value.items.lastIndex))
         runCurrent()
@@ -81,7 +92,9 @@ class LibraryViewViewModelTest {
         val next = movies[60].id
         val watched = h.fake.updateUserData(next) { it.copy(isPlayed = true) }
         val played = h.fake.updateUserData(last) { it.copy(isPlayed = true) }
-        h.fake.events.emit(ServerEvent.UserDataChanged(mapOf(movies.first().id to played, next to watched, last to played)))
+        h.fake.events.emit(
+            ServerEvent.UserDataChanged(mapOf(movies.first().id to played, next to watched, last to played))
+        )
         runCurrent()
         assertTrue(vm.state.value.items.first().isPlayed)
         release.complete(Unit)
@@ -101,7 +114,10 @@ class LibraryViewViewModelTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         val release = CompletableDeferred<Unit>()
-        h.fake.deliverPage = { query, page -> if (query.sort == LibrarySort.Name) release.await(); page }
+        h.fake.deliverPage = { query, page ->
+            if (query.sort == LibrarySort.Name) release.await()
+            page
+        }
         val vm = libraryViewViewModel(h, Fixtures.moviesView)
         runCurrent()
         h.fake.events.emit(ServerEvent.UserDataChanged(mapOf(Fixtures.auroraDrift.id to UserData(isFavorite = true))))
@@ -115,16 +131,23 @@ class LibraryViewViewModelTest {
     @Test
     fun `removing the first favorite keeps the last match across the page boundary`() = runTest {
         val h = ApplicationHarness(backgroundScope)
-        val favorites = (1..61).map { n ->
-            Movie(ItemId("lantern-$n"), "Lantern ${100 + n}", userData = UserData(isFavorite = true))
-        }
+        val favorites =
+            (1..61).map { n ->
+                Movie(ItemId("lantern-$n"), "Lantern ${100 + n}", userData = UserData(isFavorite = true))
+            }
         h.fake.items += favorites.associateBy { it.id }
         h.fake.parents += favorites.associate { it.id to Fixtures.moviesView.id }
         h.signedIn()
         val stack = BackStack(backgroundScope, Route.View(Fixtures.moviesView))
-        val vm = LibraryViewViewModel(
-            stack.state.value.stack.last().scope, Fixtures.moviesView, BrowseView(h.sessions), h.settings, h.userDataEvents, h.connectivity,
-        )
+        val vm =
+            LibraryViewViewModel(
+                stack.state.value.stack.last().scope,
+                Fixtures.moviesView,
+                BrowseView(h.sessions),
+                h.settings,
+                h.userDataEvents,
+                h.connectivity,
+            )
         runCurrent()
         vm.onIntent(LibraryViewIntent.ToggleFavorites)
         runCurrent()
@@ -168,11 +191,12 @@ class LibraryViewViewModelTest {
         vm.onIntent(LibraryViewIntent.NextSort)
         runCurrent()
         val before = vm.state.value.items
-        val changes = mapOf(
-            ItemId("unrelated") to UserData(isPlayed = true),
-            before.first().id to UserData(isFavorite = true),
-            before.last().id to UserData(isPlayed = true),
-        )
+        val changes =
+            mapOf(
+                ItemId("unrelated") to UserData(isPlayed = true),
+                before.first().id to UserData(isFavorite = true),
+                before.last().id to UserData(isPlayed = true),
+            )
         h.fake.events.emit(ServerEvent.UserDataChanged(changes))
         runCurrent()
         val after = vm.state.value.items
@@ -209,7 +233,11 @@ class LibraryViewViewModelTest {
         val vm = libraryViewViewModel(h, Fixtures.moviesView)
         runCurrent()
         val firstPage = vm.state.value.items
-        val expected = h.fake.items.values.filter { h.fake.parents[it.id] == Fixtures.moviesView.id }.sortedBy { it.name }.map { it.id }
+        val expected =
+            h.fake.items.values
+                .filter { h.fake.parents[it.id] == Fixtures.moviesView.id }
+                .sortedBy { it.name }
+                .map { it.id }
         assertTrue(firstPage.size in 1 until expected.size)
 
         h.fake.isOffline = true
@@ -258,7 +286,10 @@ class LibraryViewViewModelTest {
         runCurrent()
         vm.onIntent(LibraryViewIntent.NextSort)
         runCurrent()
-        assertEquals(listOf(Fixtures.glassOrbit3D.id, Fixtures.neonTide.id, Fixtures.auroraDrift.id), vm.state.value.items.map { it.id })
+        assertEquals(
+            listOf(Fixtures.glassOrbit3D.id, Fixtures.neonTide.id, Fixtures.auroraDrift.id),
+            vm.state.value.items.map { it.id },
+        )
 
         val shows = libraryViewViewModel(h, Fixtures.showsView)
         runCurrent()

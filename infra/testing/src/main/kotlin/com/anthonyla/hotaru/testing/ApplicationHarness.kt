@@ -1,5 +1,6 @@
 package com.anthonyla.hotaru.testing
 
+import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.auth.RestoreSession
 import com.anthonyla.hotaru.application.auth.SignInWithPassword
 import com.anthonyla.hotaru.application.auth.SignInWithQuickConnect
@@ -7,7 +8,6 @@ import com.anthonyla.hotaru.application.library.ItemCache
 import com.anthonyla.hotaru.application.library.LibraryViews
 import com.anthonyla.hotaru.application.library.LoadHome
 import com.anthonyla.hotaru.application.library.LoadItemDetail
-import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.playback.PlaySession
 import com.anthonyla.hotaru.application.playback.PlaybackCoordinator
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
@@ -58,17 +58,21 @@ class ApplicationHarness(scope: CoroutineScope) {
     val setFavorite = SetFavorite(sessions, userDataEvents)
     val setPlayed = SetPlayed(sessions, userDataEvents)
     val prepare = PreparePlayback(capabilities, settings)
-    val playback = PlaybackCoordinator(sessions, prepare, players, stage, presence, settings, userDataEvents, scope, NoopLogger)
-    val realtime = RealtimeCoordinator(sessions, playback, cache, libraryViews, userDataEvents, connectivity, scope, NoopLogger)
+    val playback =
+        PlaybackCoordinator(sessions, prepare, players, stage, presence, settings, userDataEvents, scope, NoopLogger)
+    val realtime =
+        RealtimeCoordinator(sessions, playback, cache, libraryViews, userDataEvents, connectivity, scope, NoopLogger)
 
-    val active: ActiveSession get() = checkNotNull(sessions.active.value)
+    val active: ActiveSession
+        get() = checkNotNull(sessions.active.value)
 
     suspend fun server(): Server = addServer("http://fake").getOrThrow().server
 
-    suspend fun restoreLastUsed(): ActiveSession = when (val opened = openServer.lastUsed()) {
-        is Opened.SignedIn -> opened.session
-        else -> throw AssertionError("expected the last used account to be signed in, got $opened")
-    }
+    suspend fun restoreLastUsed(): ActiveSession =
+        when (val opened = openServer.lastUsed()) {
+            is Opened.SignedIn -> opened.session
+            else -> throw AssertionError("expected the last used account to be signed in, got $opened")
+        }
 
     suspend fun signOut(forgetAccount: Boolean) = sessions.signOut(active, forgetAccount)
 
@@ -76,11 +80,14 @@ class ApplicationHarness(scope: CoroutineScope) {
 
     fun play(request: PlaybackRequest, queue: List<MediaItem> = emptyList()): PlaySession {
         playback.play(request, queue)
-        return checkNotNull(playback.current.value?.takeIf { it.plan.item.id == request.item.id }) { "${request.item.name} didn't start" }
+        return checkNotNull(playback.current.value?.takeIf { it.plan.item.id == request.item.id }) {
+            "${request.item.name} didn't start"
+        }
     }
 }
 
-fun <T> Outcome<T>.getOrThrow(): T = when (this) {
-    is Outcome.Success -> value
-    is Outcome.Failure -> throw AssertionError("expected success, got $error")
-}
+fun <T> Outcome<T>.getOrThrow(): T =
+    when (this) {
+        is Outcome.Success -> value
+        is Outcome.Failure -> throw AssertionError("expected success, got $error")
+    }

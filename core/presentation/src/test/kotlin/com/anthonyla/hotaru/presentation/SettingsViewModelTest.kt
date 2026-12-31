@@ -4,15 +4,14 @@ import com.anthonyla.hotaru.application.ports.ClientInfo
 import com.anthonyla.hotaru.presentation.settings.SettingsIntent
 import com.anthonyla.hotaru.presentation.settings.SettingsViewModel
 import com.anthonyla.hotaru.testing.ApplicationHarness
-import com.anthonyla.hotaru.testing.getOrThrow
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
-import kotlin.test.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModelTest {

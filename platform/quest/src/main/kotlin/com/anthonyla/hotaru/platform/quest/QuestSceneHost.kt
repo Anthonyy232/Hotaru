@@ -65,13 +65,13 @@ import com.meta.spatial.toolkit.VideoSurfacePanelRegistration
 import com.meta.spatial.toolkit.Visible
 import com.meta.spatial.vr.LocomotionSystem
 import com.meta.spatial.vr.VRFeature
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.launch
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 private const val UNTRACKED_POSE_TOLERANCE = 1e-4f
 private const val SCREEN_CENTER_ABOVE_EYE_PER_HEIGHT = 0.05f
@@ -100,7 +100,12 @@ private const val FADE_MS = 250L
 private const val TAG = "QuestScene"
 
 internal fun PlayerUiState.hasVisiblePanels(shell: ShellState): Boolean =
-    showControls || isBuffering || activeSegment != null || upNext != null || shell.starting != null || shell.notices.isNotEmpty()
+    showControls ||
+        isBuffering ||
+        activeSegment != null ||
+        upNext != null ||
+        shell.starting != null ||
+        shell.notices.isNotEmpty()
 
 abstract class QuestSceneHost : AppSystemActivity() {
 
@@ -110,15 +115,21 @@ abstract class QuestSceneHost : AppSystemActivity() {
     protected abstract val shell: AppShellModel
     protected abstract val logger: Logger
     protected abstract val controlsPanelSize: DpSize
+
     @Composable protected abstract fun ControlsPanel(recenter: () -> Unit)
+
     protected abstract val statusPanelSize: DpSize
+
     @Composable protected abstract fun StatusPanel()
 
     protected abstract fun returnToWindow()
 
-    private val controlsHeightMeters get() = controlsPanelSize.height.value / PANEL_DP_PER_METER
+    private val controlsHeightMeters
+        get() = controlsPanelSize.height.value / PANEL_DP_PER_METER
+
     private var controlsView: View? = null
-    private val devBridge = DevBridge(this, "controls", { controlsView }, mapOf("recenter" to ::recenter, "back" to ::onBack))
+    private val devBridge =
+        DevBridge(this, "controls", { controlsView }, mapOf("recenter" to ::recenter, "back" to ::onBack))
 
     private val scope = MainScope()
     private lateinit var anchor: Pose
@@ -139,7 +150,8 @@ abstract class QuestSceneHost : AppSystemActivity() {
     private var needsPanelPlacement = false
     private var isPlacing = true
 
-    override fun registerFeatures(): List<SpatialFeature> = listOf(VRFeature(this, handMicrogestureLocomotion = false), ComposeFeature())
+    override fun registerFeatures(): List<SpatialFeature> =
+        listOf(VRFeature(this, handMicrogestureLocomotion = false), ComposeFeature())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -186,7 +198,11 @@ abstract class QuestSceneHost : AppSystemActivity() {
         super.onSceneReady()
         systemManager.findSystem<LocomotionSystem>().enableLocomotion(false)
         systemManager.findSystem<IsdkSystem>().setScenePointerDistance(POINTER_REACH_M)
-        scene.setLightingEnvironment(ambientColor = Vector3(AMBIENT_LIGHT), sunColor = Vector3(0.0f), sunDirection = -Vector3(1f, 3f, 2f))
+        scene.setLightingEnvironment(
+            ambientColor = Vector3(AMBIENT_LIGHT),
+            sunColor = Vector3(0.0f),
+            sunDirection = -Vector3(1f, 3f, 2f),
+        )
         scene.enablePassthrough(true)
         tintPassthrough(0f)
         controlsPanel = Entity.create(Panel(R.id.hotaru_controls_panel), Transform(), Scale(Vector3(1f)), Visible(true))
@@ -196,19 +212,25 @@ abstract class QuestSceneHost : AppSystemActivity() {
         scope.launch {
             anchored.await()
             fadePresence(1f)
-            stage.state.transformWhile { s ->
-                val playing = s.playing?.takeIf { it.isImmersive } ?: return@transformWhile false
-                emit(s to playing.plan)
-                true
-            }.collect { (state, plan) -> render(state, plan) }
+            stage.state
+                .transformWhile { s ->
+                    val playing = s.playing?.takeIf { it.isImmersive } ?: return@transformWhile false
+                    emit(s to playing.plan)
+                    true
+                }
+                .collect { (state, plan) -> render(state, plan) }
             isLeaving = true
-            fadePresence(0f) { destroyCinema(); returnToWindow() }
+            fadePresence(0f) {
+                destroyCinema()
+                returnToWindow()
+            }
         }
     }
 
     /**
-     * The scene stays in the SDK's default STAGE space, fixed to the room, so a recenter the system makes itself (tracking
-     * lost in the dark, the headset back on) moves nothing. The viewer pose is identity until tracking delivers a frame.
+     * The scene stays in the SDK's default STAGE space, fixed to the room, so a recenter the system makes itself
+     * (tracking lost in the dark, the headset back on) moves nothing. The viewer pose is identity until tracking
+     * delivers a frame.
      */
     private inner class PlacementSystem : SystemBase() {
         override fun execute() {
@@ -234,26 +256,43 @@ abstract class QuestSceneHost : AppSystemActivity() {
         player.onIntent(PlayerIntent.Recentered)
     }
 
-    override fun registerPanels(): List<PanelRegistration> = listOf(
-        ComposeViewPanelRegistration(
-            R.id.hotaru_controls_panel,
-            composeViewCreator = { _, ctx -> ComposeView(ctx).apply { setContent { ControlsPanel(::recenter) }; controlsView = this } },
-            settingsCreator = { uiPanelSettings(controlsPanelSize) },
-            panelSetupWithComposeView = { _, panel, _ -> controlsObject = panel; applyAlpha() },
-        ),
-        ComposeViewPanelRegistration(
-            R.id.hotaru_status_panel,
-            composeViewCreator = { _, ctx -> ComposeView(ctx).apply { setContent { StatusPanel() } } },
-            settingsCreator = { uiPanelSettings(statusPanelSize) },
-            panelSetupWithComposeView = { _, panel, _ -> statusObject = panel; applyAlpha() },
-        ),
-    )
+    override fun registerPanels(): List<PanelRegistration> =
+        listOf(
+            ComposeViewPanelRegistration(
+                R.id.hotaru_controls_panel,
+                composeViewCreator = { _, ctx ->
+                    ComposeView(ctx).apply {
+                        setContent { ControlsPanel(::recenter) }
+                        controlsView = this
+                    }
+                },
+                settingsCreator = { uiPanelSettings(controlsPanelSize) },
+                panelSetupWithComposeView = { _, panel, _ ->
+                    controlsObject = panel
+                    applyAlpha()
+                },
+            ),
+            ComposeViewPanelRegistration(
+                R.id.hotaru_status_panel,
+                composeViewCreator = { _, ctx -> ComposeView(ctx).apply { setContent { StatusPanel() } } },
+                settingsCreator = { uiPanelSettings(statusPanelSize) },
+                panelSetupWithComposeView = { _, panel, _ ->
+                    statusObject = panel
+                    applyAlpha()
+                },
+            ),
+        )
 
-    private fun uiPanelSettings(size: DpSize) = UIPanelSettings(
-        shape = QuadShapeOptions(width = size.width.value / PANEL_DP_PER_METER, height = size.height.value / PANEL_DP_PER_METER),
-        display = DpPerMeterDisplayOptions(dpPerMeter = PANEL_DP_PER_METER),
-        style = PanelStyleOptions(themeResourceId = R.style.HotaruPanelTransparent),
-    )
+    private fun uiPanelSettings(size: DpSize) =
+        UIPanelSettings(
+            shape =
+                QuadShapeOptions(
+                    width = size.width.value / PANEL_DP_PER_METER,
+                    height = size.height.value / PANEL_DP_PER_METER,
+                ),
+            display = DpPerMeterDisplayOptions(dpPerMeter = PANEL_DP_PER_METER),
+            style = PanelStyleOptions(themeResourceId = R.style.HotaruPanelTransparent),
+        )
 
     private fun render(state: StageState, plan: PlaybackPlan) {
         if (state.environment != environment) showEnvironment(state.environment)
@@ -269,38 +308,63 @@ abstract class QuestSceneHost : AppSystemActivity() {
         // The panel callbacks fire on a later frame, once the entity below exists.
         lateinit var screen: Cinema
         val id = R.id.hotaru_cinema_panel
-        val stereo = when (plan.stereo) { StereoLayout.SideBySide -> StereoMode.LeftRight; StereoLayout.TopBottom -> StereoMode.UpDown; StereoLayout.Mono -> StereoMode.None }
+        val stereo =
+            when (plan.stereo) {
+                StereoLayout.SideBySide -> StereoMode.LeftRight
+                StereoLayout.TopBottom -> StereoMode.UpDown
+                StereoLayout.Mono -> StereoMode.None
+            }
         val video = plan.source.videoStream
-        val px = PixelDisplayOptions(
-            width = (video?.width ?: DEFAULT_VIDEO_WIDTH_PX).coerceIn(MIN_VIDEO_WIDTH_PX, MAX_VIDEO_SIDE_PX),
-            height = (video?.height ?: DEFAULT_VIDEO_HEIGHT_PX).coerceIn(MIN_VIDEO_HEIGHT_PX, MAX_VIDEO_SIDE_PX),
-        )
+        val px =
+            PixelDisplayOptions(
+                width = (video?.width ?: DEFAULT_VIDEO_WIDTH_PX).coerceIn(MIN_VIDEO_WIDTH_PX, MAX_VIDEO_SIDE_PX),
+                height = (video?.height ?: DEFAULT_VIDEO_HEIGHT_PX).coerceIn(MIN_VIDEO_HEIGHT_PX, MAX_VIDEO_SIDE_PX),
+            )
         registerPanel(
             VideoSurfacePanelRegistration(
                 id,
-                surfaceConsumer = { _, surface -> VideoRenderTarget(surface, px.width, px.height).also { screen.surface = it; stage.surfaceChanged(it) } },
+                surfaceConsumer = { _, surface ->
+                    VideoRenderTarget(surface, px.width, px.height).also {
+                        screen.surface = it
+                        stage.surfaceChanged(it)
+                    }
+                },
                 settingsCreator = {
                     MediaPanelSettings(
-                        shape = when (plan.projection) {
-                            Projection.Equirect180 -> Equirect180ShapeOptions(radius = EQUIRECT_180_RADIUS_M)
-                            Projection.Equirect360 -> Equirect360ShapeOptions(radius = EQUIRECT_360_RADIUS_M)
-                            Projection.Rectilinear -> QuadShapeOptions(width = geometry.widthMeters, height = geometry.heightMeters)
-                        },
+                        shape =
+                            when (plan.projection) {
+                                Projection.Equirect180 -> Equirect180ShapeOptions(radius = EQUIRECT_180_RADIUS_M)
+                                Projection.Equirect360 -> Equirect360ShapeOptions(radius = EQUIRECT_360_RADIUS_M)
+                                Projection.Rectilinear ->
+                                    QuadShapeOptions(width = geometry.widthMeters, height = geometry.heightMeters)
+                            },
                         display = px,
                         rendering = MediaPanelRenderOptions(stereoMode = stereo, zIndex = if (plan.isFlat) 0 else -1),
                     )
                 },
                 panelSetup = { panel, _ ->
                     screen.panel = panel
-                    panel.addInputListener(object : InputListener {
-                        override fun onClick(receiver: SceneObject, hitInfo: HitInfo, sourceOfInput: Entity) = player.onIntent(PlayerIntent.ToggleControls)
-                    })
+                    panel.addInputListener(
+                        object : InputListener {
+                            override fun onClick(receiver: SceneObject, hitInfo: HitInfo, sourceOfInput: Entity) =
+                                player.onIntent(PlayerIntent.ToggleControls)
+                        }
+                    )
                     screenFadeIn?.cancel()
-                    screenFadeIn = fade(0f, 1f, { screenFade = it; applyAlpha() })
+                    screenFadeIn =
+                        fade(
+                            0f,
+                            1f,
+                            {
+                                screenFade = it
+                                applyAlpha()
+                            },
+                        )
                 },
-            ),
+            )
         )
-        val pose = stage.screenPlacement?.takeIf { plan.isFlat }?.let { anchor * it.toPose() } ?: cinemaPose(plan, geometry)
+        val pose =
+            stage.screenPlacement?.takeIf { plan.isFlat }?.let { anchor * it.toPose() } ?: cinemaPose(plan, geometry)
         screen = Cinema(plan, geometry, Entity.create(Panel(id), Transform(pose), Scale(Vector3(1f)), Visible(true)))
         if (plan.isFlat) {
             val showControls = player.state.value.showControls
@@ -318,11 +382,13 @@ abstract class QuestSceneHost : AppSystemActivity() {
                         maxDimensions = Vector2(max.widthMeters, max.heightMeters),
                     ),
                     grabHandles(screen.handleScale),
-                ),
+                )
             )
         }
         cinema = screen
-        logger.info(TAG) { "cinema: ${geometry.widthMeters}m @ ${geometry.distanceMeters}m stereo=$stereo proj=${plan.projection}" }
+        logger.info(TAG) {
+            "cinema: ${geometry.widthMeters}m @ ${geometry.distanceMeters}m stereo=$stereo proj=${plan.projection}"
+        }
     }
 
     private fun resizeCinema(screen: Cinema, geometry: ScreenGeometry) {
@@ -343,7 +409,12 @@ abstract class QuestSceneHost : AppSystemActivity() {
     }
 
     private fun rememberPlacement(screen: Cinema) {
-        if (screen.plan.isFlat) player.onIntent(PlayerIntent.ScreenMoved((anchor.inverse() * screen.entity.getComponent<Transform>().transform).toPlacement()))
+        if (screen.plan.isFlat)
+            player.onIntent(
+                PlayerIntent.ScreenMoved(
+                    (anchor.inverse() * screen.entity.getComponent<Transform>().transform).toPlacement()
+                )
+            )
     }
 
     private class Cinema(val plan: PlaybackPlan, var geometry: ScreenGeometry, val entity: Entity) {
@@ -357,12 +428,13 @@ abstract class QuestSceneHost : AppSystemActivity() {
     }
 
     /** ISDK assumes a one-meter viewing distance. Scale handles to preserve their angular size. */
-    private fun grabHandles(scale: Float) = IsdkPanelGrabHandle().apply {
-        grabHandleCollisionWidths = grabHandleCollisionWidths * scale
-        resizeCornerCollisionSizes = resizeCornerCollisionSizes * scale
-        resizeCornerCollisionInset *= scale
-        scaleFactor = Vector2(scale)
-    }
+    private fun grabHandles(scale: Float) =
+        IsdkPanelGrabHandle().apply {
+            grabHandleCollisionWidths = grabHandleCollisionWidths * scale
+            resizeCornerCollisionSizes = resizeCornerCollisionSizes * scale
+            resizeCornerCollisionInset *= scale
+            scaleFactor = Vector2(scale)
+        }
 
     private inner class FollowAndGrabSystem : SystemBase() {
         override fun execute() {
@@ -373,13 +445,26 @@ abstract class QuestSceneHost : AppSystemActivity() {
             screen.panelsIdle = !visible
 
             val flat = screen.plan.isFlat
-            val face = if (flat) screen.entity.getComponent<Transform>().transform else ahead(VIRTUAL_SCREEN_DISTANCE_M, rise = 0f)
+            val face =
+                if (flat) screen.entity.getComponent<Transform>().transform
+                else ahead(VIRTUAL_SCREEN_DISTANCE_M, rise = 0f)
             val width = if (flat) screen.baseWidth * screen.entity.getComponent<Scale>().scale.x else 0f
             val halfHeight = if (flat) width / screen.geometry.aspectRatio / 2 else VIRTUAL_SCREEN_HALF_HEIGHT_M
             val distance = face.t.distanceTo(scene.getViewerPose().t)
             if (!ui.showCinemaSettings || needsPanelPlacement) {
                 val size = distance / PANEL_DESIGN_DISTANCE_M
-                place(controlsPanel, face * Pose(Vector3(0f, -halfHeight - (CONTROLS_BELOW_SCREEN_GAP_M + controlsHeightMeters / 2) * size, 0f)), size)
+                place(
+                    controlsPanel,
+                    face *
+                        Pose(
+                            Vector3(
+                                0f,
+                                -halfHeight - (CONTROLS_BELOW_SCREEN_GAP_M + controlsHeightMeters / 2) * size,
+                                0f,
+                            )
+                        ),
+                    size,
+                )
                 place(statusPanel, face * Pose(Vector3(0f, 0f, -STATUS_IN_FRONT_OF_SCREEN_M * size)), size)
             }
             needsPanelPlacement = false
@@ -410,8 +495,15 @@ abstract class QuestSceneHost : AppSystemActivity() {
         }
 
         private fun place(panel: Entity, target: Pose, size: Float) {
-            if (!panel.getComponent<Transform>().transform.isApproximatelyEqual(target, PANEL_MOVE_TOLERANCE_M, PANEL_TURN_TOLERANCE)) panel.setComponent(Transform(target))
-            if (abs(panel.getComponent<Scale>().scale.x / size - 1f) > PANEL_SCALE_TOLERANCE) panel.setComponent(Scale(Vector3(size)))
+            if (
+                !panel
+                    .getComponent<Transform>()
+                    .transform
+                    .isApproximatelyEqual(target, PANEL_MOVE_TOLERANCE_M, PANEL_TURN_TOLERANCE)
+            )
+                panel.setComponent(Transform(target))
+            if (abs(panel.getComponent<Scale>().scale.x / size - 1f) > PANEL_SCALE_TOLERANCE)
+                panel.setComponent(Scale(Vector3(size)))
         }
     }
 
@@ -419,19 +511,40 @@ abstract class QuestSceneHost : AppSystemActivity() {
     private fun showEnvironment(target: Environment) {
         environment = target
         environmentFade?.cancel()
-        val level = when (target) { Environment.Passthrough -> 1f; Environment.Dimmed -> DIMMED_LEVEL; Environment.Dark -> 0f }
-        environmentFade = fade(passthroughLevel, level, ::tintPassthrough) { if (target == Environment.Passthrough) scene.setPassthroughLUT(null) }
+        val level =
+            when (target) {
+                Environment.Passthrough -> 1f
+                Environment.Dimmed -> DIMMED_LEVEL
+                Environment.Dark -> 0f
+            }
+        environmentFade =
+            fade(passthroughLevel, level, ::tintPassthrough) {
+                if (target == Environment.Passthrough) scene.setPassthroughLUT(null)
+            }
     }
 
     private fun tintPassthrough(level: Float) {
         passthroughLevel = level
         fun shade(step: Int) = (step * 17 * level).roundToInt()
-        scene.setPassthroughLUT(Lut().apply { for (r in 0..15) for (g in 0..15) for (b in 0..15) setMapping(r, g, b, shade(r), shade(g), shade(b)) })
+        scene.setPassthroughLUT(
+            Lut().apply {
+                for (r in 0..15) for (g in 0..15) for (b in 0..15) setMapping(r, g, b, shade(r), shade(g), shade(b))
+            }
+        )
     }
 
     private fun fadePresence(to: Float, then: () -> Unit = {}) {
         presenceFade?.cancel()
-        presenceFade = fade(presence, to, { presence = it; applyAlpha() }, then)
+        presenceFade =
+            fade(
+                presence,
+                to,
+                {
+                    presence = it
+                    applyAlpha()
+                },
+                then,
+            )
     }
 
     /** Cancellation also calls onAnimationEnd, but only a completed fade should run [then]. */
@@ -439,11 +552,19 @@ abstract class QuestSceneHost : AppSystemActivity() {
         ValueAnimator.ofFloat(from, to).apply {
             setDuration(FADE_MS)
             addUpdateListener { step(it.animatedValue as Float) }
-            addListener(object : AnimatorListenerAdapter() {
-                private var isCancelled = false
-                override fun onAnimationCancel(animation: Animator) { isCancelled = true }
-                override fun onAnimationEnd(animation: Animator) { if (!isCancelled) then() }
-            })
+            addListener(
+                object : AnimatorListenerAdapter() {
+                    private var isCancelled = false
+
+                    override fun onAnimationCancel(animation: Animator) {
+                        isCancelled = true
+                    }
+
+                    override fun onAnimationEnd(animation: Animator) {
+                        if (!isCancelled) then()
+                    }
+                }
+            )
             start()
         }
 
@@ -453,13 +574,21 @@ abstract class QuestSceneHost : AppSystemActivity() {
         cinema?.panel?.let { layerAlpha(it, presence * screenFade) }
     }
 
-    private fun layerAlpha(panel: PanelSceneObject, alpha: Float) = checkNotNull(panel.layer).setColorScaleBias(Vector4(alpha), Vector4(0f))
+    private fun layerAlpha(panel: PanelSceneObject, alpha: Float) =
+        checkNotNull(panel.layer).setColorScaleBias(Vector4(alpha), Vector4(0f))
 
-    /** [forward] meters along the anchor's gaze (+Z), [rise] meters above it. A panel shows its -Z face, so the anchor's own orientation faces the viewer. */
+    /**
+     * [forward] meters along the anchor's gaze (+Z), [rise] meters above it. A panel shows its -Z face, so the anchor's
+     * own orientation faces the viewer.
+     */
     private fun ahead(forward: Float, rise: Float): Pose = anchor * Pose(Vector3(0f, rise, forward))
 
     private fun cinemaPose(plan: PlaybackPlan, g: ScreenGeometry): Pose =
-        if (plan.isFlat) ahead(g.distanceMeters, rise = g.heightMeters * SCREEN_CENTER_ABOVE_EYE_PER_HEIGHT) else ahead(0f, rise = 0f)
+        if (plan.isFlat) ahead(g.distanceMeters, rise = g.heightMeters * SCREEN_CENTER_ABOVE_EYE_PER_HEIGHT)
+        else ahead(0f, rise = 0f)
 
-    override fun onSpatialShutdown() { scope.cancel(); super.onSpatialShutdown() }
+    override fun onSpatialShutdown() {
+        scope.cancel()
+        super.onSpatialShutdown()
+    }
 }

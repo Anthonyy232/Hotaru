@@ -5,9 +5,9 @@ import com.anthonyla.hotaru.domain.Movie
 import com.anthonyla.hotaru.domain.Person
 import com.anthonyla.hotaru.presentation.library.ItemSummary
 import com.anthonyla.hotaru.testing.Fixtures
+import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
-import kotlin.test.Test
 
 class ItemSummaryTest {
     @Test
@@ -26,7 +26,8 @@ class ItemSummaryTest {
 
     @Test
     fun `a movie shows its year and its cast with their roles`() {
-        val summary = ItemSummary.of(Movie(ItemId("m"), "M", productionYear = 2024, people = listOf(Person("Ada", "Pilot"))))
+        val summary =
+            ItemSummary.of(Movie(ItemId("m"), "M", productionYear = 2024, people = listOf(Person("Ada", "Pilot"))))
         assertEquals("2024", summary.year)
         assertEquals("Ada as Pilot", summary.cast)
     }

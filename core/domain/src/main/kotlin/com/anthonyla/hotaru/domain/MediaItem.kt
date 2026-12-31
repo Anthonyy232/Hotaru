@@ -1,7 +1,16 @@
 package com.anthonyla.hotaru.domain
 
 enum class ItemKind {
-    Movie, Series, Season, Episode, Video, BoxSet, Playlist, Folder, CollectionFolder, Unknown;
+    Movie,
+    Series,
+    Season,
+    Episode,
+    Video,
+    BoxSet,
+    Playlist,
+    Folder,
+    CollectionFolder,
+    Unknown;
 
     companion object {
         val playableKinds: Set<ItemKind> = setOf(Movie, Episode, Video)
@@ -10,15 +19,28 @@ enum class ItemKind {
 }
 
 enum class CollectionType {
-    Movies, TvShows, Playlists, BoxSets, HomeVideos, MusicVideos, Mixed;
+    Movies,
+    TvShows,
+    Playlists,
+    BoxSets,
+    HomeVideos,
+    MusicVideos,
+    Mixed;
 
-    val isVideo: Boolean get() = this == Movies || this == TvShows || this == HomeVideos || this == MusicVideos
+    val isVideo: Boolean
+        get() = this == Movies || this == TvShows || this == HomeVideos || this == MusicVideos
 
-    val browseKinds: Set<ItemKind> get() = when (this) {
-        Movies -> setOf(ItemKind.Movie)
-        TvShows -> setOf(ItemKind.Series)
-        Playlists, BoxSets, HomeVideos, MusicVideos, Mixed -> emptySet()
-    }
+    val browseKinds: Set<ItemKind>
+        get() =
+            when (this) {
+                Movies -> setOf(ItemKind.Movie)
+                TvShows -> setOf(ItemKind.Series)
+                Playlists,
+                BoxSets,
+                HomeVideos,
+                MusicVideos,
+                Mixed -> emptySet()
+            }
 }
 
 data class LibraryView(
@@ -51,9 +73,14 @@ sealed interface MediaItem {
     val people: List<Person>
     val isFolder: Boolean
 
-    val isPlayable: Boolean get() = !isFolder && kind in ItemKind.playableKinds
-    val isFavorite: Boolean get() = userData?.isFavorite == true
-    val isPlayed: Boolean get() = userData?.isPlayed == true
+    val isPlayable: Boolean
+        get() = !isFolder && kind in ItemKind.playableKinds
+
+    val isFavorite: Boolean
+        get() = userData?.isFavorite == true
+
+    val isPlayed: Boolean
+        get() = userData?.isPlayed == true
 }
 
 data class Movie(
@@ -71,8 +98,11 @@ data class Movie(
     val taglines: List<String> = emptyList(),
     val video3DFormat: Video3DFormat? = null,
 ) : MediaItem {
-    override val kind: ItemKind get() = ItemKind.Movie
-    override val isFolder: Boolean get() = false
+    override val kind: ItemKind
+        get() = ItemKind.Movie
+
+    override val isFolder: Boolean
+        get() = false
 }
 
 data class Series(
@@ -90,8 +120,11 @@ data class Series(
     val seasonCount: Int? = null,
     val episodeCount: Int? = null,
 ) : MediaItem {
-    override val kind: ItemKind get() = ItemKind.Series
-    override val isFolder: Boolean get() = true
+    override val kind: ItemKind
+        get() = ItemKind.Series
+
+    override val isFolder: Boolean
+        get() = true
 }
 
 data class Season(
@@ -107,8 +140,11 @@ data class Season(
     override val genres: List<String> = emptyList(),
     override val people: List<Person> = emptyList(),
 ) : MediaItem {
-    override val kind: ItemKind get() = ItemKind.Season
-    override val isFolder: Boolean get() = true
+    override val kind: ItemKind
+        get() = ItemKind.Season
+
+    override val isFolder: Boolean
+        get() = true
 }
 
 data class Episode(
@@ -130,8 +166,11 @@ data class Episode(
     val indexNumberEnd: Int? = null,
     val parentIndexNumber: Int? = null,
 ) : MediaItem {
-    override val kind: ItemKind get() = ItemKind.Episode
-    override val isFolder: Boolean get() = false
+    override val kind: ItemKind
+        get() = ItemKind.Episode
+
+    override val isFolder: Boolean
+        get() = false
 }
 
 data class GenericItem(
@@ -150,13 +189,14 @@ data class GenericItem(
     override val isFolder: Boolean = false,
 ) : MediaItem
 
-fun MediaItem.withUserData(data: UserData): MediaItem = when (this) {
-    is Movie -> copy(userData = data)
-    is Episode -> copy(userData = data)
-    is Series -> copy(userData = data)
-    is Season -> copy(userData = data)
-    is GenericItem -> copy(userData = data)
-}
+fun MediaItem.withUserData(data: UserData): MediaItem =
+    when (this) {
+        is Movie -> copy(userData = data)
+        is Episode -> copy(userData = data)
+        is Series -> copy(userData = data)
+        is Season -> copy(userData = data)
+        is GenericItem -> copy(userData = data)
+    }
 
 fun List<Episode>.nextUp(): Episode? =
     firstOrNull { it.parentIndexNumber != 0 && !it.isPlayed }

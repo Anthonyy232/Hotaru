@@ -13,9 +13,12 @@ internal fun cinemaAnchor(viewer: Pose): Pose {
     if (up.angleBetweenDegrees(Vector3.Up) < UPRIGHT_OR_LEVEL_TOLERANCE_DEG) return viewer.removePitchAndRoll()
     val gaze = viewer.forward()
     val fromVertical = gaze.angleBetweenDegrees(Vector3.Up)
-    if (fromVertical < HORIZONLESS_GAZE_FROM_VERTICAL_DEG || fromVertical > 180f - HORIZONLESS_GAZE_FROM_VERTICAL_DEG) return viewer
+    if (fromVertical < HORIZONLESS_GAZE_FROM_VERTICAL_DEG || fromVertical > 180f - HORIZONLESS_GAZE_FROM_VERTICAL_DEG)
+        return viewer
     val levelUp = (Vector3.Up - gaze * gaze.dot(Vector3.Up)).normalize()
-    return if (up.angleBetweenDegrees(levelUp) < UPRIGHT_OR_LEVEL_TOLERANCE_DEG) Pose(viewer.t, Quaternion.fromDirection(gaze, levelUp)) else viewer
+    return if (up.angleBetweenDegrees(levelUp) < UPRIGHT_OR_LEVEL_TOLERANCE_DEG)
+        Pose(viewer.t, Quaternion.fromDirection(gaze, levelUp))
+    else viewer
 }
 
 internal fun Pose.toPlacement() = ScreenPlacement(t.x, t.y, t.z, q.w, q.x, q.y, q.z)

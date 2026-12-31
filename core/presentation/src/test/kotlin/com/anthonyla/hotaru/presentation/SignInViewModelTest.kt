@@ -8,6 +8,12 @@ import com.anthonyla.hotaru.domain.ServerId
 import com.anthonyla.hotaru.presentation.connect.SignInIntent
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.getOrThrow
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
@@ -16,12 +22,6 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
-import kotlin.test.Test
-import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SignInViewModelTest {
@@ -35,7 +35,8 @@ class SignInViewModelTest {
         assertEquals("123456", s.quickConnectCode?.code)
         assertEquals(2, s.users.size)
         h.fake.quickConnectState = QuickConnectState.Authorized.success()
-        advanceTimeBy(5.seconds); runCurrent()
+        advanceTimeBy(5.seconds)
+        runCurrent()
         assertEquals("Quest", h.sessions.active.value?.account?.name)
     }
 
@@ -45,7 +46,8 @@ class SignInViewModelTest {
         val vm = signInViewModel(h, h.server())
         runCurrent()
         h.fake.quickConnectState = AppError.Unauthorized.failure()
-        advanceTimeBy(5.seconds); runCurrent()
+        advanceTimeBy(5.seconds)
+        runCurrent()
         assertEquals("Sign-in failed. Check the name and password.", vm.state.value.error)
     }
 

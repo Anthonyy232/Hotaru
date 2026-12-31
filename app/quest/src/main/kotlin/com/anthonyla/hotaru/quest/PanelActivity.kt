@@ -21,7 +21,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class PanelActivity : ComponentActivity() {
-    private val graph get() = (application as HotaruApp).graph
+    private val graph
+        get() = (application as HotaruApp).graph
+
     private val devBridge = DevBridge(this, "window", { window.decorView }, mapOf("back" to { graph.shell.back() }))
     private var isHandedOver = false
 
@@ -34,7 +36,11 @@ class PanelActivity : ComponentActivity() {
         lifecycleScope.launch {
             graph.stage.state.map { it.isImmersive }.dropWhile { it }.first { it }
             isHandedOver = true
-            startActivity(Intent(this@PanelActivity, ImmersiveActivity::class.java).setAction(Intent.ACTION_MAIN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            startActivity(
+                Intent(this@PanelActivity, ImmersiveActivity::class.java)
+                    .setAction(Intent.ACTION_MAIN)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
             finishAndRemoveTask()
         }
         setContent {
@@ -71,7 +77,10 @@ private fun VideoSurface(stage: Stage, modifier: Modifier) {
         onSurface { surface, width, height ->
             var target = VideoRenderTarget(surface, width, height)
             stage.surfaceChanged(target)
-            surface.onChanged { w, h -> target = VideoRenderTarget(surface, w, h); stage.surfaceChanged(target) }
+            surface.onChanged { w, h ->
+                target = VideoRenderTarget(surface, w, h)
+                stage.surfaceChanged(target)
+            }
             surface.onDestroyed { stage.surfaceDestroyed(target) }
         }
     }

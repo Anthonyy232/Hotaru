@@ -4,9 +4,11 @@ data class ScreenGeometry(
     val widthMeters: Float,
     val aspectRatio: Float,
 ) {
-    val heightMeters: Float get() = widthMeters / aspectRatio
+    val heightMeters: Float
+        get() = widthMeters / aspectRatio
 
-    val distanceMeters: Float get() = 2f + 0.6f * widthMeters
+    val distanceMeters: Float
+        get() = 2f + 0.6f * widthMeters
 
     companion object {
         const val MIN_WIDTH_METERS = 1.0f
@@ -14,7 +16,11 @@ data class ScreenGeometry(
     }
 }
 
-enum class Environment { Passthrough, Dimmed, Dark }
+enum class Environment {
+    Passthrough,
+    Dimmed,
+    Dark,
+}
 
 data class Playing(val plan: PlaybackPlan, val isImmersive: Boolean)
 
@@ -23,6 +29,9 @@ data class StageState(
     val screen: ScreenGeometry,
     val environment: Environment,
 ) {
-    val isImmersive: Boolean get() = playing?.isImmersive == true
-    val isInWindow: Boolean get() = playing?.isImmersive == false
+    val isImmersive: Boolean
+        get() = playing?.isImmersive == true
+
+    val isInWindow: Boolean
+        get() = playing?.isImmersive == false
 }

@@ -5,7 +5,13 @@ import kotlin.test.assertEquals
 
 class NextUpTest {
     private fun episode(season: Int, index: Int, played: Boolean = false) =
-        Episode(ItemId("s${season}e$index"), "Episode $index", userData = UserData(isPlayed = played), indexNumber = index, parentIndexNumber = season)
+        Episode(
+            ItemId("s${season}e$index"),
+            "Episode $index",
+            userData = UserData(isPlayed = played),
+            indexNumber = index,
+            parentIndexNumber = season,
+        )
 
     @Test
     fun `next up is the first unwatched episode, specials last, and starts over once everything is watched`() {

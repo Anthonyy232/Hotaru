@@ -11,25 +11,25 @@ import com.anthonyla.hotaru.domain.ItemKind
 import com.anthonyla.hotaru.domain.Movie
 import com.anthonyla.hotaru.domain.Season
 import com.anthonyla.hotaru.domain.Ticks
-import com.anthonyla.hotaru.domain.ticks
 import com.anthonyla.hotaru.domain.UserData
+import com.anthonyla.hotaru.domain.ticks
 import com.anthonyla.hotaru.presentation.library.DetailIntent
 import com.anthonyla.hotaru.presentation.library.EpisodeRowContent
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.test.Test
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DetailViewModelTest {
@@ -130,7 +130,8 @@ class DetailViewModelTest {
         runCurrent()
         assertNull(vm.state.value.error)
         h.setPlayed(episode.id, true)
-        advanceTimeBy(8.seconds); runCurrent()
+        advanceTimeBy(8.seconds)
+        runCurrent()
 
         assertEquals("Can't reach the server: fake episodes.", vm.state.value.error)
         assertTrue(vm.state.value.listedEpisodes.single().isPlayed)
@@ -163,10 +164,18 @@ class DetailViewModelTest {
         runCurrent()
         h.fake.seasonDetailsFailing = false
         vm.onIntent(DetailIntent.SelectSeason(seasonId))
-        advanceTimeBy(8.seconds); runCurrent()
+        advanceTimeBy(8.seconds)
+        runCurrent()
 
         assertEquals(episode.images, vm.state.value.listedEpisodes.single().images)
-        assertEquals(listOf(EpisodeListing.Index, EpisodeListing.SeasonDetails(Fixtures.season1.id), EpisodeListing.SeasonDetails(seasonId)), h.fake.episodeRequests)
+        assertEquals(
+            listOf(
+                EpisodeListing.Index,
+                EpisodeListing.SeasonDetails(Fixtures.season1.id),
+                EpisodeListing.SeasonDetails(seasonId),
+            ),
+            h.fake.episodeRequests,
+        )
     }
 
     @Test
@@ -185,7 +194,8 @@ class DetailViewModelTest {
         assertEquals(2, h.fake.episodeRequests.size)
         h.setPlayed(episode.id, true)
         h.fake.seasonDetailsFailing = false
-        advanceTimeBy(1.seconds); runCurrent()
+        advanceTimeBy(1.seconds)
+        runCurrent()
 
         assertEquals(episode.images, vm.state.value.episodes[1].images)
         assertTrue(vm.state.value.episodes[1].isPlayed)
@@ -225,22 +235,32 @@ class DetailViewModelTest {
             h.fake.items[season.id] = season
             h.fake.parents[season.id] = series.id
         }
-        val extra = List(96) { i ->
-            val special = i == 0
-            Episode(
-                ItemId("more-$i"), "Episode $i", overview = "Story $i", indexNumber = i,
-                parentIndexNumber = if (special) 0 else 2, seriesId = series.id, seasonId = if (special) seasons[2].id else seasons[1].id,
-            )
-        }
+        val extra =
+            List(96) { i ->
+                val special = i == 0
+                Episode(
+                    ItemId("more-$i"),
+                    "Episode $i",
+                    overview = "Story $i",
+                    indexNumber = i,
+                    parentIndexNumber = if (special) 0 else 2,
+                    seriesId = series.id,
+                    seasonId = if (special) seasons[2].id else seasons[1].id,
+                )
+            }
         extra.forEach { h.fake.items[it.id] = it }
         h.fake.episodesDelay = 1.seconds
         h.signedIn()
         val vm = detailViewModel(h, series.id)
         runCurrent()
-        advanceTimeBy(1.seconds); runCurrent()
+        advanceTimeBy(1.seconds)
+        runCurrent()
         assertEquals(99, vm.state.value.episodes.size)
         assertEquals(Fixtures.episodes[1].id, vm.state.value.playTarget?.id)
-        assertEquals(listOf(EpisodeListing.Index, EpisodeListing.SeasonDetails(seasons.first().id)), h.fake.episodeRequests)
+        assertEquals(
+            listOf(EpisodeListing.Index, EpisodeListing.SeasonDetails(seasons.first().id)),
+            h.fake.episodeRequests,
+        )
 
         vm.onIntent(DetailIntent.SelectSeason(seasons[1].id))
         runCurrent()
@@ -250,7 +270,8 @@ class DetailViewModelTest {
         h.setPlayed(extra[1].id, true)
         runCurrent()
         assertNull(vm.state.value.listedEpisodes.first().overview)
-        advanceTimeBy(1.seconds); runCurrent()
+        advanceTimeBy(1.seconds)
+        runCurrent()
         assertEquals("Story 1", vm.state.value.listedEpisodes.first().overview)
         assertTrue(vm.state.value.listedEpisodes.first().isPlayed)
         assertNull(vm.state.value.episodes.first { it.id == extra[0].id }.overview)
@@ -262,7 +283,8 @@ class DetailViewModelTest {
         assertEquals(extra.last().id, queue.last().id)
 
         vm.onIntent(DetailIntent.SelectSeason(seasons[0].id))
-        advanceTimeBy(1.seconds); runCurrent()
+        advanceTimeBy(1.seconds)
+        runCurrent()
         vm.onIntent(DetailIntent.SelectSeason(seasons[1].id))
         runCurrent()
         assertEquals("Story 1", vm.state.value.listedEpisodes.first().overview)
@@ -272,20 +294,32 @@ class DetailViewModelTest {
     @Test
     fun `a new series loads the selected season once and defers the rest`() = runTest {
         val h = ApplicationHarness(backgroundScope)
-        val series = Fixtures.signalLost.copy(seasonCount = 2, episodeCount = 63, userData = UserData(unplayedItemCount = 62))
+        val series =
+            Fixtures.signalLost.copy(seasonCount = 2, episodeCount = 63, userData = UserData(unplayedItemCount = 62))
         val season2 = Season(ItemId("s2"), "Season 2")
         h.fake.items[series.id] = series
         h.fake.items[season2.id] = season2
         h.fake.parents[season2.id] = series.id
         repeat(60) { n ->
             val id = ItemId("s2-$n")
-            h.fake.items[id] = Episode(id, "Episode $n", overview = "Part $n", seriesId = series.id,
-                seasonId = season2.id, parentIndexNumber = 2, indexNumber = n + 1)
+            h.fake.items[id] =
+                Episode(
+                    id,
+                    "Episode $n",
+                    overview = "Part $n",
+                    seriesId = series.id,
+                    seasonId = season2.id,
+                    parentIndexNumber = 2,
+                    indexNumber = n + 1,
+                )
         }
         h.signedIn()
         val vm = detailViewModel(h, series.id)
         runCurrent()
-        assertEquals(listOf(EpisodeListing.Index, EpisodeListing.SeasonDetails(Fixtures.season1.id)), h.fake.episodeRequests)
+        assertEquals(
+            listOf(EpisodeListing.Index, EpisodeListing.SeasonDetails(Fixtures.season1.id)),
+            h.fake.episodeRequests,
+        )
         assertEquals(Fixtures.episodes, vm.state.value.listedEpisodes)
         assertEquals(63, vm.state.value.episodes.size)
         assertNull(vm.state.value.episodes.last().overview)
@@ -307,7 +341,8 @@ class DetailViewModelTest {
         h.signedIn()
         val shell = shell(h)
         shell.backStack.push(Route.Item(Fixtures.auroraDrift.id))
-        val vm = shell.viewModel(shell.backStack.state.value.stack.last()) { detailViewModel(h, Fixtures.auroraDrift.id) }
+        val vm =
+            shell.viewModel(shell.backStack.state.value.stack.last()) { detailViewModel(h, Fixtures.auroraDrift.id) }
         runCurrent()
         vm.onIntent(DetailIntent.Play)
         runCurrent()
@@ -331,7 +366,8 @@ class DetailViewModelTest {
         val effects = effectsOf(vm)
         runCurrent()
         h.fake.events.emit(ServerEvent.UserDataChanged(mapOf(video.id to UserData(isPlayed = true))))
-        advanceTimeBy(1.seconds); runCurrent()
+        advanceTimeBy(1.seconds)
+        runCurrent()
 
         assertTrue(vm.state.value.childCards.single().isPlayed)
         vm.onIntent(DetailIntent.Play)
@@ -398,7 +434,10 @@ class DetailViewModelTest {
         vm.onIntent(DetailIntent.OpenChild(entries[0], 0))
         vm.onIntent(DetailIntent.OpenChild(entries[3], 3))
         assertEquals(
-            listOf(ScreenEffect.Play(first, queue = listOf(first, middle, first, last)), ScreenEffect.Play(first, queue = listOf(first, last))),
+            listOf(
+                ScreenEffect.Play(first, queue = listOf(first, middle, first, last)),
+                ScreenEffect.Play(first, queue = listOf(first, last)),
+            ),
             effects,
         )
 
@@ -456,7 +495,11 @@ class DetailViewModelTest {
         vm.onIntent(DetailIntent.OpenChild(extras, 0))
         val queue = listOf(first, second)
         assertEquals(
-            listOf(ScreenEffect.Play(first, queue = queue), ScreenEffect.Play(second, queue = listOf(second)), ScreenEffect.OpenItem(extras.id)),
+            listOf(
+                ScreenEffect.Play(first, queue = queue),
+                ScreenEffect.Play(second, queue = listOf(second)),
+                ScreenEffect.OpenItem(extras.id),
+            ),
             effects,
         )
     }
@@ -488,7 +531,10 @@ class DetailViewModelTest {
         val shell = shell(h)
         shell.backStack.replaceAll(Route.Home)
         shell.handle(ScreenEffect.OpenItem(Fixtures.auroraDrift.id))
-        val vm = shell.viewModel(shell.backStack.state.value.stack.last()) { detailViewModel(h, Fixtures.auroraDrift.id, it) }
+        val vm =
+            shell.viewModel(shell.backStack.state.value.stack.last()) {
+                detailViewModel(h, Fixtures.auroraDrift.id, it)
+            }
         runCurrent()
         shell.backStack.openTopLevel(Route.Search)
 
@@ -508,7 +554,8 @@ class DetailViewModelTest {
         h.signedIn()
         h.fake.itemDelay = 2.seconds
         val vm = detailViewModel(h, Fixtures.auroraDrift.id)
-        advanceTimeBy(1.seconds); runCurrent()
+        advanceTimeBy(1.seconds)
+        runCurrent()
 
         h.fake.itemDelay = Duration.ZERO
         vm.onIntent(DetailIntent.Retry)
@@ -516,7 +563,8 @@ class DetailViewModelTest {
         assertEquals(Fixtures.auroraDrift.id, vm.state.value.item?.id)
 
         h.fake.items.remove(Fixtures.auroraDrift.id)
-        advanceTimeBy(2.seconds); runCurrent()
+        advanceTimeBy(2.seconds)
+        runCurrent()
         assertNull(vm.state.value.error)
         assertEquals(Fixtures.auroraDrift.id, vm.state.value.item?.id)
     }
@@ -552,10 +600,16 @@ class DetailViewModelTest {
         val h = ApplicationHarness(backgroundScope)
         val series = Fixtures.signalLost
         val season2 = Season(ItemId("season-signal-2"), "Season 2")
-        val echo = Episode(
-            ItemId("ep-signal-2-1"), "Echo", indexNumber = 1, parentIndexNumber = 2,
-            seriesId = series.id, seriesName = series.name, seasonId = season2.id,
-        )
+        val echo =
+            Episode(
+                ItemId("ep-signal-2-1"),
+                "Echo",
+                indexNumber = 1,
+                parentIndexNumber = 2,
+                seriesId = series.id,
+                seriesName = series.name,
+                seasonId = season2.id,
+            )
         listOf(season2, echo).forEach { h.fake.items[it.id] = it }
         h.fake.parents[season2.id] = series.id
         h.signedIn()

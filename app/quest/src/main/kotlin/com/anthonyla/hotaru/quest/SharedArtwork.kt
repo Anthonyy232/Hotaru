@@ -4,8 +4,8 @@ import coil3.intercept.Interceptor
 import coil3.request.ImageResult
 import coil3.size.Size
 import com.anthonyla.hotaru.domain.ImageRef
-import kotlinx.coroutines.CompletableDeferred
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CompletableDeferred
 
 internal class SharedArtwork : Interceptor {
     private val inFlight = ConcurrentHashMap<Pair<ImageRef, Size>, CompletableDeferred<Unit>>()

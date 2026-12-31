@@ -4,17 +4,17 @@ import com.anthonyla.hotaru.application.ports.ServerEvent
 import com.anthonyla.hotaru.application.session.Loader
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.getOrThrow
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConnectivityTest {
@@ -27,7 +27,11 @@ class ConnectivityTest {
 
     private fun TestScope.counted(h: ApplicationHarness, outcome: () -> Outcome<Unit>): Counted {
         var requests = 0
-        val loader = Loader(backgroundScope, h.connectivity) { requests++; outcome() }
+        val loader =
+            Loader(backgroundScope, h.connectivity) {
+                requests++
+                outcome()
+            }
         return Counted(loader) { requests }
     }
 
@@ -62,7 +66,10 @@ class ConnectivityTest {
         h.signedIn()
         runCurrent()
         var attempts = 0
-        val offline: suspend () -> Outcome<Unit> = { attempts++; AppError.Network("down").failure() }
+        val offline: suspend () -> Outcome<Unit> = {
+            attempts++
+            AppError.Network("down").failure()
+        }
 
         h.connectivity.retrying(offline)
         assertEquals(1, attempts)
@@ -73,7 +80,10 @@ class ConnectivityTest {
         assertEquals(4, attempts)
 
         attempts = 0
-        h.connectivity.retrying { attempts++; AppError.NotFound.failure() }
+        h.connectivity.retrying {
+            attempts++
+            AppError.NotFound.failure()
+        }
         assertEquals(1, attempts)
     }
 
@@ -121,11 +131,12 @@ class ConnectivityTest {
         socket(h, up = true)
         var value = "old"
         val received = mutableListOf<String>()
-        val loader = Loader(backgroundScope, h.connectivity, onResult = { received += it.getOrThrow() }) {
-            val snapshot = value
-            delay(1.seconds)
-            snapshot.success()
-        }
+        val loader =
+            Loader(backgroundScope, h.connectivity, onResult = { received += it.getOrThrow() }) {
+                val snapshot = value
+                delay(1.seconds)
+                snapshot.success()
+            }
         loader.load()
         runCurrent()
         socket(h, up = false)
@@ -143,12 +154,14 @@ class ConnectivityTest {
         socket(h, up = true)
         val counted = counted(h) { AppError.Network("down").failure() }
         counted.loader.load()
-        advanceTimeBy(60.seconds); runCurrent()
+        advanceTimeBy(60.seconds)
+        runCurrent()
         assertEquals(4, counted.requests())
 
         socket(h, up = false)
         socket(h, up = true)
-        advanceTimeBy(60.seconds); runCurrent()
+        advanceTimeBy(60.seconds)
+        runCurrent()
         assertEquals(8, counted.requests())
     }
 }

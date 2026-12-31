@@ -6,7 +6,8 @@ import com.anthonyla.hotaru.domain.ImageRef
 import com.anthonyla.hotaru.domain.MediaItem
 import com.anthonyla.hotaru.domain.ResumePolicy
 
-val MediaItem.hasLandscapeCard: Boolean get() = this is Episode
+val MediaItem.hasLandscapeCard: Boolean
+    get() = this is Episode
 
 data class MediaCardContent(
     val image: ImageRef?,
@@ -25,7 +26,8 @@ data class MediaCardContent(
                 image = if (landscape) images.thumb ?: images.primary ?: images.backdrop else images.primary,
                 progress = ResumePolicy.progressFraction(item),
                 overlayCode = episode?.takeIf { landscape }?.let(DisplayTitles::episodeCode),
-                subtitle = if (episode != null) DisplayTitles.episodeContext(episode) else item.productionYear?.toString(),
+                subtitle =
+                    if (episode != null) DisplayTitles.episodeContext(episode) else item.productionYear?.toString(),
                 isFavorite = item.isFavorite,
                 isPlayed = item.isPlayed,
                 unplayedCount = item.userData?.unplayedItemCount?.takeIf { it > 0 }?.toString(),
@@ -40,10 +42,11 @@ data class EpisodeRowContent(
     val runtime: String?,
 ) {
     companion object {
-        fun of(episode: Episode): EpisodeRowContent = EpisodeRowContent(
-            card = MediaCardContent.of(episode).copy(overlayCode = null),
-            title = episode.indexNumber?.let { "$it. ${episode.name}" } ?: episode.name,
-            runtime = DisplayTitles.runtime(episode.runtime),
-        )
+        fun of(episode: Episode): EpisodeRowContent =
+            EpisodeRowContent(
+                card = MediaCardContent.of(episode).copy(overlayCode = null),
+                title = episode.indexNumber?.let { "$it. ${episode.name}" } ?: episode.name,
+                runtime = DisplayTitles.runtime(episode.runtime),
+            )
     }
 }
