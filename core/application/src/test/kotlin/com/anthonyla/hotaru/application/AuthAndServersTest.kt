@@ -1,5 +1,6 @@
 package com.anthonyla.hotaru.application
 
+import app.cash.turbine.test
 import com.anthonyla.hotaru.application.ports.QuickConnectState
 import com.anthonyla.hotaru.application.servers.Opened
 import com.anthonyla.hotaru.application.session.SessionEvent
@@ -53,14 +54,17 @@ class AuthAndServersTest {
         val h = ApplicationHarness(backgroundScope)
         val ready = CompletableDeferred<Unit>()
         h.settings.beforeLoad = { ready.await() }
-        val signIn = launch { h.signedIn() }
-        runCurrent()
-        assertNull(h.sessions.active.value)
-        assertNull(h.sessions.events.value)
-        ready.complete(Unit)
-        signIn.join()
-        assertNotNull(h.sessions.active.value)
-        assertIs<SessionEvent.SignedIn>(h.sessions.events.value)
+        h.sessions.events.test {
+            assertNull(awaitItem())
+            val signIn = launch { h.signedIn() }
+            runCurrent()
+            assertNull(h.sessions.active.value)
+            expectNoEvents()
+            ready.complete(Unit)
+            signIn.join()
+            assertNotNull(h.sessions.active.value)
+            assertIs<SessionEvent.SignedIn>(awaitItem())
+        }
     }
 
     @Test

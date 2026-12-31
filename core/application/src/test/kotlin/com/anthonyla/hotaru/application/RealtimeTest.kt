@@ -1,5 +1,6 @@
 package com.anthonyla.hotaru.application
 
+import app.cash.turbine.test
 import com.anthonyla.hotaru.application.playback.PlayFailure
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.playback.StartCause
@@ -29,8 +30,6 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -53,15 +52,15 @@ class RealtimeTest {
         runCurrent()
         val aurora = Fixtures.auroraDrift
         h.cacheDetail(aurora.id)
-        var published: Map<ItemId, UserData>? = null
-        launch { published = h.userDataEvents.changes.first() }
-        runCurrent()
+        h.userDataEvents.changes.test {
+            runCurrent()
 
-        h.fake.events.emit(ServerEvent.UserDataChanged(mapOf(aurora.id to UserData(isFavorite = true))))
-        runCurrent()
+            h.fake.events.emit(ServerEvent.UserDataChanged(mapOf(aurora.id to UserData(isFavorite = true))))
+            runCurrent()
 
-        assertEquals(mapOf(aurora.id to UserData(isFavorite = true)), published)
-        assertNull(h.cache.get(server.id, h.active.account.userId, aurora.id))
+            assertEquals(mapOf(aurora.id to UserData(isFavorite = true)), awaitItem())
+            assertNull(h.cache.get(server.id, h.active.account.userId, aurora.id))
+        }
     }
 
     @Test
@@ -107,33 +106,31 @@ class RealtimeTest {
         val server = h.signedIn()
         runCurrent()
         h.cacheDetail(Fixtures.season1.id)
-        var notice: RealtimeNotice? = null
-        launch { notice = h.realtime.notices.first() }
-        runCurrent()
+        h.realtime.notices.test {
+            runCurrent()
 
-        h.fake.events.emit(ServerEvent.LibraryChanged(setOf(Fixtures.season1.id)))
-        runCurrent()
+            h.fake.events.emit(ServerEvent.LibraryChanged(setOf(Fixtures.season1.id)))
+            runCurrent()
 
-        assertEquals(RealtimeNotice.LibraryChanged, notice)
-        assertNull(h.cache.get(server.id, h.active.account.userId, Fixtures.season1.id))
+            assertEquals(RealtimeNotice.LibraryChanged, awaitItem())
+            assertNull(h.cache.get(server.id, h.active.account.userId, Fixtures.season1.id))
+        }
     }
 
     @Test
     fun `messages and a server restart reach the user`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        val notices = mutableListOf<RealtimeNotice>()
-        backgroundScope.launch { h.realtime.notices.toList(notices) }
-        runCurrent()
+        h.realtime.notices.test {
+            runCurrent()
 
-        h.fake.events.emit(ServerEvent.DisplayMessage("Admin", "Restarting soon"))
-        h.fake.events.emit(ServerEvent.ServerStopping)
-        runCurrent()
+            h.fake.events.emit(ServerEvent.DisplayMessage("Admin", "Restarting soon"))
+            h.fake.events.emit(ServerEvent.ServerStopping)
+            runCurrent()
 
-        assertEquals(
-            listOf(RealtimeNotice.Message("Admin", "Restarting soon"), RealtimeNotice.ServerRestarting),
-            notices,
-        )
+            assertEquals(RealtimeNotice.Message("Admin", "Restarting soon"), awaitItem())
+            assertEquals(RealtimeNotice.ServerRestarting, awaitItem())
+        }
     }
 
     @Test
@@ -266,40 +263,40 @@ class RealtimeTest {
     fun `a remote play that starts on an unknown item plays nothing and says so`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        var failure: PlayFailure? = null
-        launch { failure = h.playback.failures.first() }
-        runCurrent()
+        h.playback.failures.test {
+            runCurrent()
 
-        h.fake.events.emit(
-            ServerEvent.Play(listOf(ItemId("gone"), Fixtures.auroraDrift.id), null, 0, null, SubtitleChoice.Default)
-        )
-        runCurrent()
+            h.fake.events.emit(
+                ServerEvent.Play(listOf(ItemId("gone"), Fixtures.auroraDrift.id), null, 0, null, SubtitleChoice.Default)
+            )
+            runCurrent()
 
-        assertNull(h.playback.current.value)
-        assertEquals(PlayFailure(StartCause.Remote, AppError.NotFound), failure)
+            assertNull(h.playback.current.value)
+            assertEquals(PlayFailure(StartCause.Remote, AppError.NotFound), awaitItem())
+        }
     }
 
     @Test
     fun `a remote play of a season looks its episodes up together, and a failed lookup says why`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        val failures = mutableListOf<PlayFailure>()
-        backgroundScope.launch { h.playback.failures.toList(failures) }
-        runCurrent()
-        val ids = Fixtures.episodes.map { it.id }
-        h.fake.itemDelay = 1.seconds
+        h.playback.failures.test {
+            runCurrent()
+            val ids = Fixtures.episodes.map { it.id }
+            h.fake.itemDelay = 1.seconds
 
-        h.fake.events.emit(ServerEvent.Play(ids, null, 0, null, SubtitleChoice.Default))
-        advanceTimeBy(1.seconds)
-        runCurrent()
-        assertEquals(ids.first(), h.playing())
+            h.fake.events.emit(ServerEvent.Play(ids, null, 0, null, SubtitleChoice.Default))
+            advanceTimeBy(1.seconds)
+            runCurrent()
+            assertEquals(ids.first(), h.playing())
 
-        h.fake.isOffline = true
-        h.fake.events.emit(ServerEvent.Play(ids, null, 1, null, SubtitleChoice.Default))
-        advanceTimeBy(1.seconds)
-        runCurrent()
-        assertEquals(ids.first(), h.playing())
-        assertEquals(listOf(PlayFailure(StartCause.Remote, AppError.Network("fake offline"))), failures)
+            h.fake.isOffline = true
+            h.fake.events.emit(ServerEvent.Play(ids, null, 1, null, SubtitleChoice.Default))
+            advanceTimeBy(1.seconds)
+            runCurrent()
+            assertEquals(ids.first(), h.playing())
+            assertEquals(PlayFailure(StartCause.Remote, AppError.Network("fake offline")), awaitItem())
+        }
     }
 
     @Test
@@ -454,17 +451,17 @@ class RealtimeTest {
         runCurrent()
         h.play(PlaybackRequest(Fixtures.episodes[1]))
         val player = h.players.last
-        var failed: PlayFailure? = null
-        backgroundScope.launch { failed = h.playback.failures.first() }
-        runCurrent()
+        h.playback.failures.test {
+            runCurrent()
 
-        h.fake.isOffline = true
-        h.fake.events.emit(ServerEvent.Playstate(PlaystateCommand.NextTrack, null))
-        runCurrent()
+            h.fake.isOffline = true
+            h.fake.events.emit(ServerEvent.Playstate(PlaystateCommand.NextTrack, null))
+            runCurrent()
 
-        assertEquals(Fixtures.episodes[1].id, h.playing())
-        assertFalse(player.isReleased)
-        assertNull(failed)
+            assertEquals(Fixtures.episodes[1].id, h.playing())
+            assertFalse(player.isReleased)
+            expectNoEvents()
+        }
     }
 
     @Test

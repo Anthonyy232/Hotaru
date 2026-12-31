@@ -1,6 +1,6 @@
 package com.anthonyla.hotaru.application
 
-import com.anthonyla.hotaru.application.playback.PlayFailure
+import app.cash.turbine.test
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.playback.TrackSelection
 import com.anthonyla.hotaru.application.playback.UpNext
@@ -13,7 +13,6 @@ import com.anthonyla.hotaru.application.ports.SegmentAction
 import com.anthonyla.hotaru.application.ports.ServerEvent
 import com.anthonyla.hotaru.application.ports.VideoRenderTarget
 import com.anthonyla.hotaru.application.stage.ViewerPresence
-import com.anthonyla.hotaru.domain.ItemId
 import com.anthonyla.hotaru.domain.MediaSegment
 import com.anthonyla.hotaru.domain.MediaSegmentKind
 import com.anthonyla.hotaru.domain.MediaSourceId
@@ -41,8 +40,6 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.toList
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -115,56 +112,53 @@ class PlaybackTest {
     fun `a stop tells screens where it stopped, and an item played to the end is played`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        val changes = mutableListOf<Map<ItemId, UserData>>()
-        backgroundScope.launch { h.userDataEvents.changes.toList(changes) }
-        h.play(PlaybackRequest(Fixtures.auroraDrift))
-        runCurrent()
+        h.userDataEvents.changes.test {
+            h.play(PlaybackRequest(Fixtures.auroraDrift))
+            runCurrent()
 
-        h.players.last.seekTo(52.minutes.ticks)
-        h.playback.stop()
-        runCurrent()
-        assertEquals(mapOf(Fixtures.auroraDrift.id to UserData(resumePosition = 52.minutes.ticks)), changes.single())
+            h.players.last.seekTo(52.minutes.ticks)
+            h.playback.stop()
+            assertEquals(mapOf(Fixtures.auroraDrift.id to UserData(resumePosition = 52.minutes.ticks)), awaitItem())
 
-        val episode = Fixtures.episodes[1]
-        h.settings.update { it.copy(isAutoplayEnabled = false) }
-        h.play(PlaybackRequest(episode))
-        runCurrent()
-        h.players.last.seekTo(assertNotNull(episode.runtime))
-        h.players.last.state.value = PlayerState.Ended
-        runCurrent()
-        assertEquals(mapOf(episode.id to UserData(isPlayed = true)), changes.last())
+            val episode = Fixtures.episodes[1]
+            h.settings.update { it.copy(isAutoplayEnabled = false) }
+            h.play(PlaybackRequest(episode))
+            runCurrent()
+            h.players.last.seekTo(assertNotNull(episode.runtime))
+            h.players.last.state.value = PlayerState.Ended
+            assertEquals(mapOf(episode.id to UserData(isPlayed = true)), awaitItem())
+        }
     }
 
     @Test
     fun `a stop near the end tells screens what the server made of it, not a resume point`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        val changes = mutableListOf<Map<ItemId, UserData>>()
-        backgroundScope.launch { h.userDataEvents.changes.toList(changes) }
-        h.play(PlaybackRequest(Fixtures.auroraDrift))
-        runCurrent()
+        h.userDataEvents.changes.test {
+            h.play(PlaybackRequest(Fixtures.auroraDrift))
+            runCurrent()
 
-        h.players.last.seekTo(107.minutes.ticks)
-        h.playback.stop()
-        runCurrent()
-        assertEquals(mapOf(Fixtures.auroraDrift.id to UserData(isPlayed = true)), changes.single())
+            h.players.last.seekTo(107.minutes.ticks)
+            h.playback.stop()
+            assertEquals(mapOf(Fixtures.auroraDrift.id to UserData(isPlayed = true)), awaitItem())
+        }
     }
 
     @Test
     fun `a stop the server can't hear about tells screens nothing, leaving them what the server knows`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        val changes = mutableListOf<Map<ItemId, UserData>>()
-        backgroundScope.launch { h.userDataEvents.changes.toList(changes) }
-        h.play(PlaybackRequest(Fixtures.auroraDrift))
-        runCurrent()
+        h.userDataEvents.changes.test {
+            h.play(PlaybackRequest(Fixtures.auroraDrift))
+            runCurrent()
 
-        h.players.last.seekTo(52.minutes.ticks)
-        h.fake.isOffline = true
-        h.playback.stop()
-        runCurrent()
-        assertTrue(changes.isEmpty())
-        assertEquals(Fixtures.auroraDrift.userData, h.fake.items.getValue(Fixtures.auroraDrift.id).userData)
+            h.players.last.seekTo(52.minutes.ticks)
+            h.fake.isOffline = true
+            h.playback.stop()
+            runCurrent()
+            expectNoEvents()
+            assertEquals(Fixtures.auroraDrift.userData, h.fake.items.getValue(Fixtures.auroraDrift.id).userData)
+        }
     }
 
     @Test
@@ -216,16 +210,16 @@ class PlaybackTest {
     fun `a playback closed by switching accounts tells the new account's screens nothing`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val server = h.signedIn()
-        val changes = mutableListOf<Map<ItemId, UserData>>()
-        backgroundScope.launch { h.userDataEvents.changes.toList(changes) }
-        h.play(PlaybackRequest(Fixtures.auroraDrift))
-        val player = h.players.last
-        runCurrent()
+        h.userDataEvents.changes.test {
+            h.play(PlaybackRequest(Fixtures.auroraDrift))
+            val player = h.players.last
+            runCurrent()
 
-        h.signIn(server, "Guest", "guest").getOrThrow()
-        runCurrent()
-        assertTrue(player.isReleased)
-        assertTrue(changes.isEmpty())
+            h.signIn(server, "Guest", "guest").getOrThrow()
+            runCurrent()
+            assertTrue(player.isReleased)
+            expectNoEvents()
+        }
     }
 
     @Test
@@ -235,20 +229,20 @@ class PlaybackTest {
         h.play(PlaybackRequest(Fixtures.auroraDrift))
         val first = h.players.last
         h.fake.playbackInfoDelay = 1.seconds
-        val failures = mutableListOf<PlayFailure>()
-        backgroundScope.launch { h.playback.failures.toList(failures) }
-        h.playback.play(PlaybackRequest(Fixtures.neonTide))
-        runCurrent()
+        h.playback.failures.test {
+            h.playback.play(PlaybackRequest(Fixtures.neonTide))
+            runCurrent()
 
-        h.signOut(forgetAccount = false)
-        advanceTimeBy(1.seconds)
-        runCurrent()
+            h.signOut(forgetAccount = false)
+            advanceTimeBy(1.seconds)
+            runCurrent()
 
-        assertTrue(failures.isEmpty())
-        assertNull(h.playback.starting.value)
-        assertSame(first, h.players.last)
-        assertNull(h.playback.current.value)
-        assertNull(h.stage.state.value.playing)
+            expectNoEvents()
+            assertNull(h.playback.starting.value)
+            assertSame(first, h.players.last)
+            assertNull(h.playback.current.value)
+            assertNull(h.stage.state.value.playing)
+        }
     }
 
     @Test
@@ -803,30 +797,30 @@ class PlaybackTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         h.play(PlaybackRequest(Fixtures.auroraDrift))
-        val states = mutableListOf<PlayerState>()
-        backgroundScope.launch { h.players.last.state.toList(states) }
-        runCurrent()
+        h.players.last.state.test {
+            assertEquals(PlayerState.Playing, awaitItem())
 
-        h.playback.setImmersive(true).getOrThrow()
-        h.presence.windowShown(false)
-        runCurrent()
-        advanceTimeBy(1.seconds)
-        runCurrent()
-        h.presence.cinemaShown(true)
-        runCurrent()
-        advanceTimeBy(1.minutes)
-        runCurrent()
-        h.playback.setImmersive(false).getOrThrow()
-        h.presence.cinemaShown(false)
-        runCurrent()
-        advanceTimeBy(1.seconds)
-        runCurrent()
-        h.presence.windowShown(true)
-        runCurrent()
-        advanceTimeBy(1.minutes)
-        runCurrent()
+            h.playback.setImmersive(true).getOrThrow()
+            h.presence.windowShown(false)
+            runCurrent()
+            advanceTimeBy(1.seconds)
+            runCurrent()
+            h.presence.cinemaShown(true)
+            runCurrent()
+            advanceTimeBy(1.minutes)
+            runCurrent()
+            h.playback.setImmersive(false).getOrThrow()
+            h.presence.cinemaShown(false)
+            runCurrent()
+            advanceTimeBy(1.seconds)
+            runCurrent()
+            h.presence.windowShown(true)
+            runCurrent()
+            advanceTimeBy(1.minutes)
+            runCurrent()
 
-        assertEquals(listOf<PlayerState>(PlayerState.Playing), states)
+            expectNoEvents()
+        }
     }
 
     @Test
@@ -1193,20 +1187,20 @@ class PlaybackTest {
         h.signedIn()
         h.play(PlaybackRequest(Fixtures.episodes[0]))
         val ended = h.players.last
-        var failed: PlayFailure? = null
-        backgroundScope.launch { failed = h.playback.failures.first() }
-        h.fake.playbackInfoDelay = 1.seconds
-        ended.state.value = PlayerState.Ended
-        runCurrent()
-        h.playback.answerUpNext(play = true)
-        runCurrent()
-        assertEquals(Fixtures.episodes[1].id, h.playback.starting.value?.item?.id)
+        h.playback.failures.test {
+            h.fake.playbackInfoDelay = 1.seconds
+            ended.state.value = PlayerState.Ended
+            runCurrent()
+            h.playback.answerUpNext(play = true)
+            runCurrent()
+            assertEquals(Fixtures.episodes[1].id, h.playback.starting.value?.item?.id)
 
-        h.signOut(forgetAccount = false)
-        advanceTimeBy(1.seconds)
-        runCurrent()
-        assertSame(ended, h.players.last)
-        assertNull(failed)
-        assertNull(h.stage.state.value.playing)
+            h.signOut(forgetAccount = false)
+            advanceTimeBy(1.seconds)
+            runCurrent()
+            assertSame(ended, h.players.last)
+            expectNoEvents()
+            assertNull(h.stage.state.value.playing)
+        }
     }
 }
