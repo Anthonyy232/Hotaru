@@ -78,6 +78,7 @@ plugin-agp = { module = "com.android.tools.build:gradle", version.ref = "agp" }
 plugin-metro = { module = "dev.zacsweers.metro:gradle-plugin", version.ref = "metro" }
 
 [plugins]
+spotless = { id = "com.diffplug.spotless", version = "8.12.0" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 android-application = { id = "com.android.application", version.ref = "agp" }

@@ -1,4 +1,5 @@
 plugins {
+    alias(libs.plugins.spotless)
     id("hotaru.repo.lint")
     alias(libs.plugins.kotlin.serialization) apply false
     alias(libs.plugins.kotlin.compose) apply false
@@ -34,7 +35,19 @@ subprojects {
     }
     pluginManager.withPlugin("com.android.kotlin.multiplatform.library") {
         extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension> {
-            targets.withType<com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryTarget>().configureEach { lint.strict() }
+            targets.withType<com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryTarget>().configureEach {
+                lint.strict()
+            }
+        }
+    }
+}
+
+spotless {
+    kotlin {
+        target("**/src/**/*.kt", "**/*.gradle.kts")
+        targetExclude("**/build/**", "**/.gradle/**")
+        ktfmt("0.64").kotlinlangStyle().configure {
+            it.setMaxWidth(120)
         }
     }
 }

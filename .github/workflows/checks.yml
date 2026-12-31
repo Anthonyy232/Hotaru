@@ -24,6 +24,8 @@ jobs:
           filter: blob:none
       - name: Check GitHub workflows
         run: ruby .github/check-workflows.rb
+      - name: Check repository files
+        run: pipx run prek==0.6.2 run --all-files --show-diff-on-failure
       - uses: ./.github/actions/setup
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
