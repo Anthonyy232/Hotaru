@@ -1,11 +1,14 @@
 package com.anthonyla.hotaru.application.session
 
 import com.anthonyla.hotaru.application.Outcome
+import com.anthonyla.hotaru.application.map
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -19,32 +22,41 @@ class Loader<T>(
     private val onResult: (Outcome<T>) -> Unit = {},
     private val request: suspend () -> Outcome<T>,
 ) {
-    private class Settled<T>(val outcome: Outcome<T>, val reconnects: Int)
+    private class Load(val reconnects: Int, var succeeded: Boolean? = null)
 
-    private var running: Deferred<Outcome<T>>? = null
-    private var settled: Settled<T>? = null
-
-    private val isLoading: Boolean get() = running?.isActive == true
+    private var running: Deferred<Outcome<Unit>>? = null
+    private var latest: Load? = null
+    private val invalidated = MutableStateFlow(false)
 
     init {
         scope.launch {
-            combine(isShown, connectivity.isOnline, connectivity.reconnects, ::Triple).collect { (isShown, isOnline, reconnects) ->
-                if (isShown && isOnline && !isLoading && settled?.isStale(reconnects) == true) refresh()
-            }
+            combine(isShown, connectivity.isOnline, connectivity.reconnects, invalidated) {
+                    shown,
+                    online,
+                    reconnects,
+                    dirty ->
+                    shown && (dirty || online && latest?.isStale(reconnects) == true)
+                }
+                .collect { if (it) refresh() }
         }
     }
 
     fun load() = start(isSilent = false)
 
-    fun refresh() = start(isSilent = settled?.outcome is Outcome.Success)
+    fun refresh() = start(isSilent = latest?.succeeded == true)
 
-    fun clear() {
-        running?.cancel()
-        settled = null
+    fun invalidate() {
+        invalidated.value = true
     }
 
-    suspend fun fresh(): Outcome<T> {
-        if (!isLoading && settled?.isStale(connectivity.reconnects.value) != false) refresh()
+    fun clear() {
+        invalidated.value = false
+        running?.cancel()
+        latest = null
+    }
+
+    internal suspend fun awaitFresh(): Outcome<Unit> {
+        if (latest?.isStale(connectivity.reconnects.value) != false) refresh()
         while (true) {
             val current = checkNotNull(running)
             try {
@@ -55,16 +67,20 @@ class Loader<T>(
         }
     }
 
-    private fun Settled<T>.isStale(current: Int) = outcome is Outcome.Failure || reloadsStale && reconnects < current
+    private fun Load.isStale(current: Int) = succeeded == false || reloadsStale && reconnects < current
 
     private fun start(isSilent: Boolean) {
+        invalidated.value = false
         running?.cancel()
+        val load = Load(connectivity.reconnects.value)
+        latest = load
         onStart(isSilent)
         running = scope.async {
-            connectivity.retrying(request).also {
-                settled = Settled(it, connectivity.reconnects.value)
-                onResult(it)
-            }
+            val result = connectivity.retrying(request)
+            ensureActive()
+            load.succeeded = result is Outcome.Success
+            onResult(result)
+            result.map {}
         }
     }
 }

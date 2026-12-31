@@ -22,20 +22,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import com.meta.spatial.uiset.theme.SpatialTheme
+import com.meta.spatial.uiset.theme.icons.SpatialIcons
 import com.meta.spatial.uiset.theme.icons.regular.PasswordHidden
 import com.meta.spatial.uiset.theme.icons.regular.PasswordVisible
-import com.meta.spatial.uiset.theme.icons.SpatialIcons
 import com.meta.spatial.uiset.theme.interFontFamily
-import com.meta.spatial.uiset.theme.SpatialTheme
 
-/**
- * visionOS's text field, recessed into the glass. It is Material's because the UI set's cannot mask a password, which
- * [KeyboardType.Password] does here. The keyboard's [imeAction] key calls [onSubmit].
- */
+/** Material provides password masking that the Spatial text field lacks. */
 @Composable
 fun TextInput(
     value: String,
@@ -58,14 +55,21 @@ fun TextInput(
     }
     val fieldModifier = modifier.heightIn(min = HotaruDimens.hitTargetPrimary)
     val labelText: @Composable () -> Unit = { Text(label, fontFamily = interFontFamily) }
-    val placeholderText: (@Composable () -> Unit)? = placeholder?.let { { Text(it, color = HotaruColors.TextTertiary, fontFamily = interFontFamily) } }
+    val placeholderText: (@Composable () -> Unit)? = placeholder?.let {
+        { Text(it, color = HotaruColors.TextTertiary, fontFamily = interFontFamily) }
+    }
     val keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction)
     val onKeyboardAction = KeyboardActionHandler { onSubmit() }
-    val colors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = HotaruColors.Text, unfocusedBorderColor = Color.Transparent,
-        focusedLabelColor = HotaruColors.Text, unfocusedLabelColor = HotaruColors.TextSecondary, cursorColor = HotaruColors.Text,
-        focusedContainerColor = HotaruColors.Recess, unfocusedContainerColor = HotaruColors.Recess,
-    )
+    val colors =
+        OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = HotaruColors.Text,
+            unfocusedBorderColor = Color.Transparent,
+            focusedLabelColor = HotaruColors.Text,
+            unfocusedLabelColor = HotaruColors.TextSecondary,
+            cursorColor = HotaruColors.Text,
+            focusedContainerColor = HotaruColors.Recess,
+            unfocusedContainerColor = HotaruColors.Recess,
+        )
     if (keyboardType == KeyboardType.Password) {
         var isRevealed by remember { mutableStateOf(false) }
         OutlinedSecureTextField(
@@ -75,7 +79,10 @@ fun TextInput(
             placeholder = placeholderText,
             trailingIcon = {
                 IconToggleButton(isRevealed, { isRevealed = it }, Modifier.size(HotaruDimens.hitTarget)) {
-                    Icon(if (isRevealed) SpatialIcons.Regular.PasswordHidden else SpatialIcons.Regular.PasswordVisible, if (isRevealed) "Hide password" else "Show password")
+                    Icon(
+                        if (isRevealed) SpatialIcons.Regular.PasswordHidden else SpatialIcons.Regular.PasswordVisible,
+                        if (isRevealed) "Hide password" else "Show password",
+                    )
                 }
             },
             textObfuscationMode = if (isRevealed) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,

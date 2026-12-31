@@ -13,12 +13,14 @@ import com.anthonyla.hotaru.application.session.SessionManager
 import com.anthonyla.hotaru.domain.Account
 import com.anthonyla.hotaru.domain.Server
 import com.anthonyla.hotaru.presentation.ScreenEffect
-import com.anthonyla.hotaru.presentation.addServerMessage
 import com.anthonyla.hotaru.presentation.ViewModel
+import com.anthonyla.hotaru.presentation.addServerMessage
+import com.anthonyla.hotaru.presentation.userMessage
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 
 data class ServerPickerState(
     val servers: List<Server> = emptyList(),
@@ -29,8 +31,13 @@ data class ServerPickerState(
     val isBusy: Boolean = false,
     val error: String? = null,
 ) {
-    val canConnect: Boolean get() = address.isNotBlank()
-    val unsaved: List<DiscoveredServer> get() = discovered.filter { found -> servers.none { it.id.value == found.id } }
+    val canConnect: Boolean
+        get() = address.isNotBlank()
+
+    val unsaved: List<DiscoveredServer>
+        get() = discovered.filter { found -> servers.none { it.id.value == found.id } }
+
+    fun discoveredAddress(server: Server): String? = discovered.firstOrNull { it.id == server.id.value }?.address
 
     fun lastAccountFor(server: Server): Account? = accounts.firstOrNull { it.serverId == server.id }
 }
@@ -41,11 +48,17 @@ fun Server.removePrompt(): String = "Remove $name?"
 
 sealed interface ServerPickerIntent {
     data class AddressChanged(val value: String) : ServerPickerIntent
+
     data object Connect : ServerPickerIntent
+
     data object CancelConnect : ServerPickerIntent
+
     data class ConnectDiscovered(val server: DiscoveredServer) : ServerPickerIntent
+
     data class Pick(val server: Server) : ServerPickerIntent
+
     data class Remove(val server: Server) : ServerPickerIntent
+
     data object Discover : ServerPickerIntent
 }
 
@@ -82,12 +95,12 @@ class ServerPickerViewModel(
             is ServerPickerIntent.ConnectDiscovered -> connect(intent.server.address)
             is ServerPickerIntent.Pick -> pick(intent.server)
             is ServerPickerIntent.Remove -> launch { sessions.removeServer(intent.server) }
-            ServerPickerIntent.Discover -> discover()
+            ServerPickerIntent.Discover -> discover(clear = true)
         }
     }
 
-    private fun discover() = discovering.launch {
-        update { it.copy(discovered = emptyList()) }
+    private fun discover(clear: Boolean = false) = discovering.launch {
+        if (clear) update { it.copy(discovered = emptyList()) }
         discovery.discover().collect { found ->
             update { it.copy(discovered = (it.discovered + found).distinctBy(DiscoveredServer::id)) }
         }
@@ -100,10 +113,19 @@ class ServerPickerViewModel(
 
     private fun pick(server: Server) = connecting.launch {
         update { it.copy(error = null) }
-        opened(open(server, hint = current.discovered.firstOrNull { it.id == server.id.value }?.address))
+        opened(
+            open(server) {
+                if (current.discoveredAddress(server) == null) discover()
+                state.first { !it.isDiscovering || it.discoveredAddress(server) != null }.discoveredAddress(server)
+            }
+        )
     }
 
     private fun opened(opened: Opened) {
-        if (opened is Opened.NeedsSignIn) emit(ScreenEffect.SignIn(opened.server))
+        when (opened) {
+            is Opened.NeedsSignIn -> emit(ScreenEffect.SignIn(opened.server))
+            is Opened.Failed -> update { it.copy(error = opened.error.userMessage()) }
+            is Opened.SignedIn -> Unit
+        }
     }
 }

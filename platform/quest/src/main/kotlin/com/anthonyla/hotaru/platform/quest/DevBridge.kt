@@ -24,6 +24,7 @@ import android.view.PixelCopy
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
+import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,7 +33,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import java.io.File
 
 private const val ACTION = "com.anthonyla.hotaru.DEV"
 private const val STEPS = 12
@@ -44,7 +44,8 @@ private const val CAPTURE_TIMEOUT_MS = 5_000L
 internal fun CoroutineScope.launchCapture(finish: () -> Unit, capture: suspend () -> Unit) {
     launch {
         withTimeout(CAPTURE_TIMEOUT_MS) { capture() }
-    }.invokeOnCompletion { finish() }
+    }
+        .invokeOnCompletion { finish() }
 }
 
 class DevBridge(
@@ -57,7 +58,17 @@ class DevBridge(
     private val captures = MainScope()
 
     // Exported for `adb shell am broadcast`; only senders holding DUMP (the shell, not apps) get through.
-    fun register() { if (activity.isDebuggable) activity.registerReceiver(this, IntentFilter(ACTION), Manifest.permission.DUMP, null, Context.RECEIVER_EXPORTED) }
+    fun register() {
+        if (activity.isDebuggable)
+            activity.registerReceiver(
+                this,
+                IntentFilter(ACTION),
+                Manifest.permission.DUMP,
+                null,
+                Context.RECEIVER_EXPORTED,
+            )
+    }
+
     fun unregister() {
         captures.cancel()
         if (activity.isDebuggable) activity.unregisterReceiver(this)
@@ -65,9 +76,14 @@ class DevBridge(
 
     override fun onReceive(context: Context, intent: Intent) {
         val cmd = intent.getStringExtra("cmd")
-        actions[cmd]?.let { return it() }
+        actions[cmd]?.let {
+            return it()
+        }
         val view = panel()
-        if (view == null || !view.isAttachedToWindow) { Log.w(TAG, "$panelName is not shown yet"); return }
+        if (view == null || !view.isAttachedToWindow) {
+            Log.w(TAG, "$panelName is not shown yet")
+            return
+        }
         when (cmd) {
             "capture" -> {
                 val scale = intent.getFloatExtra("scale", 1f)
@@ -75,7 +91,8 @@ class DevBridge(
                     if (scale == 1f) capture(view) else render(view, scale)
                 }
             }
-            "tap", "swipe" -> {
+            "tap",
+            "swipe" -> {
                 val density = view.resources.displayMetrics.density
                 fun px(key: String) = intent.getFloatExtra(key, 0f) * density
                 val (x1, y1) = px("x") to px("y")
@@ -90,9 +107,9 @@ class DevBridge(
     }
 
     /**
-     * PixelCopy reads the panel window's last queued buffer, so hardware bitmaps (Coil posters) come
-     * through. A panel frame redraws only its damaged region and that buffer can be blank elsewhere,
-     * so invalidate the whole window and copy once that full frame is committed.
+     * PixelCopy reads the panel window's last queued buffer, so hardware bitmaps (Coil posters) come through. A panel
+     * frame redraws only its damaged region and that buffer can be blank elsewhere, so invalidate the whole window and
+     * copy once that full frame is committed.
      */
     private suspend fun capture(view: View) {
         val observer = view.viewTreeObserver
@@ -117,7 +134,8 @@ class DevBridge(
         val root = view.rootView
         val video = root.surfaceViews().firstOrNull { it.isShown && it.width > 0 }
         if (video == null) return render(root, scale, null)
-        val frame = Bitmap.createBitmap((video.width * scale).toInt(), (video.height * scale).toInt(), Bitmap.Config.ARGB_8888)
+        val frame =
+            Bitmap.createBitmap((video.width * scale).toInt(), (video.height * scale).toInt(), Bitmap.Config.ARGB_8888)
         val copy = CompletableDeferred<Int>()
         PixelCopy.request(video, frame, { copy.complete(it) }, video.handler)
         val status = copy.await()
@@ -137,7 +155,12 @@ class DevBridge(
                 canvas.restore()
                 video?.let { (surface, frame) ->
                     val at = IntArray(2).also(surface::getLocationInWindow)
-                    canvas.drawBitmap(frame, at[0] * scale, at[1] * scale, Paint().apply { blendMode = BlendMode.DST_OVER })
+                    canvas.drawBitmap(
+                        frame,
+                        at[0] * scale,
+                        at[1] * scale,
+                        Paint().apply { blendMode = BlendMode.DST_OVER },
+                    )
                 }
             } finally {
                 node.endRecording()
@@ -168,31 +191,45 @@ class DevBridge(
         }
     }
 
-    private suspend fun save(bitmap: Bitmap) = withContext(Dispatchers.IO) {
-        val file = File(activity.filesDir, "dev/$panelName.png").apply { parentFile?.mkdirs() }
-        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        Log.i(TAG, "captured $panelName ${bitmap.width}x${bitmap.height}")
-        Unit
-    }
+    private suspend fun save(bitmap: Bitmap) =
+        withContext(Dispatchers.IO) {
+            val file = File(activity.filesDir, "dev/$panelName.png").apply { parentFile?.mkdirs() }
+            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            Log.i(TAG, "captured $panelName ${bitmap.width}x${bitmap.height}")
+            Unit
+        }
 
-    private fun View.surfaceViews(): Sequence<SurfaceView> = when (this) {
-        is SurfaceView -> sequenceOf(this)
-        is ViewGroup -> (0 until childCount).asSequence().flatMap { getChildAt(it).surfaceViews() }
-        else -> emptySequence()
-    }
+    private fun View.surfaceViews(): Sequence<SurfaceView> =
+        when (this) {
+            is SurfaceView -> sequenceOf(this)
+            is ViewGroup -> (0 until childCount).asSequence().flatMap { getChildAt(it).surfaceViews() }
+            else -> emptySequence()
+        }
 
     private fun gesture(view: View, points: List<Pair<Float, Float>>) {
         val path = if (points.size == 1) points + points else points
         val down = SystemClock.uptimeMillis()
         path.forEachIndexed { i, (x, y) ->
-            val action = when (i) { 0 -> MotionEvent.ACTION_DOWN; path.lastIndex -> MotionEvent.ACTION_UP; else -> MotionEvent.ACTION_MOVE }
-            view.postDelayed({
-                val event = MotionEvent.obtain(down, down + i * EVENT_INTERVAL_MS, action, x, y, 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN }
-                view.rootView.dispatchTouchEvent(event)
-                event.recycle()
-            }, i * EVENT_INTERVAL_MS)
+            val action =
+                when (i) {
+                    0 -> MotionEvent.ACTION_DOWN
+                    path.lastIndex -> MotionEvent.ACTION_UP
+                    else -> MotionEvent.ACTION_MOVE
+                }
+            view.postDelayed(
+                {
+                    val event =
+                        MotionEvent.obtain(down, down + i * EVENT_INTERVAL_MS, action, x, y, 0).apply {
+                            source = InputDevice.SOURCE_TOUCHSCREEN
+                        }
+                    view.rootView.dispatchTouchEvent(event)
+                    event.recycle()
+                },
+                i * EVENT_INTERVAL_MS,
+            )
         }
     }
 }
 
-val Context.isDebuggable: Boolean get() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+val Context.isDebuggable: Boolean
+    get() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0

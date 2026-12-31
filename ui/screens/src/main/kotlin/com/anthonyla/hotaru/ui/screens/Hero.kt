@@ -4,21 +4,21 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import com.anthonyla.hotaru.domain.MediaItem
 import com.anthonyla.hotaru.presentation.library.ItemSummary
@@ -39,21 +39,28 @@ internal fun HeroHeader(item: MediaItem, content: @Composable BoxScope.() -> Uni
 }
 
 @Composable
-internal fun headline() = if (LocalWindowLayout.current.let { it.isShort || !it.isWide }) SpatialTheme.typography.headline1Strong else DisplayStyle
+internal fun headline() =
+    if (LocalWindowLayout.current.let { it.isShort || !it.isWide }) SpatialTheme.typography.headline1Strong
+    else DisplayStyle
 
 @Composable
 private fun HeroBackdrop(item: MediaItem, modifier: Modifier) {
     Box(
-        modifier
-            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-            .drawWithContent {
-                drawContent()
-                drawRect(Brush.verticalGradient(0.5f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
-            },
+        modifier.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
+            drawContent()
+            drawRect(Brush.verticalGradient(0.5f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+        }
     ) {
         ServerImage(item.images.backdrop, Modifier.fillMaxSize(), placeholderTint = Color.Transparent)
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(HotaruColors.ScrimLight, HotaruColors.Scrim))))
-        Box(Modifier.fillMaxHeight().fillMaxWidth(0.7f).background(Brush.horizontalGradient(listOf(HotaruColors.Scrim, Color.Transparent))))
+        Box(
+            Modifier.fillMaxSize()
+                .background(Brush.verticalGradient(listOf(HotaruColors.ScrimLight, HotaruColors.Scrim)))
+        )
+        Box(
+            Modifier.fillMaxHeight()
+                .fillMaxWidth(0.7f)
+                .background(Brush.horizontalGradient(listOf(HotaruColors.Scrim, Color.Transparent)))
+        )
     }
 }
 
@@ -67,6 +74,8 @@ internal fun MetaLine(summary: ItemSummary) {
         summary.officialRating?.let { Tag(it) }
         summary.communityRating?.let { Text(it, color = HotaruColors.TextSecondary, style = text) }
         if (summary.is3D) Tag("3D")
-        summary.genres?.let { Text(it, color = HotaruColors.TextSecondary, style = text, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        summary.genres?.let {
+            Text(it, color = HotaruColors.TextSecondary, style = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }

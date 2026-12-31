@@ -1,8 +1,8 @@
 package com.anthonyla.hotaru.application.userdata
 
-import com.anthonyla.hotaru.application.onSuccess
 import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.library.ItemCache
+import com.anthonyla.hotaru.application.onSuccess
 import com.anthonyla.hotaru.application.ports.UserDataGateway
 import com.anthonyla.hotaru.application.session.ActiveSession
 import com.anthonyla.hotaru.application.session.SessionManager
@@ -16,13 +16,13 @@ import kotlinx.coroutines.flow.asSharedFlow
 
 @Singleton
 class UserDataEvents @Inject constructor(private val cache: ItemCache, private val sessions: SessionManager) {
-    private val _changes = MutableSharedFlow<Pair<ItemId, UserData>>(extraBufferCapacity = 64)
-    val changes: SharedFlow<Pair<ItemId, UserData>> = _changes.asSharedFlow()
+    private val _changes = MutableSharedFlow<Map<ItemId, UserData>>(extraBufferCapacity = 64)
+    val changes: SharedFlow<Map<ItemId, UserData>> = _changes.asSharedFlow()
 
     suspend fun publish(owner: ActiveSession, changes: Map<ItemId, UserData>) {
         cache.invalidate(owner.server.id, changes.keys)
         if (sessions.active.value !== owner) return
-        changes.forEach { (id, data) -> _changes.emit(id to data) }
+        if (changes.isNotEmpty()) _changes.emit(changes)
     }
 }
 

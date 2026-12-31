@@ -3,16 +3,16 @@ package com.anthonyla.hotaru.presentation
 import com.anthonyla.hotaru.presentation.library.SearchIntent
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
-import kotlin.test.Test
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SearchViewModelTest {
@@ -22,16 +22,20 @@ class SearchViewModelTest {
         h.signedIn()
         val vm = searchViewModel(h)
         vm.onIntent(SearchIntent.QueryChanged(" a "))
-        advanceTimeBy(250.milliseconds); runCurrent()
+        advanceTimeBy(250.milliseconds)
+        runCurrent()
         assertNull(vm.state.value.noResultsMessage)
         vm.onIntent(SearchIntent.QueryChanged(" zzz "))
-        advanceTimeBy(250.milliseconds); runCurrent()
+        advanceTimeBy(250.milliseconds)
+        runCurrent()
         assertEquals("Nothing matches “zzz”.", vm.state.value.noResultsMessage)
         vm.onIntent(SearchIntent.QueryChanged("aurora"))
-        advanceTimeBy(250.milliseconds); runCurrent()
+        advanceTimeBy(250.milliseconds)
+        runCurrent()
         assertEquals(listOf(Fixtures.auroraDrift.id), vm.state.value.results.map { it.id })
         vm.onIntent(SearchIntent.QueryChanged("si"))
-        advanceTimeBy(250.milliseconds); runCurrent()
+        advanceTimeBy(250.milliseconds)
+        runCurrent()
         assertEquals(listOf(Fixtures.signalLost.id), vm.state.value.posterResults.map { it.id })
         assertEquals(listOf(Fixtures.episodes[2].id), vm.state.value.episodeResults.map { it.id })
     }
@@ -42,11 +46,14 @@ class SearchViewModelTest {
         h.signedIn()
         val vm = searchViewModel(h)
         vm.onIntent(SearchIntent.QueryChanged("zzz"))
-        advanceTimeBy(200.milliseconds); runCurrent()
+        advanceTimeBy(200.milliseconds)
+        runCurrent()
         vm.onIntent(SearchIntent.QueryChanged("aurora"))
-        advanceTimeBy(200.milliseconds); runCurrent()
+        advanceTimeBy(200.milliseconds)
+        runCurrent()
         assertNull(vm.state.value.searchedTerm)
-        advanceTimeBy(50.milliseconds); runCurrent()
+        advanceTimeBy(50.milliseconds)
+        runCurrent()
         assertEquals("aurora", vm.state.value.searchedTerm)
     }
 
@@ -61,9 +68,11 @@ class SearchViewModelTest {
         runCurrent()
         assertTrue(vm.state.value.isSearching)
 
-        advanceTimeBy(250.milliseconds); runCurrent()
+        advanceTimeBy(250.milliseconds)
+        runCurrent()
         assertTrue(vm.state.value.isSearching)
-        advanceTimeBy(750.milliseconds); runCurrent()
+        advanceTimeBy(750.milliseconds)
+        runCurrent()
         assertEquals("aurora", vm.state.value.searchedTerm)
         assertEquals(listOf(Fixtures.auroraDrift.id), vm.state.value.results.map { it.id })
     }
@@ -80,7 +89,8 @@ class SearchViewModelTest {
 
         h.fake.searchDelay = kotlin.time.Duration.ZERO
         vm.onIntent(SearchIntent.QueryChanged("aurora"))
-        advanceTimeBy(250.milliseconds); runCurrent()
+        advanceTimeBy(250.milliseconds)
+        runCurrent()
 
         assertEquals(listOf(Fixtures.auroraDrift.id), vm.state.value.results.map { it.id })
     }
@@ -92,7 +102,8 @@ class SearchViewModelTest {
         val vm = searchViewModel(h)
         h.fake.isOffline = true
         vm.onIntent(SearchIntent.QueryChanged("aurora"))
-        advanceTimeBy(250.milliseconds); runCurrent()
+        advanceTimeBy(250.milliseconds)
+        runCurrent()
         assertEquals(OFFLINE_MESSAGE, vm.state.value.error)
 
         h.fake.isOffline = false

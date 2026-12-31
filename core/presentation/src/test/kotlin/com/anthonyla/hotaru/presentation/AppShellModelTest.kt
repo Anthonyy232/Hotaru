@@ -10,18 +10,18 @@ import com.anthonyla.hotaru.presentation.player.PlayerIntent
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
 import com.anthonyla.hotaru.testing.getOrThrow
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
-import kotlin.test.Test
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppShellModelTest {
@@ -34,7 +34,13 @@ class AppShellModelTest {
         shell.start()
         runCurrent()
         var cancelled = false
-        h.fake.views = { try { awaitCancellation() } finally { cancelled = true } }
+        h.fake.views = {
+            try {
+                awaitCancellation()
+            } finally {
+                cancelled = true
+            }
+        }
         val server = h.signedIn()
         runCurrent()
 
@@ -51,19 +57,33 @@ class AppShellModelTest {
     }
 
     @Test
-    fun `signing in loads the libraries for the tab bar, or once the server is back`() = runTest {
+    fun `offline startup reconnects and reloads Home and the tab bar without another request`() = runTest {
         val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.signOut(forgetAccount = false)
+        h.fake.isOffline = true
         val shell = shell(h)
         shell.start()
-        h.signedIn()
-        h.fake.isOffline = true
         runCurrent()
         assertEquals(listOf<Route>(Route.Home), shell.backStack.state.value.stack.map { it.route })
+        val home = homeViewModel(h)
+        runCurrent()
+        assertEquals(OFFLINE_MESSAGE, home.state.value.error)
         assertEquals(emptyList(), shell.state.value.views)
+        assertEquals(0, h.fake.events.subscriptionCount.value)
+        advanceTimeBy(10.seconds)
+
         h.fake.isOffline = false
+        advanceTimeBy(30.seconds)
+        runCurrent()
+        assertEquals(1, h.fake.events.subscriptionCount.value)
         h.fake.events.emit(ServerEvent.Connection(isConnected = true))
         runCurrent()
+
+        assertTrue(h.connectivity.isOnline.value)
         assertEquals(Fixtures.views, shell.state.value.views)
+        assertNull(home.state.value.error)
+        assertEquals(Fixtures.auroraDrift.id, home.state.value.hero?.item?.id)
     }
 
     @Test
@@ -72,7 +92,10 @@ class AppShellModelTest {
         val shell = shell(h)
         shell.start()
         var fetches = 0
-        h.fake.views = { fetches++; Fixtures.views }
+        h.fake.views = {
+            fetches++
+            Fixtures.views
+        }
         h.signedIn()
         val home = homeViewModel(h)
         runCurrent()
@@ -118,7 +141,10 @@ class AppShellModelTest {
         runCurrent()
         h.signOut(forgetAccount = false)
         runCurrent()
-        assertEquals(listOf(Route.ServerPicker, Route.SignIn(server)), shell.backStack.state.value.stack.map { it.route })
+        assertEquals(
+            listOf(Route.ServerPicker, Route.SignIn(server)),
+            shell.backStack.state.value.stack.map { it.route },
+        )
         assertTrue(shell.state.value.notices.isEmpty())
 
         h.restoreLastUsed()
@@ -140,7 +166,10 @@ class AppShellModelTest {
         h.fake.validTokens.clear()
         h.fake.events.emit(ServerEvent.LibraryChanged(emptySet()))
         runCurrent()
-        assertEquals(listOf(Route.ServerPicker, Route.SignIn(server)), shell.backStack.state.value.stack.map { it.route })
+        assertEquals(
+            listOf(Route.ServerPicker, Route.SignIn(server)),
+            shell.backStack.state.value.stack.map { it.route },
+        )
         assertEquals("Signed out", shell.state.value.notices.single().header)
     }
 
@@ -163,9 +192,11 @@ class AppShellModelTest {
         advanceTimeBy(3.seconds)
         h.fake.events.emit(messages.first())
         runCurrent()
-        advanceTimeBy(3.seconds); runCurrent()
+        advanceTimeBy(3.seconds)
+        runCurrent()
         assertEquals(listOf(messages.first()), shell.messages())
-        advanceTimeBy(3.seconds); runCurrent()
+        advanceTimeBy(3.seconds)
+        runCurrent()
         assertTrue(shell.messages().isEmpty())
     }
 
@@ -188,7 +219,7 @@ class AppShellModelTest {
     }
 
     @Test
-    fun `a failed play shows a notice`() = runTest {
+    fun `offline playback and casting show the same failure notice`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val shell = shell(h)
         shell.start()
@@ -197,20 +228,12 @@ class AppShellModelTest {
         h.fake.isOffline = true
         shell.handle(ScreenEffect.Play(Fixtures.auroraDrift))
         runCurrent()
-        assertEquals(ServerEvent.DisplayMessage("Can't play", OFFLINE_MESSAGE), shell.messages().single())
-    }
+        val offline = ServerEvent.DisplayMessage("Can't play", OFFLINE_MESSAGE)
+        assertEquals(offline, shell.messages().single())
 
-    @Test
-    fun `a cast that can't start shows the same notice`() = runTest {
-        val h = ApplicationHarness(backgroundScope)
-        val shell = shell(h)
-        shell.start()
-        h.signedIn()
-        runCurrent()
-        h.fake.isOffline = true
         h.fake.events.emit(ServerEvent.Play(listOf(Fixtures.auroraDrift.id), null, null, null, SubtitleChoice.Default))
         runCurrent()
-        assertEquals(ServerEvent.DisplayMessage("Can't play", OFFLINE_MESSAGE), shell.messages().single())
+        assertEquals(listOf(offline, offline), shell.messages())
     }
 
     @Test
@@ -223,7 +246,10 @@ class AppShellModelTest {
         h.signOut(forgetAccount = false)
         shell.handle(ScreenEffect.Play(Fixtures.auroraDrift))
         runCurrent()
-        assertEquals(ServerEvent.DisplayMessage("Can't play", "You've been signed out. Sign in again."), shell.messages().single())
+        assertEquals(
+            ServerEvent.DisplayMessage("Can't play", "You've been signed out. Sign in again."),
+            shell.messages().single(),
+        )
     }
 
     @Test
@@ -238,14 +264,16 @@ class AppShellModelTest {
         shell.handle(ScreenEffect.Play(Fixtures.auroraDrift))
         runCurrent()
         assertEquals("Aurora Drift", shell.state.value.starting)
-        advanceTimeBy(2.seconds); runCurrent()
+        advanceTimeBy(2.seconds)
+        runCurrent()
         assertNull(shell.state.value.starting)
         h.playback.stop()
 
         shell.handle(ScreenEffect.Play(Fixtures.neonTide))
         runCurrent()
         shell.back()
-        advanceTimeBy(2.seconds); runCurrent()
+        advanceTimeBy(2.seconds)
+        runCurrent()
         assertNull(shell.state.value.starting)
         assertNull(h.playback.current.value)
         assertEquals(2, shell.backStack.state.value.stack.size, "back dropped the start, not the screen")
@@ -253,7 +281,8 @@ class AppShellModelTest {
         shell.handle(ScreenEffect.Play(Fixtures.neonTide))
         runCurrent()
         shell.cancelStart()
-        advanceTimeBy(2.seconds); runCurrent()
+        advanceTimeBy(2.seconds)
+        runCurrent()
         assertNull(h.playback.current.value)
         assertTrue(shell.state.value.notices.isEmpty())
     }
@@ -273,7 +302,8 @@ class AppShellModelTest {
         assertEquals(Fixtures.auroraDrift.id, h.playback.starting.value?.item?.id)
 
         shell.cancelStart()
-        advanceTimeBy(2.seconds); runCurrent()
+        advanceTimeBy(2.seconds)
+        runCurrent()
         assertNull(shell.state.value.starting)
         assertNull(h.playback.starting.value)
         assertNull(h.playback.current.value)
@@ -291,11 +321,13 @@ class AppShellModelTest {
         shell.handle(ScreenEffect.Play(Fixtures.auroraDrift))
         runCurrent()
         shell.handle(ScreenEffect.Play(Fixtures.neonTide))
-        advanceTimeBy(2.seconds); runCurrent()
+        advanceTimeBy(2.seconds)
+        runCurrent()
         assertEquals(Fixtures.auroraDrift.id, h.playback.current.value?.plan?.item?.id)
 
         shell.handle(ScreenEffect.Play(Fixtures.neonTide))
-        advanceTimeBy(2.seconds); runCurrent()
+        advanceTimeBy(2.seconds)
+        runCurrent()
         assertEquals(Fixtures.neonTide.id, h.playback.current.value?.plan?.item?.id)
     }
 
@@ -333,13 +365,16 @@ class AppShellModelTest {
         h.players.last.state.value = PlayerState.Ended
         runCurrent()
         h.presence.cinemaShown(false)
-        advanceTimeBy(10.seconds); runCurrent()
+        advanceTimeBy(10.seconds)
+        runCurrent()
         assertEquals("Can't play the next item", shell.state.value.notices.single().header)
 
         h.presence.windowShown(true)
-        advanceTimeBy(5.seconds); runCurrent()
+        advanceTimeBy(5.seconds)
+        runCurrent()
         assertEquals(1, shell.state.value.notices.size)
-        advanceTimeBy(2.seconds); runCurrent()
+        advanceTimeBy(2.seconds)
+        runCurrent()
         assertTrue(shell.state.value.notices.isEmpty())
     }
 
@@ -360,13 +395,16 @@ class AppShellModelTest {
         runCurrent()
         advanceTimeBy(4.seconds)
         h.presence.headsetWorn(false)
-        advanceTimeBy(1.minutes); runCurrent()
+        advanceTimeBy(1.minutes)
+        runCurrent()
         assertEquals(listOf(ServerEvent.DisplayMessage("Admin", "Hello")), shell.messages())
 
         h.presence.headsetWorn(true)
-        advanceTimeBy(5.seconds); runCurrent()
+        advanceTimeBy(5.seconds)
+        runCurrent()
         assertEquals(1, shell.state.value.notices.size)
-        advanceTimeBy(2.seconds); runCurrent()
+        advanceTimeBy(2.seconds)
+        runCurrent()
         assertTrue(shell.state.value.notices.isEmpty())
     }
 
@@ -401,32 +439,33 @@ class AppShellModelTest {
     }
 
     @Test
-    fun `closing a host stops only the playback it shows, and a window opened over immersive takes it back`() = runTest {
-        val h = ApplicationHarness(backgroundScope)
-        h.signedIn()
-        val player = playerViewModel(h)
-        val shell = shell(h, player)
-        h.play(PlaybackRequest(Fixtures.auroraDrift))
-        h.playback.setImmersive(true)
+    fun `closing a host stops only the playback it shows, and a window opened over immersive takes it back`() =
+        runTest {
+            val h = ApplicationHarness(backgroundScope)
+            h.signedIn()
+            val player = playerViewModel(h)
+            val shell = shell(h, player)
+            h.play(PlaybackRequest(Fixtures.auroraDrift))
+            h.playback.setImmersive(true)
 
-        shell.windowClosed()
-        runCurrent()
-        assertEquals(true, h.stage.state.value.playing?.isImmersive)
-        shell.windowOpened()
-        runCurrent()
-        assertEquals(false, h.stage.state.value.playing?.isImmersive)
-        shell.immersiveClosed()
-        runCurrent()
-        assertFalse(h.players.last.isReleased)
+            shell.windowClosed()
+            runCurrent()
+            assertEquals(true, h.stage.state.value.playing?.isImmersive)
+            shell.windowOpened()
+            runCurrent()
+            assertEquals(false, h.stage.state.value.playing?.isImmersive)
+            shell.immersiveClosed()
+            runCurrent()
+            assertFalse(h.players.last.isReleased)
 
-        shell.windowClosed()
-        runCurrent()
-        assertTrue(h.players.last.isReleased)
-        assertNull(h.stage.state.value.playing)
+            shell.windowClosed()
+            runCurrent()
+            assertTrue(h.players.last.isReleased)
+            assertNull(h.stage.state.value.playing)
 
-        h.play(PlaybackRequest(Fixtures.glassOrbit3D))
-        shell.immersiveClosed()
-        runCurrent()
-        assertTrue(h.players.last.isReleased)
-    }
+            h.play(PlaybackRequest(Fixtures.glassOrbit3D))
+            shell.immersiveClosed()
+            runCurrent()
+            assertTrue(h.players.last.isReleased)
+        }
 }

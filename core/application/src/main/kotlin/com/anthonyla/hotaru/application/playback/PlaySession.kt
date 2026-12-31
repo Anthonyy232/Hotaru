@@ -1,7 +1,9 @@
 package com.anthonyla.hotaru.application.playback
 
+import com.anthonyla.hotaru.application.Outcome
 import com.anthonyla.hotaru.application.logFailure
 import com.anthonyla.hotaru.application.onSuccess
+import com.anthonyla.hotaru.application.ports.ItemTimeline
 import com.anthonyla.hotaru.application.ports.Logger
 import com.anthonyla.hotaru.application.ports.MediaPlayer
 import com.anthonyla.hotaru.application.ports.PlaybackReport
@@ -11,44 +13,42 @@ import com.anthonyla.hotaru.application.ports.PlayerTracks
 import com.anthonyla.hotaru.application.ports.SegmentAction
 import com.anthonyla.hotaru.application.ports.SettingsStore
 import com.anthonyla.hotaru.application.session.ActiveSession
+import com.anthonyla.hotaru.application.success
 import com.anthonyla.hotaru.application.userdata.UserDataEvents
 import com.anthonyla.hotaru.domain.AudioStream
-import com.anthonyla.hotaru.domain.Chapter
-import com.anthonyla.hotaru.domain.MediaStream
 import com.anthonyla.hotaru.domain.MediaSegment
 import com.anthonyla.hotaru.domain.MediaSegmentKind
+import com.anthonyla.hotaru.domain.MediaStream
 import com.anthonyla.hotaru.domain.PlaybackPlan
 import com.anthonyla.hotaru.domain.SubtitleStream
 import com.anthonyla.hotaru.domain.Ticks
-import com.anthonyla.hotaru.domain.Trickplay
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.withTimeoutOrNull
 
 private val PLAYING_INTERVAL = 3.seconds
 private val PAUSED_INTERVAL = 15.seconds
 
 data class TrackSelection(val audio: Int?, val subtitle: Int?)
 
-internal val PlaybackPlan.selection get() = TrackSelection(audioStreamIndex, subtitleStreamIndex)
+internal val PlaybackPlan.selection
+    get() = TrackSelection(audioStreamIndex, subtitleStreamIndex)
 
 data class PlayableTrack<S : MediaStream>(val id: String, val stream: S)
 
-data class PlayableTracks(
+data class SessionTracks(
     val audio: List<PlayableTrack<AudioStream>> = emptyList(),
     val subtitles: List<PlayableTrack<SubtitleStream>> = emptyList(),
+    val pickable: PickableStreams = PickableStreams(audio.map { it.stream }, subtitles.map { it.stream }),
 )
 
 data class PickableStreams(
@@ -56,16 +56,18 @@ data class PickableStreams(
     val subtitles: List<SubtitleStream> = emptyList(),
 )
 
-internal fun PlaybackPlan.pair(tracks: PlayerTracks) = PlayableTracks(pair(tracks.audio, deliveredAudio), pair(tracks.subtitles, playerSubtitles))
+private fun PlaybackPlan.pair(tracks: PlayerTracks): SessionTracks {
+    val audio = pair(tracks.audio, deliveredAudio)
+    val subtitles = pair(tracks.subtitles, playerSubtitles)
+    return if (isServerStream)
+        SessionTracks(audio, subtitles, PickableStreams(source.audioStreams, source.subtitleStreams))
+    else SessionTracks(audio, subtitles)
+}
 
 private fun <S : MediaStream> pair(tracks: List<PlayerTrack>, streams: List<S>) =
-    tracks.zip(streams).filter { (track, _) -> track.isSupported }.map { (track, stream) -> PlayableTrack(track.id, stream) }
-
-data class PlaybackExtras(
-    val chapters: List<Chapter> = emptyList(),
-    val trickplay: Trickplay? = null,
-    val segments: List<MediaSegment> = emptyList(),
-)
+    tracks.mapIndexedNotNull { index, track ->
+        if (track.isSupported) streams.getOrNull(index)?.let { PlayableTrack(track.id, it) } else null
+    }
 
 class PlaySession(
     val plan: PlaybackPlan,
@@ -79,8 +81,8 @@ class PlaySession(
 ) {
     private val gateway = owner.connection.playback
 
-    private val _extras = MutableStateFlow(PlaybackExtras())
-    val extras: StateFlow<PlaybackExtras> = _extras.asStateFlow()
+    private val _timeline = MutableStateFlow(ItemTimeline())
+    val timeline: StateFlow<ItemTimeline> = _timeline.asStateFlow()
 
     private val _activeSegment = MutableStateFlow<MediaSegment?>(null)
     val activeSegment: StateFlow<MediaSegment?> = _activeSegment.asStateFlow()
@@ -88,26 +90,15 @@ class PlaySession(
     private val _selection = MutableStateFlow(plan.selection.takeIf { plan.isServerStream })
     val selection: StateFlow<TrackSelection?> = _selection.asStateFlow()
 
-    val tracks: Flow<PlayableTracks> = player.tracks.map(plan::pair)
-
-    val pickable: Flow<PickableStreams> = player.tracks.map(::pickable)
-
-    private fun pickable(tracks: PlayerTracks) =
-        if (plan.isServerStream) PickableStreams(plan.source.audioStreams, plan.source.subtitleStreams)
-        else plan.pair(tracks).let { paired -> PickableStreams(paired.audio.map { it.stream }, paired.subtitles.map { it.stream }) }
-
-    internal fun canPick(selection: TrackSelection) = pickable(player.tracks.value).let { p ->
-        (selection.audio == null || p.audio.any { it.index == selection.audio }) &&
-            (selection.subtitle == null || p.subtitles.any { it.index == selection.subtitle })
-    }
+    val tracks: Flow<SessionTracks> = player.tracks.map(plan::pair)
 
     private val skippedSegments = mutableSetOf<MediaSegment>()
     private var hasStarted = false
     private val job = scope.launch {
         launch { reportingLoop() }
-        launch { loadExtras() }
+        launch { gateway.timeline(plan.item.id, plan.source.id).onSuccess { _timeline.value = it } }
         launch { selectPlanTracks() }
-        segmentLoop()
+        if (plan.source.hasSegments) segmentLoop()
     }
 
     private suspend fun selectPlanTracks() {
@@ -118,10 +109,19 @@ class PlaySession(
         if (!plan.isServerStream) _selection.value = TrackSelection(audio?.stream?.index, subtitle?.stream?.index)
     }
 
-    internal fun select(selection: TrackSelection) {
+    internal suspend fun select(selection: TrackSelection, restart: suspend () -> Outcome<Unit>): Outcome<Unit> {
         val tracks = plan.pair(player.tracks.value)
-        show(selection.audio?.let { a -> tracks.audio.first { it.stream.index == a } }, selection.subtitle?.let { s -> tracks.subtitles.first { it.stream.index == s } })
+        val options = tracks.pickable
+        if (selection.audio != null && options.audio.none { it.index == selection.audio }) return Unit.success()
+        if (selection.subtitle != null && options.subtitles.none { it.index == selection.subtitle })
+            return Unit.success()
+        if (plan.isServerStream) return restart()
+        show(
+            selection.audio?.let { a -> tracks.audio.first { it.stream.index == a } },
+            selection.subtitle?.let { s -> tracks.subtitles.first { it.stream.index == s } },
+        )
         _selection.value = selection
+        return Unit.success()
     }
 
     private fun show(audio: PlayableTrack<*>?, subtitle: PlayableTrack<*>?) {
@@ -131,58 +131,83 @@ class PlaySession(
 
     fun skipActiveSegment() {
         skip(_activeSegment.value ?: return)
-        _activeSegment.value = null
     }
 
     private fun skip(segment: MediaSegment) {
         skippedSegments += segment
+        _activeSegment.value = null
         player.seekTo(segment.end)
     }
 
     fun stop() {
         job.cancel()
-        val last = report(player.position.value, paused = true)
+        val last = report(player.currentPosition, paused = true)
         player.release()
-        if (hasStarted) scope.launch {
-            gateway.reportStopped(last).logFailure(logger, TAG, "report stopped")
-            owner.connection.userData.get(plan.item.id)
-                .onSuccess { userDataEvents.publish(owner, mapOf(plan.item.id to it)) }
-                .logFailure(logger, TAG, "user data after stop")
-        }
+        if (hasStarted)
+            scope.launch {
+                gateway.reportStopped(last).logFailure(logger, TAG, "report stopped")
+                owner.connection.userData
+                    .get(plan.item.id)
+                    .onSuccess { userDataEvents.publish(owner, mapOf(plan.item.id to it)) }
+                    .logFailure(logger, TAG, "user data after stop")
+            }
     }
 
     private suspend fun reportingLoop() {
         val ready = player.state.first { it is PlayerState.Playing || it is PlayerState.Paused }
         hasStarted = true
-        gateway.reportStart(report(player.position.value, paused = ready is PlayerState.Paused)).logFailure(logger, TAG, "report start")
+        gateway
+            .reportStart(report(player.currentPosition, paused = ready is PlayerState.Paused))
+            .logFailure(logger, TAG, "report start")
         while (true) {
-            val running = player.state.value.isRunning
-            withTimeoutOrNull(if (running) PLAYING_INTERVAL else PAUSED_INTERVAL) { player.state.first { it.isRunning != running } }
-            val state = player.state.value
-            if (state is PlayerState.Ended) break
-            val pausedNow = !state.isRunning
-            gateway.reportProgress(report(player.position.value, paused = pausedNow)).logFailure(logger, TAG, "report progress")
+            val running = player.state.value.isPlayingForReports
+            withTimeoutOrNull(if (running) PLAYING_INTERVAL else PAUSED_INTERVAL) {
+                player.state.first { it.isPlayingForReports != running }
+            }
+            val state = player.state.first { it !is PlayerState.Ended }
+            val pausedNow = !state.isPlayingForReports
+            gateway
+                .reportProgress(report(player.currentPosition, paused = pausedNow))
+                .logFailure(logger, TAG, "report progress")
             if (pausedNow && plan.isHls) {
                 gateway.ping(plan.playSessionId).logFailure(logger, TAG, "ping")
             }
         }
     }
 
-    private val PlayerState.isRunning get() = this is PlayerState.Playing || this is PlayerState.Buffering
+    private val PlayerState.isPlayingForReports
+        get() = this is PlayerState.Playing || this is PlayerState.Buffering
 
     private suspend fun segmentLoop() {
-        combine(player.position, _extras.map { it.segments }.distinctUntilChanged()) { pos, segs ->
-            segs.firstOrNull { pos in it && it !in skippedSegments }
-        }.collect { hit ->
-            when {
-                hit == null -> _activeSegment.value = null
-                hit != _activeSegment.value -> when (actionFor(hit.kind)) {
-                    SegmentAction.Ignore -> _activeSegment.value = null
-                    SegmentAction.Skip -> skip(hit)
-                    SegmentAction.Prompt -> _activeSegment.value = hit
-                }
+        val segments =
+            gateway
+                .segments(plan.item.id)
+                .getOrNull()
+                .orEmpty()
+                .filter { it.kind != MediaSegmentKind.Unknown && it.start < it.end }
+                .distinct()
+        if (segments.isEmpty()) return
+        val boundaries = buildSet {
+            for (segment in segments) {
+                add(segment.start)
+                add(segment.end)
             }
         }
+        player
+            .positionsAt(boundaries)
+            .takeWhile { skippedSegments.size < segments.size }
+            .collect { position ->
+                for (segment in segments) {
+                    if (position !in segment || segment in skippedSegments) continue
+                    when (actionFor(segment.kind)) {
+                        SegmentAction.Ignore -> continue
+                        SegmentAction.Skip -> skip(segment)
+                        SegmentAction.Prompt -> _activeSegment.value = segment
+                    }
+                    return@collect
+                }
+                _activeSegment.value = null
+            }
     }
 
     private fun actionFor(kind: MediaSegmentKind): SegmentAction {
@@ -190,33 +215,30 @@ class PlaySession(
         return when (kind) {
             MediaSegmentKind.Intro -> s.introAction
             MediaSegmentKind.Outro -> s.outroAction
-            MediaSegmentKind.Recap, MediaSegmentKind.Preview -> s.recapAction
+            MediaSegmentKind.Recap,
+            MediaSegmentKind.Preview -> s.recapAction
             MediaSegmentKind.Commercial -> SegmentAction.Skip
             MediaSegmentKind.Unknown -> SegmentAction.Ignore
         }
     }
 
-    private suspend fun loadExtras() = coroutineScope {
-        val tl = async { gateway.timeline(plan.item.id, plan.source.id).getOrNull() }
-        val sg = async { if (plan.source.hasSegments) gateway.segments(plan.item.id).getOrNull().orEmpty() else emptyList() }
-        val timeline = tl.await()
-        _extras.value = PlaybackExtras(chapters = timeline?.chapters.orEmpty(), trickplay = timeline?.trickplay, segments = sg.await())
+    private fun report(position: Ticks, paused: Boolean) =
+        PlaybackReport(
+            itemId = plan.item.id,
+            mediaSourceId = plan.source.id,
+            playSessionId = plan.playSessionId,
+            position = position,
+            isPaused = paused,
+            isMuted = tuning.value.volumeFraction <= 0f,
+            volume = (tuning.value.volumeFraction * 100).toInt(),
+            audioStreamIndex = _selection.value?.audio,
+            subtitleStreamIndex = _selection.value?.subtitle,
+            method = plan.method,
+        )
+
+    companion object {
+        private const val TAG = "PlaySession"
     }
-
-    private fun report(position: Ticks, paused: Boolean) = PlaybackReport(
-        itemId = plan.item.id,
-        mediaSourceId = plan.source.id,
-        playSessionId = plan.playSessionId,
-        position = position,
-        isPaused = paused,
-        isMuted = tuning.value.volumeFraction <= 0f,
-        volume = (tuning.value.volumeFraction * 100).toInt(),
-        audioStreamIndex = _selection.value?.audio,
-        subtitleStreamIndex = _selection.value?.subtitle,
-        method = plan.method,
-    )
-
-    companion object { private const val TAG = "PlaySession" }
 }
 
-fun MediaPlayer.seekBy(delta: Duration) = seekTo((position.value + delta).coerceAtLeast(Ticks.ZERO))
+fun MediaPlayer.seekBy(delta: Duration) = seekTo((currentPosition + delta).coerceAtLeast(Ticks.ZERO))

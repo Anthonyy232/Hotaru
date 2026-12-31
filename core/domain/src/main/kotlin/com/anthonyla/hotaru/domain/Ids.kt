@@ -32,7 +32,8 @@ value class DeviceId(val value: String) {
     override fun toString(): String = value
 
     /** Jellyfin keeps one token per DeviceId, so each user needs their own to stay signed in side by side. */
-    fun forUser(userId: UserId): DeviceId = DeviceId(UUID.nameUUIDFromBytes("$value:${userId.value}".encodeToByteArray()).toString())
+    fun forUser(userId: UserId): DeviceId =
+        DeviceId(UUID.nameUUIDFromBytes("$value:${userId.value}".encodeToByteArray()).toString())
 }
 
 @JvmInline

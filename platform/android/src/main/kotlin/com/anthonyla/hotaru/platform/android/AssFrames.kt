@@ -6,19 +6,23 @@ import io.github.peerless2012.ass.AssTrack
 import io.github.peerless2012.ass.media.AssHandler
 import io.github.peerless2012.ass.media.executor.AssExecutor
 
-/**
- * libass rendering a styled subtitle track frame by frame, [width] by [height] pixels. It has its own renderer because
- * the handler sizes its one to the surface.
- */
+/** The handler sizes its renderer to the surface. The overlay needs one sized to its cue region. */
 internal class AssFrames(handler: AssHandler, width: Int, height: Int, fontScale: Float) {
-    private val render = handler.ass.createRender().apply { setFontScale(fontScale); setFrameSize(width, height) }
+    private val render =
+        handler.ass.createRender().apply {
+            setFontScale(fontScale)
+            setFrameSize(width, height)
+        }
     private val executor = AssExecutor(render)
     private val none = emptyArray<AssTex>()
     private var track: AssTrack? = null
     private var images = none
 
     fun at(track: AssTrack, timeUs: Long): Array<AssTex> {
-        if (track !== this.track) { render.setTrack(track); this.track = track }
+        if (track !== this.track) {
+            render.setTrack(track)
+            this.track = track
+        }
         val frame = executor.renderFrame(timeUs, AssTexType.BITMAP_ALPHA)
         if (frame == null) images = none else if (frame.changed != 0) images = frame.images!!
         return images

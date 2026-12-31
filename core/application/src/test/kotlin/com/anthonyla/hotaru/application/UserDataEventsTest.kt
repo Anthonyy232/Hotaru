@@ -1,20 +1,20 @@
 package com.anthonyla.hotaru.application
 
+import app.cash.turbine.test
 import com.anthonyla.hotaru.domain.ItemId
 import com.anthonyla.hotaru.domain.MediaItem
 import com.anthonyla.hotaru.domain.Movie
 import com.anthonyla.hotaru.domain.UserData
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.getOrThrow
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class UserDataEventsTest {
@@ -23,15 +23,13 @@ class UserDataEventsTest {
     fun `every change of a large update reaches a screen`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        val received = mutableListOf<ItemId>()
-        backgroundScope.launch { h.userDataEvents.changes.collect { (id, _) -> received += id } }
-        runCurrent()
-        val changes = (1..200).associate { ItemId("episode-$it") to UserData(isPlayed = true) }
+        h.userDataEvents.changes.test {
+            val changes = (1..200).associate { ItemId("episode-$it") to UserData(isPlayed = true) }
 
-        h.userDataEvents.publish(h.active, changes)
-        runCurrent()
+            h.userDataEvents.publish(h.active, changes)
 
-        assertEquals(changes.keys.toList(), received)
+            assertEquals(changes, awaitItem())
+        }
     }
 
     @Test
@@ -58,15 +56,15 @@ class UserDataEventsTest {
         val owner = h.active
         val movie = Movie(ItemId("movie"), "Movie")
         h.cache.put(h.fake.id, owner.account.userId, movie)
-        val received = mutableListOf<ItemId>()
-        backgroundScope.launch { h.userDataEvents.changes.collect { (id, _) -> received += id } }
-        h.signIn(server, "Guest", "guest").getOrThrow()
-        runCurrent()
+        h.userDataEvents.changes.test {
+            h.signIn(server, "Guest", "guest").getOrThrow()
+            runCurrent()
 
-        h.userDataEvents.publish(owner, mapOf(movie.id to UserData(isPlayed = true)))
-        runCurrent()
+            h.userDataEvents.publish(owner, mapOf(movie.id to UserData(isPlayed = true)))
+            runCurrent()
 
-        assertTrue(received.isEmpty())
-        assertNull(h.cache.get(h.fake.id, owner.account.userId, movie.id))
+            expectNoEvents()
+            assertNull(h.cache.get(h.fake.id, owner.account.userId, movie.id))
+        }
     }
 }

@@ -8,7 +8,9 @@ import jakarta.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-class DevSignIn @Inject constructor(
+class DevSignIn
+@Inject
+constructor(
     private val scope: CoroutineScope,
     private val addServer: AddServer,
     private val signIn: SignInWithPassword,
@@ -16,10 +18,17 @@ class DevSignIn @Inject constructor(
 ) {
     operator fun invoke(server: String, user: String, password: String) {
         scope.launch {
-            val added = addServer(server).getOrNull()?.server ?: run { logger.warn(TAG, { "could not add $server" }); return@launch }
+            val added =
+                addServer(server).getOrNull()?.server
+                    ?: run {
+                        logger.warn(TAG, { "could not add $server" })
+                        return@launch
+                    }
             signIn(added, user, password).logFailure(logger, TAG, "sign-in")
         }
     }
 
-    companion object { private const val TAG = "Dev" }
+    companion object {
+        private const val TAG = "Dev"
+    }
 }

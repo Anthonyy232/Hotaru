@@ -40,7 +40,6 @@ data class Account(
     val serverId: ServerId,
     val userId: UserId,
     val name: String,
-    val deviceId: DeviceId,
 )
 
 data class Session(

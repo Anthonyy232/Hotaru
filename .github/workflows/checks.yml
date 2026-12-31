@@ -21,6 +21,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          filter: blob:none
+      - name: Check GitHub workflows
+        run: ruby .github/check-workflows.rb
+      - name: Check repository files
+        run: pipx run prek==0.6.2 run --all-files --show-diff-on-failure
       - uses: ./.github/actions/setup
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
@@ -37,6 +42,11 @@ jobs:
             -Photaru.keyAlias=throwaway "-Photaru.keyPassword=$KEYSTORE_PASSWORD"
         env:
           COMMIT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          PR_TITLE: ${{ github.actor != 'dependabot[bot]' && github.event.pull_request.title || '' }}
       - name: Check the build left the tree clean
-        run: test -z "$(git status --porcelain)" || { git status --porcelain; exit 1; }
+        shell: bash
+        run: |
+          changes=$(git status --porcelain)
+          if [ -n "$changes" ]; then
+            printf '%s\n' "$changes"
+            exit 1
+          fi

@@ -21,20 +21,45 @@ data class SettingsState(
     val account: Account? = null,
     val versionLine: String = "",
 ) {
-    val accountLine: String get() = "${account?.name ?: "—"} on ${server?.name ?: "—"}"
-    val serverAddress: String get() = server?.baseUrl.orEmpty()
-    val forgetPrompt: String get() = "Sign out and forget ${account?.name ?: "this account"}?"
+    val accountLine: String
+        get() = "${account?.name ?: "—"} on ${server?.name ?: "—"}"
+
+    val serverAddress: String
+        get() = server?.baseUrl.orEmpty()
+
+    val forgetPrompt: String
+        get() = "Sign out and forget ${account?.name ?: "this account"}?"
 }
 
 object SettingsOptions {
-    val maxStreamingBitrate = listOf(20_000_000 to "20 Mbps", 40_000_000 to "40 Mbps", 80_000_000 to "80 Mbps", 120_000_000 to "120 Mbps", 200_000_000 to "200 Mbps")
-    val audioMode = listOf(AudioMode.DownmixStereo to "Downmix on device", AudioMode.ServerStereoAac to "Server stereo AAC")
-    val subtitleSize = listOf(SubtitleSize.Small to "Small", SubtitleSize.Medium to "Medium", SubtitleSize.Large to "Large", SubtitleSize.ExtraLarge to "Extra large")
-    val segmentAction = listOf(SegmentAction.Skip to "Skip automatically", SegmentAction.Prompt to "Ask", SegmentAction.Ignore to "Never")
+    val maxStreamingBitrate =
+        listOf(
+            20_000_000 to "20 Mbps",
+            40_000_000 to "40 Mbps",
+            80_000_000 to "80 Mbps",
+            120_000_000 to "120 Mbps",
+            200_000_000 to "200 Mbps",
+        )
+    val audioMode =
+        listOf(AudioMode.DownmixStereo to "Downmix on device", AudioMode.ServerStereoAac to "Server stereo AAC")
+    val subtitleSize =
+        listOf(
+            SubtitleSize.Small to "Small",
+            SubtitleSize.Medium to "Medium",
+            SubtitleSize.Large to "Large",
+            SubtitleSize.ExtraLarge to "Extra large",
+        )
+    val segmentAction =
+        listOf(
+            SegmentAction.Skip to "Skip automatically",
+            SegmentAction.Prompt to "Ask",
+            SegmentAction.Ignore to "Never",
+        )
 }
 
 sealed interface SettingsIntent {
     data class Update(val transform: (Settings) -> Settings) : SettingsIntent
+
     data class SignOut(val forgetAccount: Boolean) : SettingsIntent
 }
 
@@ -59,7 +84,8 @@ class SettingsViewModel(
     override fun onIntent(intent: SettingsIntent) {
         when (intent) {
             is SettingsIntent.Update -> launch { store.update(intent.transform) }
-            is SettingsIntent.SignOut -> launch { sessions.active.value?.let { sessions.signOut(it, intent.forgetAccount) } }
+            is SettingsIntent.SignOut ->
+                launch { sessions.active.value?.let { sessions.signOut(it, intent.forgetAccount) } }
         }
     }
 }

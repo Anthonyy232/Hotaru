@@ -36,7 +36,11 @@ data class ItemSummary(
                 communityRating = item.communityRating?.let { "★ %.1f".format(Locale.ROOT, it) },
                 is3D = (item as? Movie)?.video3DFormat != null,
                 genres = item.genres.take(MAX_GENRES).joinToString(" · ").ifEmpty { null },
-                cast = item.people.take(MAX_CAST).joinToString("  ·  ") { p -> p.role?.let { "${p.name} as $it" } ?: p.name }.ifEmpty { null },
+                cast =
+                    item.people
+                        .take(MAX_CAST)
+                        .joinToString("  ·  ") { p -> p.role?.let { "${p.name} as $it" } ?: p.name }
+                        .ifEmpty { null },
             )
         }
     }

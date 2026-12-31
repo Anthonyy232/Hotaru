@@ -1,10 +1,10 @@
 package com.anthonyla.hotaru.application
 
+import app.cash.turbine.test
 import com.anthonyla.hotaru.application.ports.QuickConnectState
 import com.anthonyla.hotaru.application.servers.Opened
 import com.anthonyla.hotaru.application.session.SessionEvent
 import com.anthonyla.hotaru.domain.Account
-import com.anthonyla.hotaru.domain.DeviceId
 import com.anthonyla.hotaru.domain.ServerId
 import com.anthonyla.hotaru.domain.ServerVersion
 import com.anthonyla.hotaru.domain.Session
@@ -12,16 +12,6 @@ import com.anthonyla.hotaru.domain.UserId
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
 import com.anthonyla.hotaru.testing.getOrThrow
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.currentTime
-import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -31,9 +21,51 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AuthAndServersTest {
+
+    @Test
+    fun `interrupted activation after the database reset cannot restore a legacy token`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.server()
+        val session = h.connections.publicServer(server.baseUrl).authenticateByName("Quest", "quest").getOrThrow()
+        val account = session.account
+        h.secure.write("token:${server.id.value}:${account.userId.value}", session.accessToken)
+        h.accounts.upsert(account, h.clock.now())
+
+        assertEquals(Outcome.Failure(AppError.Unauthorized), h.restoreSession(server.id, account.userId))
+        assertNull(h.sessions.active.value)
+    }
+
+    @Test
+    fun `a sign-in becomes active only after settings are ready`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val ready = CompletableDeferred<Unit>()
+        h.settings.beforeLoad = { ready.await() }
+        h.sessions.events.test {
+            assertNull(awaitItem())
+            val signIn = launch { h.signedIn() }
+            runCurrent()
+            assertNull(h.sessions.active.value)
+            expectNoEvents()
+            ready.complete(Unit)
+            signIn.join()
+            assertNotNull(h.sessions.active.value)
+            assertIs<SessionEvent.SignedIn>(awaitItem())
+        }
+    }
 
     @Test
     fun `adding rejects servers older than 12`() = runTest {
@@ -85,7 +117,10 @@ class AuthAndServersTest {
     fun `adding reports what the most telling candidate found, not the last one`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.connections.candidates = { listOf("https://box", "http://box", "http://box:8096") }
-        h.fake.probeError = { if (it == "https://box") AppError.UntrustedCertificate else if (it == "http://box") AppError.NotJellyfin else AppError.Network("refused") }
+        h.fake.probeError = {
+            if (it == "https://box") AppError.UntrustedCertificate
+            else if (it == "http://box") AppError.NotJellyfin else AppError.Network("refused")
+        }
         assertEquals(AppError.UntrustedCertificate, assertIs<Outcome.Failure>(h.addServer("box")).error)
 
         h.fake.probeError = { if (it == "http://box") AppError.NotJellyfin else AppError.Network("refused") }
@@ -96,12 +131,12 @@ class AuthAndServersTest {
     fun `a server found at another address moves there only once its saved address stops answering as it`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val server = h.server()
-        assertEquals(server, h.openServer(server, hint = "http://fake-moved:8096").server)
+        assertEquals(server, h.openServer(server) { "http://fake-moved:8096" }.server)
 
         h.fake.probeError = { if (it == "http://fake-moved:8096") null else AppError.Network("no route to host") }
-        assertEquals(server, h.openServer(server, hint = "http://fake-elsewhere:8096").server)
+        assertEquals(server, h.openServer(server) { "http://fake-elsewhere:8096" }.server)
 
-        val moved = h.openServer(server, hint = "http://fake-moved:8096/").server
+        val moved = h.openServer(server) { "http://fake-moved:8096/" }.server
         assertEquals(server.copy(baseUrl = "http://fake-moved:8096", lastSeen = moved.lastSeen), moved)
         assertEquals(listOf(moved), h.servers.observeAll().first())
     }
@@ -111,8 +146,11 @@ class AuthAndServersTest {
         val h = ApplicationHarness(backgroundScope)
         val server = h.server()
         val probed = mutableListOf<String>()
-        h.fake.probeError = { probed += it; null }
-        assertEquals(server, h.openServer(server, hint = "http://fake-moved:8096").server)
+        h.fake.probeError = {
+            probed += it
+            null
+        }
+        assertEquals(server, h.openServer(server) { "http://fake-moved:8096" }.server)
         assertEquals(listOf(server.baseUrl), probed)
     }
 
@@ -122,11 +160,11 @@ class AuthAndServersTest {
         val server = h.addServer("https://fake").getOrThrow().server
 
         h.fake.probeError = { if (it == "http://fake-moved:8096") null else AppError.Network("timed out") }
-        assertEquals(server, h.openServer(server, hint = "http://fake-moved:8096").server)
+        assertEquals(server, h.openServer(server) { "http://fake-moved:8096" }.server)
         assertEquals(server, h.addServer("http://fake-moved:8096").getOrThrow().server)
 
         h.fake.probeError = { if (it == "http://fake-moved:8096") null else AppError.NotJellyfin }
-        assertEquals("http://fake-moved:8096", h.openServer(server, hint = "http://fake-moved:8096").server.baseUrl)
+        assertEquals("http://fake-moved:8096", h.openServer(server) { "http://fake-moved:8096" }.server.baseUrl)
     }
 
     @Test
@@ -139,6 +177,114 @@ class AuthAndServersTest {
 
         assertEquals(server.baseUrl, h.restoreLastUsed().server.baseUrl)
         assertEquals(0, currentTime)
+        h.signOut(forgetAccount = false)
+        assertIs<Opened.SignedIn>(h.openServer(server) { null })
+        assertEquals(0, currentTime)
+    }
+
+    @Test
+    fun `a different server at the saved address cannot use or invalidate the saved sign-in`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.signedIn()
+        val account = h.active.account
+        h.signOut(forgetAccount = false)
+        h.connections.authenticatedAddresses.clear()
+        h.fake.id = ServerId("replacement")
+
+        assertEquals(Opened.Failed(server, AppError.ServerChanged), h.openServer.lastUsed())
+        assertEquals(Opened.Failed(server, AppError.ServerChanged), h.openServer(server) { "http://nowhere" })
+        assertNull(h.sessions.active.value)
+        assertTrue(h.connections.authenticatedAddresses.isEmpty())
+
+        h.fake.id = server.id
+        assertEquals(account, h.restoreLastUsed().account)
+    }
+
+    @Test
+    fun `a missing token cannot open sign-in on a replacement even with an invalid hint`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.signedIn()
+        h.signOut(forgetAccount = false)
+        h.secure.map.clear()
+        h.fake.id = ServerId("replacement")
+
+        assertEquals(Opened.Failed(server, AppError.ServerChanged), h.openServer(server) { "http://nowhere" })
+        assertNull(h.sessions.active.value)
+    }
+
+    @Test
+    fun `a pending identity check allows local access without connecting Home or realtime to a replacement`() =
+        runTest {
+            val h = ApplicationHarness(backgroundScope)
+            val server = h.signedIn()
+            h.signOut(forgetAccount = false)
+            h.connections.authenticatedAddresses.clear()
+            h.fake.probeDelay = { 2.seconds }
+            h.fake.id = ServerId("replacement")
+
+            val local = h.restoreLastUsed()
+            runCurrent()
+            assertEquals(0, currentTime)
+            assertEquals(local, h.sessions.active.value)
+            assertTrue(local.connection.playback.mediaRequestHeaders().isEmpty())
+            advanceTimeBy(2.seconds)
+            runCurrent()
+
+            assertEquals(SessionEvent.ServerChanged(server), h.sessions.events.value)
+            assertNull(h.sessions.active.value)
+            assertTrue(h.connections.authenticatedAddresses.isEmpty())
+            assertEquals(1, h.secure.map.size)
+        }
+
+    @Test
+    fun `an offline restore verifies the server when a library request retries`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.signOut(forgetAccount = false)
+        h.connections.authenticatedAddresses.clear()
+        h.fake.isOffline = true
+        val local = h.restoreLastUsed()
+        runCurrent()
+        assertTrue(h.connections.authenticatedAddresses.isEmpty())
+
+        h.fake.isOffline = false
+        assertEquals(Fixtures.views, local.connection.library.views().getOrThrow())
+        runCurrent()
+        assertEquals(1, h.fake.events.subscriptionCount.value)
+    }
+
+    @Test
+    fun `signing out during offline recovery stops probing the old server`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.signOut(forgetAccount = false)
+        h.fake.isOffline = true
+        h.restoreLastUsed()
+        runCurrent()
+        h.signOut(forgetAccount = false)
+        h.fake.isOffline = false
+        val probes = mutableListOf<String>()
+        h.fake.probeError = {
+            probes += it
+            null
+        }
+        advanceTimeBy(60.seconds)
+
+        assertTrue(probes.isEmpty())
+        assertEquals(0, h.fake.events.subscriptionCount.value)
+    }
+
+    @Test
+    fun `removing a reassigned server forgets locally without sending logout to its replacement`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.signedIn()
+        h.connections.authenticatedAddresses.clear()
+        h.fake.id = ServerId("replacement")
+
+        h.sessions.removeServer(server)
+
+        assertTrue(h.connections.authenticatedAddresses.isEmpty())
+        assertTrue(h.secure.map.isEmpty())
     }
 
     @Test
@@ -242,10 +388,16 @@ class AuthAndServersTest {
         val code = h.connections.publicServer(server.baseUrl).quickConnectInitiate().getOrThrow()
 
         h.fake.quickConnectState = QuickConnectState.Expired.success()
-        assertEquals(AppError.QuickConnectExpired, assertIs<Outcome.Failure>(withTimeout(1.minutes) { h.quickConnect(server, code) }).error)
+        assertEquals(
+            AppError.QuickConnectExpired,
+            assertIs<Outcome.Failure>(withTimeout(1.minutes) { h.quickConnect(server, code) }).error,
+        )
 
         h.fake.quickConnectState = AppError.Forbidden.failure()
-        assertEquals(AppError.Forbidden, assertIs<Outcome.Failure>(withTimeout(1.minutes) { h.quickConnect(server, code) }).error)
+        assertEquals(
+            AppError.Forbidden,
+            assertIs<Outcome.Failure>(withTimeout(1.minutes) { h.quickConnect(server, code) }).error,
+        )
         assertNull(h.sessions.active.value)
     }
 
@@ -272,17 +424,59 @@ class AuthAndServersTest {
     }
 
     @Test
-    fun `opening the last used server at app start does not search the network first`() = runTest {
+    fun `startup restores the most recent account without waiting for discovery`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val server = h.signedIn()
         h.signOut(forgetAccount = false)
-
-        assertIs<Opened.SignedIn>(h.openServer.lastUsed())
-        assertEquals(0, h.discoveries)
-
+        h.clock.advance(1.minutes)
+        val guest = h.signIn(server, "Guest", "guest").getOrThrow()
         h.signOut(forgetAccount = false)
-        h.openServer(server)
-        assertEquals(1, h.discoveries)
+
+        assertEquals(guest.account, h.restoreLastUsed().account)
+        assertEquals(0, currentTime)
+    }
+
+    @Test
+    fun `a successful restore response cannot bring back a forgotten account`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        h.signOut(forgetAccount = false)
+        val release = CompletableDeferred<Unit>()
+        val responded = CompletableDeferred<Unit>()
+        h.fake.beforeCurrentUserResponse = {
+            responded.complete(Unit)
+            release.await()
+        }
+        val restore = launch { h.openServer.lastUsed() }
+        responded.await()
+        h.signOut(forgetAccount = true)
+        release.complete(Unit)
+        restore.join()
+
+        assertTrue(h.accounts.observeAll().first().isEmpty())
+        assertNull(h.openServer.lastUsed())
+    }
+
+    @Test
+    fun `a successful restore response cannot displace a later login at startup`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.signedIn()
+        h.signOut(forgetAccount = false)
+        val release = CompletableDeferred<Unit>()
+        val responded = CompletableDeferred<Unit>()
+        h.fake.beforeCurrentUserResponse = {
+            responded.complete(Unit)
+            release.await()
+        }
+        val restore = launch { h.openServer.lastUsed() }
+        responded.await()
+        h.clock.advance(1.minutes)
+        val guest = h.signIn(server, "Guest", "guest").getOrThrow()
+        h.clock.advance(1.minutes)
+        release.complete(Unit)
+        restore.join()
+
+        assertEquals(guest.account, h.accounts.lastUsed())
     }
 
     @Test
@@ -358,29 +552,30 @@ class AuthAndServersTest {
     }
 
     @Test
-    fun `removing a server forgets its accounts, tokens and cached items and leaves another server's alone`() = runTest {
-        val h = ApplicationHarness(backgroundScope)
-        val server = h.signedIn()
-        val gone = checkNotNull(h.sessions.active.value).account
-        h.signIn(server, "Guest", "guest").getOrThrow()
-        val other = server.copy(id = ServerId("other"))
-        val kept = Account(other.id, UserId("user-quest"), "Quest", DeviceId("device"))
-        h.fake.validTokens += "kept-token"
-        h.sessions.activate(other, Session(kept, "kept-token"))
-        val item = Fixtures.auroraDrift
-        h.cache.put(server.id, gone.userId, item)
-        h.cache.put(other.id, kept.userId, item)
+    fun `removing a server forgets its accounts, tokens and cached items and leaves another server's alone`() =
+        runTest {
+            val h = ApplicationHarness(backgroundScope)
+            val server = h.signedIn()
+            val gone = checkNotNull(h.sessions.active.value).account
+            h.signIn(server, "Guest", "guest").getOrThrow()
+            val other = server.copy(id = ServerId("other"))
+            val kept = Account(other.id, UserId("user-quest"), "Quest")
+            h.fake.validTokens += "kept-token"
+            h.sessions.activate(other, Session(kept, "kept-token"))
+            val item = Fixtures.auroraDrift
+            h.cache.put(server.id, gone.userId, item)
+            h.cache.put(other.id, kept.userId, item)
 
-        h.sessions.removeServer(server)
+            h.sessions.removeServer(server)
 
-        assertEquals(listOf(other.id), h.servers.observeAll().first().map { it.id })
-        assertEquals(listOf(kept), h.accounts.observeAll().first())
-        assertEquals(listOf("kept-token"), h.secure.map.values.toList())
-        assertEquals(setOf("kept-token"), h.fake.validTokens)
-        assertNull(h.cache.get(server.id, gone.userId, item.id))
-        assertNotNull(h.cache.get(other.id, kept.userId, item.id))
-        assertEquals(kept, h.sessions.active.value?.account)
-    }
+            assertEquals(listOf(other.id), h.servers.observeAll().first().map { it.id })
+            assertEquals(listOf(kept), h.accounts.observeAll().first())
+            assertEquals(listOf("kept-token"), h.secure.map.values.toList())
+            assertEquals(setOf("kept-token"), h.fake.validTokens)
+            assertNull(h.cache.get(server.id, gone.userId, item.id))
+            assertNotNull(h.cache.get(other.id, kept.userId, item.id))
+            assertEquals(kept, h.sessions.active.value?.account)
+        }
 
     @Test
     fun `removing a server finishes revocation after its screen is cancelled`() = runTest {
@@ -427,7 +622,7 @@ class AuthAndServersTest {
     @Test
     fun `an account stored without its server leaves nothing to restore`() = runTest {
         val h = ApplicationHarness(backgroundScope)
-        h.accounts.upsert(Account(ServerId("gone"), UserId("user-quest"), "Quest", DeviceId("device")), h.clock.now())
+        h.accounts.upsert(Account(ServerId("gone"), UserId("user-quest"), "Quest"), h.clock.now())
 
         assertNull(h.openServer.lastUsed())
     }

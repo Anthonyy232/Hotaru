@@ -26,7 +26,7 @@ while (-not ($serial = Get-Device)) {
     if (((Get-Date) - $start).TotalSeconds -gt $DeviceTimeoutSeconds) { Write-Host "no device after $DeviceTimeoutSeconds s"; exit 2 }
     Start-Sleep -Seconds 3
 }
-# adb reads its target from ANDROID_SERIAL: every call below, the logcat child and later quest-dev.ps1 runs in this shell hit this headset.
+# ANDROID_SERIAL also selects the headset for logcat and subsequent quest-dev.ps1 calls in this shell.
 $env:ANDROID_SERIAL = $serial
 Write-Host "device: $serial  model=$(adb shell getprop ro.product.model)  os=$(adb shell getprop ro.build.version.release) sdk=$(adb shell getprop ro.build.version.sdk) abi=$(adb shell getprop ro.product.cpu.abi) build=$(adb shell getprop ro.build.display.id)"
 
@@ -34,13 +34,13 @@ Write-Host "installing $Apk"
 adb install -r -g $Apk
 if ($LASTEXITCODE -ne 0) { Write-Host "install failed"; exit 3 }
 
-# A headset left on the desk is asleep behind the lock screen; wake it so the launch is not stuck behind an OS dialog.
+# A sleeping headset can leave the launch blocked behind the lock screen.
 adb shell am broadcast -a com.oculus.vrpowermanager.prox_close | Out-Null
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb logcat -c
 $extras = @()
-# The device's shell splits the command again, so values are quoted for it: a user name may have spaces.
+# The device shell parses these arguments again, including spaces in user names.
 if ($Server -and $User) { $extras = @("--es", "server", "'$Server'", "--es", "user", "'$User'") }
 if ($Password) { $extras += @("--es", "password", "'$Password'") }
 adb shell am start -S -n $activity @extras

@@ -27,11 +27,7 @@ private const val CUE_DEGREES_ACROSS = 90f
 private const val CUE_DEGREES_UP = 30f
 private const val CUE_DEGREES_DOWN = 25f
 
-/**
- * It is a [TextOverlay] because Media3 composites those as SDR content, over HDR video too, where it takes any other bitmap
- * overlay for an Ultra HDR image; it draws its own bitmap, so [getText] is never asked for. A styled (ASS) track is drawn
- * by libass for every frame, so that it animates; any other track arrives as [cues].
- */
+/** Media3 composites [TextOverlay] as SDR over HDR video and treats other bitmap overlays as Ultra HDR. */
 @OptIn(UnstableApi::class)
 internal class SubtitleOverlay(
     context: Context,
@@ -42,7 +38,11 @@ internal class SubtitleOverlay(
     private val ass: AssHandler,
     private val delayUs: AtomicLong,
 ) : TextOverlay() {
-    private val view = SubtitleView(context).apply { setUserDefaultStyle(); setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * textScale) }
+    private val view =
+        SubtitleView(context).apply {
+            setUserDefaultStyle()
+            setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * textScale)
+        }
     @Volatile var cues: List<Cue> = emptyList()
     @Volatile var lift = 0f
     private var drawnLift = 0f
@@ -55,14 +55,24 @@ internal class SubtitleOverlay(
 
     override fun configure(videoSize: Size) {
         val scale = minOf(1f, MAX_WIDTH / videoSize.width)
-        bitmap = Bitmap.createBitmap((videoSize.width * scale).roundToInt(), (videoSize.height * scale).roundToInt(), Bitmap.Config.ARGB_8888)
+        bitmap =
+            Bitmap.createBitmap(
+                (videoSize.width * scale).roundToInt(),
+                (videoSize.height * scale).roundToInt(),
+                Bitmap.Config.ARGB_8888,
+            )
         settings = StaticOverlaySettings.Builder().setScale(1 / scale, 1 / scale).build()
         regions = cueRegions(bitmap.width, bitmap.height)
         val r = regions.first()
-        val shown = if (projection == Projection.Rectilinear) perEyeAspect else CUE_DEGREES_ACROSS / (CUE_DEGREES_UP + CUE_DEGREES_DOWN)
+        val shown =
+            if (projection == Projection.Rectilinear) perEyeAspect
+            else CUE_DEGREES_ACROSS / (CUE_DEGREES_UP + CUE_DEGREES_DOWN)
         val width = maxOf(r.width(), (r.height() * shown).roundToInt())
         val height = maxOf(r.height(), (r.width() / shown).roundToInt())
-        view.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+        view.measure(
+            MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
+        )
         view.layout(0, 0, width, height)
         releaseAss()
         drawn = null
@@ -89,15 +99,20 @@ internal class SubtitleOverlay(
             }
         } else {
             val frames = assFrames ?: AssFrames(ass, view.width, view.height, textScale).also { assFrames = it }
-            // Media3 counts an effect's frame times from where playback started, so the position is the one the
-            // library's renderer reports.
+            // Effect timestamps are relative to playback start. libass needs the position in the video.
             val images = frames.at(track, ass.videoTime - delayUs.get())
             if (images !== drawn) {
                 paint { canvas ->
                     canvas.translate(0f, -lift * view.height)
                     for (image in images) {
                         // libass packs a colour as RGBA with the alpha inverted.
-                        assPaint.color = Color.argb(255 - (image.color and 0xFF), image.color ushr 24, image.color shr 16 and 0xFF, image.color shr 8 and 0xFF)
+                        assPaint.color =
+                            Color.argb(
+                                255 - (image.color and 0xFF),
+                                image.color ushr 24,
+                                image.color shr 16 and 0xFF,
+                                image.color shr 8 and 0xFF,
+                            )
                         canvas.drawBitmap(image.bitmap!!, image.x.toFloat(), image.y.toFloat(), assPaint)
                     }
                 }
@@ -130,20 +145,27 @@ internal class SubtitleOverlay(
     }
 
     private fun cueRegions(width: Int, height: Int): List<Rect> {
-        val eyes = when (stereo) {
-            StereoLayout.Mono -> listOf(Rect(0, 0, width, height))
-            StereoLayout.SideBySide -> listOf(Rect(0, 0, width / 2, height), Rect(width / 2, 0, width, height))
-            StereoLayout.TopBottom -> listOf(Rect(0, 0, width, height / 2), Rect(0, height / 2, width, height))
-        }
-        val degreesAcross = when (projection) {
-            Projection.Rectilinear -> return eyes
-            Projection.Equirect180 -> 180f
-            Projection.Equirect360 -> 360f
-        }
+        val eyes =
+            when (stereo) {
+                StereoLayout.Mono -> listOf(Rect(0, 0, width, height))
+                StereoLayout.SideBySide -> listOf(Rect(0, 0, width / 2, height), Rect(width / 2, 0, width, height))
+                StereoLayout.TopBottom -> listOf(Rect(0, 0, width, height / 2), Rect(0, height / 2, width, height))
+            }
+        val degreesAcross =
+            when (projection) {
+                Projection.Rectilinear -> return eyes
+                Projection.Equirect180 -> 180f
+                Projection.Equirect360 -> 360f
+            }
         return eyes.map { eye ->
             val halfWidth = (eye.width() * CUE_DEGREES_ACROSS / 2 / degreesAcross).roundToInt()
             val perDegree = eye.height() / 180f
-            Rect(eye.centerX() - halfWidth, (eye.centerY() - CUE_DEGREES_UP * perDegree).roundToInt(), eye.centerX() + halfWidth, (eye.centerY() + CUE_DEGREES_DOWN * perDegree).roundToInt())
+            Rect(
+                eye.centerX() - halfWidth,
+                (eye.centerY() - CUE_DEGREES_UP * perDegree).roundToInt(),
+                eye.centerX() + halfWidth,
+                (eye.centerY() + CUE_DEGREES_DOWN * perDegree).roundToInt(),
+            )
         }
     }
 }

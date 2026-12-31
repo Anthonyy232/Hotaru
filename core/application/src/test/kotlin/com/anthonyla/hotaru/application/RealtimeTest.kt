@@ -1,5 +1,6 @@
 package com.anthonyla.hotaru.application
 
+import app.cash.turbine.test
 import com.anthonyla.hotaru.application.playback.PlayFailure
 import com.anthonyla.hotaru.application.playback.PlaybackRequest
 import com.anthonyla.hotaru.application.playback.StartCause
@@ -12,19 +13,11 @@ import com.anthonyla.hotaru.application.realtime.RealtimeNotice
 import com.anthonyla.hotaru.domain.ItemId
 import com.anthonyla.hotaru.domain.SubtitleChoice
 import com.anthonyla.hotaru.domain.Ticks
-import com.anthonyla.hotaru.domain.ticks
 import com.anthonyla.hotaru.domain.UserData
+import com.anthonyla.hotaru.domain.ticks
 import com.anthonyla.hotaru.testing.ApplicationHarness
 import com.anthonyla.hotaru.testing.Fixtures
 import com.anthonyla.hotaru.testing.getOrThrow
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.toList
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -35,6 +28,12 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RealtimeTest {
@@ -53,15 +52,15 @@ class RealtimeTest {
         runCurrent()
         val aurora = Fixtures.auroraDrift
         h.cacheDetail(aurora.id)
-        var published: Pair<ItemId, UserData>? = null
-        launch { published = h.userDataEvents.changes.first() }
-        runCurrent()
+        h.userDataEvents.changes.test {
+            runCurrent()
 
-        h.fake.events.emit(ServerEvent.UserDataChanged(mapOf(aurora.id to UserData(isFavorite = true))))
-        runCurrent()
+            h.fake.events.emit(ServerEvent.UserDataChanged(mapOf(aurora.id to UserData(isFavorite = true))))
+            runCurrent()
 
-        assertEquals(aurora.id to UserData(isFavorite = true), published)
-        assertNull(h.cache.get(server.id, h.active.account.userId, aurora.id))
+            assertEquals(mapOf(aurora.id to UserData(isFavorite = true)), awaitItem())
+            assertNull(h.cache.get(server.id, h.active.account.userId, aurora.id))
+        }
     }
 
     @Test
@@ -78,35 +77,60 @@ class RealtimeTest {
     }
 
     @Test
+    fun `a burst refreshes immediately and once more with the latest library`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        val server = h.signedIn()
+        runCurrent()
+        var fetches = 0
+        h.fake.views = {
+            fetches++
+            Fixtures.views
+        }
+        h.fake.events.emit(ServerEvent.LibraryChanged(emptySet()))
+        runCurrent()
+        assertEquals(1, fetches)
+        h.cacheDetail(Fixtures.season1.id)
+        repeat(99) {
+            h.fake.events.emit(ServerEvent.LibraryChanged(setOf(Fixtures.season1.id)))
+            advanceTimeBy(5)
+        }
+        assertNull(h.cache.get(server.id, h.active.account.userId, Fixtures.season1.id))
+        assertEquals(1, fetches)
+        advanceTimeBy(2000)
+        assertEquals(2, fetches)
+    }
+
+    @Test
     fun `a library change drops the cached items and notifies subscribers`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         val server = h.signedIn()
         runCurrent()
         h.cacheDetail(Fixtures.season1.id)
-        var notice: RealtimeNotice? = null
-        launch { notice = h.realtime.notices.first() }
-        runCurrent()
+        h.realtime.notices.test {
+            runCurrent()
 
-        h.fake.events.emit(ServerEvent.LibraryChanged(setOf(Fixtures.season1.id)))
-        runCurrent()
+            h.fake.events.emit(ServerEvent.LibraryChanged(setOf(Fixtures.season1.id)))
+            runCurrent()
 
-        assertEquals(RealtimeNotice.LibraryChanged, notice)
-        assertNull(h.cache.get(server.id, h.active.account.userId, Fixtures.season1.id))
+            assertEquals(RealtimeNotice.LibraryChanged, awaitItem())
+            assertNull(h.cache.get(server.id, h.active.account.userId, Fixtures.season1.id))
+        }
     }
 
     @Test
     fun `messages and a server restart reach the user`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        val notices = mutableListOf<RealtimeNotice>()
-        backgroundScope.launch { h.realtime.notices.toList(notices) }
-        runCurrent()
+        h.realtime.notices.test {
+            runCurrent()
 
-        h.fake.events.emit(ServerEvent.DisplayMessage("Admin", "Restarting soon"))
-        h.fake.events.emit(ServerEvent.ServerStopping)
-        runCurrent()
+            h.fake.events.emit(ServerEvent.DisplayMessage("Admin", "Restarting soon"))
+            h.fake.events.emit(ServerEvent.ServerStopping)
+            runCurrent()
 
-        assertEquals(listOf(RealtimeNotice.Message("Admin", "Restarting soon"), RealtimeNotice.ServerRestarting), notices)
+            assertEquals(RealtimeNotice.Message("Admin", "Restarting soon"), awaitItem())
+            assertEquals(RealtimeNotice.ServerRestarting, awaitItem())
+        }
     }
 
     @Test
@@ -117,7 +141,12 @@ class RealtimeTest {
         h.cacheDetail(Fixtures.season1.id)
         val gate = CompletableDeferred<Unit>()
         val notices = mutableListOf<RealtimeNotice>()
-        backgroundScope.launch { h.realtime.notices.collect { gate.await(); notices += it } }
+        backgroundScope.launch {
+            h.realtime.notices.collect {
+                gate.await()
+                notices += it
+            }
+        }
         runCurrent()
 
         repeat(20) { h.fake.events.emit(ServerEvent.DisplayMessage(null, "Message $it")) }
@@ -173,39 +202,101 @@ class RealtimeTest {
     }
 
     @Test
+    fun `a long cast resolves one page at a time and retries missing pages without losing its place`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        runCurrent()
+        val a = Fixtures.auroraDrift.id
+        val b = Fixtures.neonTide.id
+        val ids = listOf(a) + List(40) { ItemId("gone-$it") } + listOf(b, b) + List(200) { a }
+        h.fake.events.emit(ServerEvent.Play(ids, null, 0, null, SubtitleChoice.Default))
+        runCurrent()
+        assertEquals(a, h.playing())
+        assertEquals(listOf(ids.take(20)), h.fake.itemBatches)
+
+        h.fake.isOffline = true
+        h.playback.next()
+        runCurrent()
+        assertEquals(a, h.playing())
+        h.fake.isOffline = false
+        h.playback.next()
+        runCurrent()
+        assertEquals(b, h.playing())
+        assertEquals(ids.take(60).chunked(20), h.fake.itemBatches)
+        h.playback.next()
+        runCurrent()
+        assertEquals(b, h.playing())
+        assertEquals(3, h.fake.itemBatches.size)
+
+        h.play(PlaybackRequest(Fixtures.glassOrbit3D))
+        h.playback.next()
+        runCurrent()
+        assertEquals(Fixtures.glassOrbit3D.id, h.playing())
+        assertEquals(3, h.fake.itemBatches.size)
+    }
+
+    @Test
+    fun `a failed replacement or next request leaves the original cast queue intact`() = runTest {
+        val h = ApplicationHarness(backgroundScope)
+        h.signedIn()
+        runCurrent()
+        val first = Fixtures.auroraDrift
+        val next = Fixtures.neonTide
+        h.fake.events.emit(ServerEvent.Play(listOf(first.id, next.id), null, 0, null, SubtitleChoice.Default))
+        runCurrent()
+
+        h.fake.isOffline = true
+        h.playback.play(PlaybackRequest(Fixtures.glassOrbit3D))
+        runCurrent()
+        h.playback.next()
+        runCurrent()
+        assertEquals(first.id, h.playing())
+        assertFalse(h.players.last.isReleased)
+
+        h.fake.isOffline = false
+        h.playback.next()
+        runCurrent()
+        assertEquals(next.id, h.playing())
+    }
+
+    @Test
     fun `a remote play that starts on an unknown item plays nothing and says so`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        var failure: PlayFailure? = null
-        launch { failure = h.playback.failures.first() }
-        runCurrent()
+        h.playback.failures.test {
+            runCurrent()
 
-        h.fake.events.emit(ServerEvent.Play(listOf(ItemId("gone"), Fixtures.auroraDrift.id), null, 0, null, SubtitleChoice.Default))
-        runCurrent()
+            h.fake.events.emit(
+                ServerEvent.Play(listOf(ItemId("gone"), Fixtures.auroraDrift.id), null, 0, null, SubtitleChoice.Default)
+            )
+            runCurrent()
 
-        assertNull(h.playback.current.value)
-        assertEquals(PlayFailure(StartCause.Remote, AppError.NotFound), failure)
+            assertNull(h.playback.current.value)
+            assertEquals(PlayFailure(StartCause.Remote, AppError.NotFound), awaitItem())
+        }
     }
 
     @Test
     fun `a remote play of a season looks its episodes up together, and a failed lookup says why`() = runTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
-        val failures = mutableListOf<PlayFailure>()
-        backgroundScope.launch { h.playback.failures.toList(failures) }
-        runCurrent()
-        val ids = Fixtures.episodes.map { it.id }
-        h.fake.itemDelay = 1.seconds
+        h.playback.failures.test {
+            runCurrent()
+            val ids = Fixtures.episodes.map { it.id }
+            h.fake.itemDelay = 1.seconds
 
-        h.fake.events.emit(ServerEvent.Play(ids, null, 0, null, SubtitleChoice.Default))
-        advanceTimeBy(1.seconds); runCurrent()
-        assertEquals(ids.first(), h.playing())
+            h.fake.events.emit(ServerEvent.Play(ids, null, 0, null, SubtitleChoice.Default))
+            advanceTimeBy(1.seconds)
+            runCurrent()
+            assertEquals(ids.first(), h.playing())
 
-        h.fake.isOffline = true
-        h.fake.events.emit(ServerEvent.Play(ids, null, 1, null, SubtitleChoice.Default))
-        advanceTimeBy(1.seconds); runCurrent()
-        assertEquals(ids.first(), h.playing())
-        assertEquals(listOf(PlayFailure(StartCause.Remote, AppError.Network("fake offline"))), failures)
+            h.fake.isOffline = true
+            h.fake.events.emit(ServerEvent.Play(ids, null, 1, null, SubtitleChoice.Default))
+            advanceTimeBy(1.seconds)
+            runCurrent()
+            assertEquals(ids.first(), h.playing())
+            assertEquals(PlayFailure(StartCause.Remote, AppError.Network("fake offline")), awaitItem())
+        }
     }
 
     @Test
@@ -215,7 +306,10 @@ class RealtimeTest {
         runCurrent()
         h.play(PlaybackRequest(Fixtures.auroraDrift))
         val player = h.players.last
-        suspend fun send(command: PlaystateCommand) { h.fake.events.emit(ServerEvent.Playstate(command, null)); runCurrent() }
+        suspend fun send(command: PlaystateCommand) {
+            h.fake.events.emit(ServerEvent.Playstate(command, null))
+            runCurrent()
+        }
 
         send(PlaystateCommand.Pause)
         assertEquals(PlayerState.Paused, player.state.value)
@@ -234,7 +328,10 @@ class RealtimeTest {
         runCurrent()
         h.play(PlaybackRequest(Fixtures.auroraDrift))
         val player = h.players.last
-        suspend fun send(command: PlaystateCommand, seekTo: Ticks? = null) { h.fake.events.emit(ServerEvent.Playstate(command, seekTo)); runCurrent() }
+        suspend fun send(command: PlaystateCommand, seekTo: Ticks? = null) {
+            h.fake.events.emit(ServerEvent.Playstate(command, seekTo))
+            runCurrent()
+        }
 
         send(PlaystateCommand.Seek, 5.seconds.ticks)
         assertEquals(5.seconds.ticks, player.position.value)
@@ -274,11 +371,13 @@ class RealtimeTest {
         h.fake.playbackInfoDelay = 1.seconds
         ended.state.value = PlayerState.Ended
         runCurrent()
-        advanceTimeBy(10.seconds); runCurrent()
+        advanceTimeBy(10.seconds)
+        runCurrent()
         assertEquals(StartCause.Next, h.playback.starting.value?.cause)
 
         h.fake.events.emit(ServerEvent.Playstate(PlaystateCommand.Stop, null))
-        advanceTimeBy(1.seconds); runCurrent()
+        advanceTimeBy(1.seconds)
+        runCurrent()
 
         assertSame(ended, h.players.last)
         assertNull(h.playback.current.value)
@@ -314,13 +413,17 @@ class RealtimeTest {
             assertEquals(StartCause.Next, h.playback.starting.value?.cause)
 
             stop()
-            advanceTimeBy(1.seconds); runCurrent()
+            advanceTimeBy(1.seconds)
+            runCurrent()
             assertSame(playing, h.players.last)
             assertNull(h.playback.current.value)
             assertNull(h.stage.state.value.playing)
         }
 
-        nextThenStop { h.fake.events.emit(ServerEvent.Playstate(PlaystateCommand.Stop, null)); runCurrent() }
+        nextThenStop {
+            h.fake.events.emit(ServerEvent.Playstate(PlaystateCommand.Stop, null))
+            runCurrent()
+        }
         nextThenStop { h.playback.stop() }
     }
 
@@ -335,7 +438,8 @@ class RealtimeTest {
         runCurrent()
 
         h.fake.events.emit(ServerEvent.Playstate(PlaystateCommand.Pause, null))
-        advanceTimeBy(1.seconds); runCurrent()
+        advanceTimeBy(1.seconds)
+        runCurrent()
         assertEquals(Fixtures.episodes[1].id, h.playing())
         assertIs<PlayerState.Loading>(h.players.last.state.value, "never told to play")
     }
@@ -347,17 +451,17 @@ class RealtimeTest {
         runCurrent()
         h.play(PlaybackRequest(Fixtures.episodes[1]))
         val player = h.players.last
-        var failed: PlayFailure? = null
-        backgroundScope.launch { failed = h.playback.failures.first() }
-        runCurrent()
+        h.playback.failures.test {
+            runCurrent()
 
-        h.fake.isOffline = true
-        h.fake.events.emit(ServerEvent.Playstate(PlaystateCommand.NextTrack, null))
-        runCurrent()
+            h.fake.isOffline = true
+            h.fake.events.emit(ServerEvent.Playstate(PlaystateCommand.NextTrack, null))
+            runCurrent()
 
-        assertEquals(Fixtures.episodes[1].id, h.playing())
-        assertFalse(player.isReleased)
-        assertNull(failed)
+            assertEquals(Fixtures.episodes[1].id, h.playing())
+            assertFalse(player.isReleased)
+            expectNoEvents()
+        }
     }
 
     @Test
@@ -366,7 +470,8 @@ class RealtimeTest {
         h.signedIn()
         runCurrent()
         val session = h.play(PlaybackRequest(Fixtures.auroraDrift))
-        h.players.last.listTracks(); runCurrent()
+        h.players.last.listTracks()
+        runCurrent()
 
         h.fake.events.emit(ServerEvent.SelectAudio(2))
         h.fake.events.emit(ServerEvent.SelectSubtitle(3))
@@ -376,31 +481,34 @@ class RealtimeTest {
     }
 
     @Test
-    fun `a remote track change to a stream the player can't switch to changes nothing, and the reports keep the selection`() = runTest {
-        val h = ApplicationHarness(backgroundScope)
-        h.signedIn()
-        runCurrent()
-        h.play(PlaybackRequest(Fixtures.auroraDrift, subtitles = SubtitleChoice.Stream(3)))
-        val player = h.players.last
-        player.listTracks(); runCurrent()
+    fun `a remote track change to a stream the player can't switch to changes nothing, and the reports keep the selection`() =
+        runTest {
+            val h = ApplicationHarness(backgroundScope)
+            h.signedIn()
+            runCurrent()
+            h.play(PlaybackRequest(Fixtures.auroraDrift, subtitles = SubtitleChoice.Stream(3)))
+            val player = h.players.last
+            player.listTracks()
+            runCurrent()
 
-        h.fake.events.emit(ServerEvent.SelectAudio(9))
-        h.fake.events.emit(ServerEvent.SelectSubtitle(9))
-        runCurrent()
-        assertEquals("a0", player.selectedAudio)
-        assertEquals("s1", player.selectedSubtitle)
-        advanceTimeBy(3.seconds); runCurrent()
-        val report = h.fake.reports.last().second
-        assertEquals(1, report.audioStreamIndex)
-        assertEquals(3, report.subtitleStreamIndex)
+            h.fake.events.emit(ServerEvent.SelectAudio(9))
+            h.fake.events.emit(ServerEvent.SelectSubtitle(9))
+            runCurrent()
+            assertEquals("a0", player.selectedAudio)
+            assertEquals("s1", player.selectedSubtitle)
+            advanceTimeBy(3.seconds)
+            runCurrent()
+            val report = h.fake.reports.last().second
+            assertEquals(1, report.audioStreamIndex)
+            assertEquals(3, report.subtitleStreamIndex)
 
-        h.fake.supportsDirectPlay = false
-        h.play(PlaybackRequest(Fixtures.neonTide))
-        val stream = h.players.last
-        h.fake.events.emit(ServerEvent.SelectAudio(9))
-        runCurrent()
-        assertSame(stream, h.players.last, "a server stream doesn't restart for a stream its source lacks")
-    }
+            h.fake.supportsDirectPlay = false
+            h.play(PlaybackRequest(Fixtures.neonTide))
+            val stream = h.players.last
+            h.fake.events.emit(ServerEvent.SelectAudio(9))
+            runCurrent()
+            assertSame(stream, h.players.last, "a server stream doesn't restart for a stream its source lacks")
+        }
 
     @Test
     fun `a remote volume or mute sets the player, and the reports carry it`() = runTest {
@@ -409,11 +517,13 @@ class RealtimeTest {
         runCurrent()
         h.play(PlaybackRequest(Fixtures.auroraDrift))
         h.fake.events.emit(ServerEvent.SetVolume(40))
-        advanceTimeBy(3.seconds); runCurrent()
+        advanceTimeBy(3.seconds)
+        runCurrent()
         assertEquals(40, h.fake.reports.last().second.volume)
 
         h.fake.events.emit(ServerEvent.Volume(VolumeCommand.Mute))
-        advanceTimeBy(3.seconds); runCurrent()
+        advanceTimeBy(3.seconds)
+        runCurrent()
         assertEquals(0f, h.players.last.volume)
         assertTrue(h.fake.reports.last().second.isMuted)
     }
@@ -440,7 +550,10 @@ class RealtimeTest {
         val h = ApplicationHarness(backgroundScope)
         h.signedIn()
         runCurrent()
-        suspend fun socket(up: Boolean) { h.fake.events.emit(ServerEvent.Connection(up)); runCurrent() }
+        suspend fun socket(up: Boolean) {
+            h.fake.events.emit(ServerEvent.Connection(up))
+            runCurrent()
+        }
 
         socket(up = true)
         assertEquals(1, h.fake.capabilityPosts)
@@ -452,7 +565,8 @@ class RealtimeTest {
         socket(up = false)
         socket(up = true)
         h.fake.isOffline = false
-        advanceTimeBy(1.seconds); runCurrent()
+        advanceTimeBy(1.seconds)
+        runCurrent()
         assertEquals(3, h.fake.capabilityPosts)
     }
 

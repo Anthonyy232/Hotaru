@@ -2,6 +2,7 @@ package com.anthonyla.hotaru.application.stage
 
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -9,7 +10,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlin.time.Duration.Companion.seconds
 
 @Singleton
 class ViewerPresence @Inject constructor(private val scope: CoroutineScope) {
@@ -41,7 +41,11 @@ class ViewerPresence @Inject constructor(private val scope: CoroutineScope) {
     private fun publish() {
         val isSeen = isWindowShown || isCinemaShown
         if (isHeadsetWorn && !isSeen) {
-            if (_isWatching.value && leaving == null) leaving = scope.launch { delay(HAND_OFF); _isWatching.value = false }
+            if (_isWatching.value && leaving == null)
+                leaving = scope.launch {
+                    delay(HAND_OFF)
+                    _isWatching.value = false
+                }
             return
         }
         leaving?.cancel()

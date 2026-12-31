@@ -1,6 +1,10 @@
 package com.anthonyla.hotaru.domain
 
-enum class ImageType { Primary, Backdrop, Thumb }
+enum class ImageType {
+    Primary,
+    Backdrop,
+    Thumb,
+}
 
 data class ImageRef(
     val itemId: ItemId,

@@ -20,8 +20,9 @@ internal object JellyfinDeviceProfile {
         name = clientName
 
         val videoCodecs = caps.videoCodecs.map { it.codec }
-        val transcodeAudio = listOf(AudioCodec.AAC, AudioCodec.MP3, AudioCodec.AC3, AudioCodec.EAC3, AudioCodec.Opus, AudioCodec.FLAC)
-            .filter { it in caps.audioCodecs }
+        val transcodeAudio =
+            listOf(AudioCodec.AAC, AudioCodec.MP3, AudioCodec.AC3, AudioCodec.EAC3, AudioCodec.Opus, AudioCodec.FLAC)
+                .filter { it in caps.audioCodecs }
         val transcodeVideo = listOf(VideoCodec.HEVC, VideoCodec.H264).filter { it in videoCodecs }
 
         directPlayProfile {
@@ -52,13 +53,21 @@ internal object JellyfinDeviceProfile {
                     lowerThanOrEquals(ProfileConditionValue.WIDTH, codec.maxWidth)
                     lowerThanOrEquals(ProfileConditionValue.HEIGHT, codec.maxHeight)
                     lowerThanOrEquals(ProfileConditionValue.VIDEO_BIT_DEPTH, codec.maxBitDepth)
-                    if (codec.profiles.isNotEmpty()) inCollection(ProfileConditionValue.VIDEO_PROFILE, codec.profiles.toList())
+                    if (codec.profiles.isNotEmpty())
+                        inCollection(ProfileConditionValue.VIDEO_PROFILE, codec.profiles.toList())
                     codec.maxLevel?.let { lowerThanOrEquals(ProfileConditionValue.VIDEO_LEVEL, it) }
                     val ranges = buildList {
                         add(VideoRangeType.SDR)
                         if (HdrFormat.HDR10 in codec.hdr) add(VideoRangeType.HDR10)
                         if (HdrFormat.HDR10Plus in codec.hdr) add(VideoRangeType.HDR10_PLUS)
-                        if (HdrFormat.DolbyVision in codec.hdr) addAll(listOf(VideoRangeType.DOVI, VideoRangeType.DOVI_WITH_HDR10, VideoRangeType.DOVI_WITH_SDR))
+                        if (HdrFormat.DolbyVision in codec.hdr)
+                            addAll(
+                                listOf(
+                                    VideoRangeType.DOVI,
+                                    VideoRangeType.DOVI_WITH_HDR10,
+                                    VideoRangeType.DOVI_WITH_SDR,
+                                )
+                            )
                     }
                     inCollection(ProfileConditionValue.VIDEO_RANGE_TYPE, ranges.map { it.serialName })
                 }
@@ -81,26 +90,30 @@ internal object JellyfinDeviceProfile {
         subtitleProfile("dvbsub", SubtitleDeliveryMethod.ENCODE)
     }
 
-    private val VideoCodec.jellyfinName get() = when (this) {
-        VideoCodec.H264 -> "h264"
-        VideoCodec.HEVC -> "hevc"
-        VideoCodec.AV1 -> "av1"
-        VideoCodec.VP9 -> "vp9"
-        VideoCodec.MPEG2 -> "mpeg2video"
-    }
+    private val VideoCodec.jellyfinName
+        get() =
+            when (this) {
+                VideoCodec.H264 -> "h264"
+                VideoCodec.HEVC -> "hevc"
+                VideoCodec.AV1 -> "av1"
+                VideoCodec.VP9 -> "vp9"
+                VideoCodec.MPEG2 -> "mpeg2video"
+            }
 
-    private val AudioCodec.jellyfinName get() = when (this) {
-        AudioCodec.AAC -> "aac"
-        AudioCodec.MP3 -> "mp3"
-        AudioCodec.FLAC -> "flac"
-        AudioCodec.Opus -> "opus"
-        AudioCodec.Vorbis -> "vorbis"
-        AudioCodec.AC3 -> "ac3"
-        AudioCodec.EAC3 -> "eac3"
-        AudioCodec.AC4 -> "ac4"
-        AudioCodec.DTS -> "dts"
-        AudioCodec.TrueHD -> "truehd"
-        AudioCodec.PcmS16LE -> "pcm_s16le"
-        AudioCodec.PcmS24LE -> "pcm_s24le"
-    }
+    private val AudioCodec.jellyfinName
+        get() =
+            when (this) {
+                AudioCodec.AAC -> "aac"
+                AudioCodec.MP3 -> "mp3"
+                AudioCodec.FLAC -> "flac"
+                AudioCodec.Opus -> "opus"
+                AudioCodec.Vorbis -> "vorbis"
+                AudioCodec.AC3 -> "ac3"
+                AudioCodec.EAC3 -> "eac3"
+                AudioCodec.AC4 -> "ac4"
+                AudioCodec.DTS -> "dts"
+                AudioCodec.TrueHD -> "truehd"
+                AudioCodec.PcmS16LE -> "pcm_s16le"
+                AudioCodec.PcmS24LE -> "pcm_s24le"
+            }
 }

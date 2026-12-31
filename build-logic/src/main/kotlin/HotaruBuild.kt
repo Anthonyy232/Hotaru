@@ -7,4 +7,5 @@ object HotaruBuild {
     const val JVM_TOOLCHAIN = 21
 }
 
-val Project.hotaruNamespace: String get() = "com.anthonyla.hotaru." + path.removePrefix(":").replace(':', '.')
+val Project.hotaruNamespace: String
+    get() = "com.anthonyla.hotaru." + path.removePrefix(":").replace(':', '.')

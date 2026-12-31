@@ -1,8 +1,8 @@
 {
   "formatVersion": 1,
   "database": {
-    "version": 15,
-    "identityHash": "de133c4cf4c70743288fa74855cf6436",
+    "version": 1,
+    "identityHash": "369ab7c07e27e42defb82f851e97c7aa",
     "entities": [
       {
         "tableName": "server",
@@ -42,7 +42,7 @@
       },
       {
         "tableName": "account",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`serverId` TEXT NOT NULL, `userId` TEXT NOT NULL, `name` TEXT NOT NULL, `deviceId` TEXT NOT NULL, `lastUsedEpochMs` INTEGER NOT NULL, PRIMARY KEY(`serverId`, `userId`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`serverId` TEXT NOT NULL, `userId` TEXT NOT NULL, `name` TEXT NOT NULL, `lastUsedEpochMs` INTEGER NOT NULL, PRIMARY KEY(`serverId`, `userId`))",
         "fields": [
           {
             "fieldPath": "serverId",
@@ -59,12 +59,6 @@
           {
             "fieldPath": "name",
             "columnName": "name",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "deviceId",
-            "columnName": "deviceId",
             "affinity": "TEXT",
             "notNull": true
           },
@@ -110,7 +104,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'de133c4cf4c70743288fa74855cf6436')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '369ab7c07e27e42defb82f851e97c7aa')"
     ]
   }
 }

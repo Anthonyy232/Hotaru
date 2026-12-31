@@ -22,6 +22,7 @@ class HotaruApp : Application(), SingletonImageLoader.Factory {
     override fun newImageLoader(context: coil3.PlatformContext): ImageLoader =
         ImageLoader.Builder(context)
             .components {
+                add(SharedArtwork())
                 add(ServerImageMapper(graph.imageUrls))
                 add(OkHttpNetworkFetcherFactory(callFactory = { graph.okHttp }))
             }

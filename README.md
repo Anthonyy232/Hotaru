@@ -53,6 +53,8 @@ In the sideloaded APK the headset's boundary stays out of the cinema, so in **Da
 
 ## Install
 
+**Updating from Hotaru 0.x to 1.0?** Connect to your server and sign in again. Hotaru 1.0 starts with default settings. Your library and watch history stay on your Jellyfin server.
+
 Hotaru needs a Meta Quest 3 or 3S on Horizon OS v69 or newer, and a Jellyfin server on 12.0 or newer. Install it from the [Meta Horizon Store](https://www.meta.com/experiences/hotaru/1500675923122825/).
 
 To sideload instead, download `hotaru-<version>.apk` from the [latest release](https://github.com/Anthonyy232/Hotaru/releases/latest). With developer mode on and the headset connected over USB, install it with `adb install -r hotaru-<version>.apk`, or use a sideloading tool such as SideQuest.

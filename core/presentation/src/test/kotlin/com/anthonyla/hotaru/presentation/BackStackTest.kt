@@ -2,25 +2,30 @@ package com.anthonyla.hotaru.presentation
 
 import com.anthonyla.hotaru.domain.ItemId
 import com.anthonyla.hotaru.testing.Fixtures
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
-import kotlin.test.Test
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.test.runTest
 
 class BackStackTest {
-    private val BackStack.routes: List<Route> get() = state.value.stack.map { it.route }
+    private val BackStack.routes: List<Route>
+        get() = state.value.stack.map { it.route }
 
     @Test
     fun `push ignores duplicates, pop keeps a root, replaceAll resets`() = runTest {
         val stack = BackStack(backgroundScope, Route.Home)
-        stack.push(Route.Search); stack.push(Route.Item(ItemId("a"))); stack.push(Route.Item(ItemId("a")))
+        stack.push(Route.Search)
+        stack.push(Route.Item(ItemId("a")))
+        stack.push(Route.Item(ItemId("a")))
         assertEquals(3, stack.routes.size)
-        stack.pop(); stack.pop(); stack.pop()
+        stack.pop()
+        stack.pop()
+        stack.pop()
         assertEquals(listOf<Route>(Route.Home), stack.routes)
         stack.push(Route.Settings)
         stack.replaceAll(Route.ServerPicker)
@@ -30,17 +35,22 @@ class BackStackTest {
     @Test
     fun `an entry keeps its view model until it leaves the stack, and a route opened twice gets its own`() = runTest {
         val stack = BackStack(backgroundScope, Route.Home)
-        stack.push(Route.Item(ItemId("a"))); stack.push(Route.Item(ItemId("b"))); stack.push(Route.Item(ItemId("a")))
+        stack.push(Route.Item(ItemId("a")))
+        stack.push(Route.Item(ItemId("b")))
+        stack.push(Route.Item(ItemId("a")))
         val (home, first, _, second) = stack.state.value.stack
         var created = 0
         val create = { scope: CoroutineScope ->
             created++
-            object : ViewModel<Unit, Unit>(Unit, scope) { override fun onIntent(intent: Unit) = Unit }
+            object : ViewModel<Unit, Unit>(Unit, scope) {
+                override fun onIntent(intent: Unit) = Unit
+            }
         }
         val vm = first.viewModel(ViewModel::class, create)
         assertNotSame(vm, second.viewModel(ViewModel::class, create))
 
-        stack.pop(); stack.pop()
+        stack.pop()
+        stack.pop()
         assertSame(first, stack.state.value.stack.last())
         assertSame(vm, first.viewModel(ViewModel::class, create))
         assertEquals(2, created)
@@ -151,18 +161,21 @@ class BackStackTest {
     }
 
     @Test
-    fun `only the shown tab's screens count as shown`() = runTest {
+    fun `only the top screen of the selected tab is shown`() = runTest {
         val stack = BackStack(backgroundScope, Route.Home)
         stack.push(Route.Item(ItemId("a")))
         val (home, opened) = stack.state.value.stack
         stack.openTopLevel(Route.Search)
         val search = stack.state.value.stack.last()
-        assertTrue(home.isShown.value)
+        assertFalse(home.isShown.value)
         assertFalse(opened.isShown.value)
         assertTrue(search.isShown.value)
 
         stack.openTopLevel(Route.Home)
         assertTrue(opened.isShown.value)
         assertFalse(search.isShown.value)
+        assertFalse(home.isShown.value)
+        stack.pop()
+        assertTrue(home.isShown.value)
     }
 }

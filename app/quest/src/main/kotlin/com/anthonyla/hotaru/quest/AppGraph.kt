@@ -13,11 +13,11 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.DependencyGraph
 import dev.zacsweers.metro.Provides
 import jakarta.inject.Singleton
+import kotlin.time.Clock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import okhttp3.OkHttpClient
-import kotlin.time.Clock
 
 @Singleton
 @DependencyGraph(AppScope::class)
@@ -35,15 +35,11 @@ interface AppGraph : ScreenViewModels {
     @Singleton
     private fun appScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    @Provides
-    @Singleton
-    private fun okHttpClient(): OkHttpClient = OkHttpClient()
+    @Provides @Singleton private fun okHttpClient(): OkHttpClient = OkHttpClient()
 
-    @Provides
-    private fun clock(): Clock = Clock.System
+    @Provides private fun clock(): Clock = Clock.System
 
-    @Provides
-    private fun clientInfo(): ClientInfo = ClientInfo("Hotaru", BuildConfig.VERSION_NAME)
+    @Provides private fun clientInfo(): ClientInfo = ClientInfo("Hotaru", BuildConfig.VERSION_NAME)
 
     @DependencyGraph.Factory
     fun interface Factory {

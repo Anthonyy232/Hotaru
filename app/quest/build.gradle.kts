@@ -17,8 +17,8 @@ android {
         // The Horizon Store accepts no higher for an app with an immersive activity.
         //noinspection OldTargetApi
         targetSdk = 34
-        versionCode = 6
-        versionName = "0.2.1"
+        versionCode = 7
+        versionName = "1.0.0"
         //noinspection ChromeOsAbiSupport: the Spatial SDK ships arm64 only
         ndk { abiFilters += listOf("arm64-v8a") }
     }
@@ -41,7 +41,10 @@ android {
     if (providers.gradleProperty("hotaru.store").orNull.toBoolean()) {
         sourceSets["release"].manifest.srcFile("src/store/AndroidManifest.xml")
     }
-    buildFeatures { compose = true; buildConfig = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     packaging {
         resources {
             excludes += "META-INF/INDEX.LIST"
