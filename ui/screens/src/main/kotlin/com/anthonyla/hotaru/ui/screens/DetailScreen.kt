@@ -143,7 +143,13 @@ private fun DetailHeader(
 
 @Composable
 private fun SeasonTabs(seasons: List<Season>, selected: ItemId?, onSelect: (Season) -> Unit) {
-    LazyRow(Modifier.selectableGroup(), contentPadding = PaddingValues(horizontal = HotaruDimens.gutter), horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap)) {
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = seasons.indexOfFirst { it.id == selected }.coerceAtLeast(0))
+    LazyRow(
+        Modifier.selectableGroup(),
+        state = list,
+        contentPadding = PaddingValues(horizontal = HotaruDimens.gutter),
+        horizontalArrangement = Arrangement.spacedBy(HotaruDimens.targetGap),
+    ) {
         items(seasons, key = { it.id.value }) { season -> ChoiceChip(season.name, selected = season.id == selected, onClick = { onSelect(season) }) }
     }
 }
