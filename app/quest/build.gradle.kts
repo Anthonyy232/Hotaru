@@ -80,5 +80,6 @@ dependencies {
     runtimeOnly(libs.slf4j.android)
     constraints {
         implementation(libs.androidx.core.ktx)
+        implementation(libs.guava)
     }
 }
